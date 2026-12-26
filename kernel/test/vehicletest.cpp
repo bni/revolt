@@ -19,6 +19,7 @@
  */
 #include <catch2/catch_test_macros.hpp>
 
+#include "fs-kernel/ia/actions.h"
 #include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/train.h"
 #include "fs-kernel/model/vehicle.h"
@@ -137,6 +138,56 @@ TEST_CASE( "GenericCar::doMove", "[kernel][vehicle]" ) {
         REQUIRE( !car->isMoving() );
         REQUIRE( car->tileY() == 5 );
     }
+}
+
+namespace {
+
+/*! Exposes the protected DriveVehicleAction steps so a test can drive the car
+ *  and observe when the action completes. */
+class TestDriveVehicleAction : public fs_knl::DriveVehicleAction {
+public:
+    TestDriveVehicleAction(fs_knl::GenericCar *pCar, const fs_knl::TilePoint &dest)
+        : DriveVehicleAction(pCar, dest) {}
+
+    void start(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doStart(pMission, pPed);
+    }
+
+    //! Runs one action tick; returns true once the action finished.
+    bool step(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doExecute(0, pMission, pPed);
+        return isFinished();
+    }
+};
+
+}  // namespace
+
+TEST_CASE( "DriveVehicleAction completes on car arrival (person_goto_in_vehicle)",
+        "[kernel][vehicle]" ) {
+    MissionScenario scenario;
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+    pCar->setStartHealth(100, true);
+    pCar->setDirection(0);
+    fs_knl::PedInstance *pDriver =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    pCar->setDriver(pDriver);
+
+    // The scenario z is deliberately different from the car's own level: the
+    // original person_goto_in_vehicle ignores the target z for arrival (it
+    // only compares the x/y tiles and the column under the car's own z).
+    const fs_knl::TilePoint dest(5, 10, 5);
+    TestDriveVehicleAction action(pCar, dest);
+    action.start(&scenario.mission(), pDriver);
+
+    for (int i = 0; i < 200 && !action.step(&scenario.mission(), pDriver); ++i) {
+        pCar->doMove(MissionScenario::kTickDuration);
+    }
+
+    REQUIRE( action.isFinished() );
+    REQUIRE_FALSE( action.hasFailed() );
+    REQUIRE_FALSE( pCar->hasDestination() );
+    REQUIRE( pCar->tileX() == 5 );
+    REQUIRE( pCar->tileY() == 10 );
 }
 
 TEST_CASE( "A vehicle runs over a ped", "[kernel][vehicle]" ) {

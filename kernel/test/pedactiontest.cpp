@@ -146,6 +146,31 @@ TEST_CASE( "Scripted mission end commands", "[kernel][ped]" ) {
     }
 }
 
+TEST_CASE( "give_person_new_command gate", "[kernel][ped]" ) {
+    fs_knl::PedInstance ped(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 128);
+    ped.resetHealth();
+
+    SECTION( "a standing ped accepts a new command") {
+        REQUIRE( ped.currentStatePerson() == fs_knl::PedInstance::kPersonStateStand );
+        REQUIRE( ped.givePersonNewCommand() );
+    }
+
+    SECTION( "a ped waiting for its scripted command rejects") {
+        ped.setNextStatePerson(fs_knl::PedInstance::kPersonStateNextCommand);
+        ped.newStatePerson();
+
+        REQUIRE( ped.currentStatePerson() == fs_knl::PedInstance::kPersonStateNextCommand );
+        REQUIRE_FALSE( ped.givePersonNewCommand() );
+    }
+
+    SECTION( "a persuaded ped rejects") {
+        fs_knl::PedInstance owner(2, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 128);
+        ped.handlePersuadedBy(&owner);
+
+        REQUIRE_FALSE( ped.givePersonNewCommand() );
+    }
+}
+
 TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;

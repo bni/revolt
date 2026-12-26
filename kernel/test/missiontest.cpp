@@ -175,6 +175,36 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         REQUIRE( cut.armedPedAtIndex(0) == cut.ped(0) );
     }
 
+    SECTION( "Player command packet is applied and cleared") {
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGotoPoint;
+        cmd.tile = fs_knl::TilePoint(15, 25, 3);
+        std::vector<fs_knl::PedInstance *> agents = { cut.ped(0) };
+        cut.queuePlayerCommand(cmd, agents);
+
+        cut.processPlayerCommands();
+
+        REQUIRE( cut.ped(0)->currentAction() != nullptr );
+        REQUIRE( cut.ped(0)->currentAction()->type() == fs_knl::Action::kActTypeWalk );
+
+        // The packet is cleared: a second run must not queue anything new.
+        cut.processPlayerCommands();
+        REQUIRE( cut.ped(0)->currentAction()->type() == fs_knl::Action::kActTypeWalk );
+    }
+
+    SECTION( "Group player command walks every selected agent") {
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGroupGotoPoint;
+        cmd.tile = fs_knl::TilePoint(15, 25, 3);
+        std::vector<fs_knl::PedInstance *> agents = { cut.ped(0), cut.ped(1) };
+        cut.queuePlayerCommand(cmd, agents);
+
+        cut.processPlayerCommands();
+
+        REQUIRE( cut.ped(0)->currentAction() != nullptr );
+        REQUIRE( cut.ped(1)->currentAction() != nullptr );
+    }
+
     SECTION( "Update stats") {
         cut.stats()->init(2);
         cut.endWithStatus(fs_knl::Mission::kMissionStatusCompleted);

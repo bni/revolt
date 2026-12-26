@@ -1730,6 +1730,42 @@ int PedInstance::newStatePerson() {
     return currentStatePerson_;
 }
 
+namespace {
+// Original `jpt_25910` (0x25910): for each `person[0x19]` state, whether
+// `give_person_new_command` accepts a new command. Indices 36/40/41/42 fall
+// through to `jump_2591d`, which returns the caller's (non-zero) `eax`, so they
+// are treated as accepted. States above 0x2c are accepted as well.
+constexpr bool kAcceptNewCommandState[0x2d] = {
+    /* 0x00 */ true,  /* 0x01 */ false, /* 0x02 */ true,  /* 0x03 */ true,
+    /* 0x04 */ true,  /* 0x05 */ true,  /* 0x06 */ false, /* 0x07 */ false,
+    /* 0x08 */ false, /* 0x09 */ false, /* 0x0a */ false, /* 0x0b */ false,
+    /* 0x0c */ false, /* 0x0d */ false, /* 0x0e */ true,  /* 0x0f */ true,
+    /* 0x10 */ false, /* 0x11 */ false, /* 0x12 */ false, /* 0x13 */ false,
+    /* 0x14 */ false, /* 0x15 */ false, /* 0x16 */ false, /* 0x17 */ false,
+    /* 0x18 */ false, /* 0x19 */ false, /* 0x1a */ false, /* 0x1b */ false,
+    /* 0x1c */ true,  /* 0x1d */ false, /* 0x1e */ false, /* 0x1f */ true,
+    /* 0x20 */ false, /* 0x21 */ false, /* 0x22 */ false, /* 0x23 */ false,
+    /* 0x24 */ true,  /* 0x25 */ false, /* 0x26 */ true,  /* 0x27 */ false,
+    /* 0x28 */ true,  /* 0x29 */ true,  /* 0x2a */ true,  /* 0x2b */ false,
+    /* 0x2c */ true,
+};
+}  // namespace
+
+bool PedInstance::givePersonNewCommand() {
+    // Original person[0x20]: a persuaded/linked person never takes a command.
+    if (owner_ != nullptr) {
+        return false;
+    }
+    int state = currentStatePerson_;
+    if (state > 0x2c) {
+        return true;
+    }
+    if (state < 0) {
+        return false;
+    }
+    return kAcceptNewCommandState[state];
+}
+
 int PedInstance::movementStep() {
     // Original get_person_speed applied to this ped's data. `init_players_people`
     // overwrites our agents' speed stat from the Legs mod (0x28/0x30/0x38/

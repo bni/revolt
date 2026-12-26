@@ -148,3 +148,4 @@ cmake --build build --target all -j 6
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
+* Touch pad panning

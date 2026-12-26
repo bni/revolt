@@ -205,7 +205,7 @@ void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelect
 
 /*!
  * Choose the first agent who has free space in his inventory and send
- * him pickup weapon.
+ * him pickup weapon (original process_action 0x0A / func_2627c).
  * \param pWeapon The weapon to pickup
  */
 void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon) {
@@ -214,103 +214,107 @@ void SquadSelection::pickupWeapon(fs_knl::WeaponInstance *pWeapon) {
         fs_knl::PedInstance *pAgent = *it;
         // Agent has space in inventory
         if (pAgent->numWeapons() < fs_knl::WeaponHolder::kMaxHoldedWeapons) {
-            fs_knl::MovementAction * pActions = pAgent->createActionPickup(pWeapon);
-            pAgent->addMovementAction(pActions, false);
-
+            fs_knl::PlayerCommand cmd;
+            cmd.type = fs_knl::kCPActUseThing;
+            cmd.pTarget = pWeapon;
+            std::vector<fs_knl::PedInstance *> agents = { pAgent };
+            if (pMission_ != nullptr) {
+                pMission_->queuePlayerCommand(cmd, agents);
+            }
             break;
         }
     }
 }
 
 /*!
- * All selected agents that are not in a vehicle, follows the given pedestrian.
- * This action replaces all actions in the agents list.
+ * All selected agents that are not in a vehicle follows the given pedestrian.
+ * The order is queued as the original 0x09/0x29 packet and executed on the next
+ * simulation tick.
  * \param pPed The ped to follow
  */
 void SquadSelection::followPed(fs_knl::PedInstance *pPed) {
-    for (Iterator it = begin(); it != end(); ++it)
-    {
-        fs_knl::PedInstance *pAgent = *it;
-        if (!pAgent->inVehicle()) { // Agent must not be in a vehicle
-            pAgent->addActionFollowPed(pPed);
-        }
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupFollowPerson : fs_knl::kCPActFollowPerson;
+    cmd.pTarget = pPed;
+
+    std::vector<fs_knl::PedInstance *> agents;
+    for (Iterator it = begin(); it != end(); ++it) {
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
     }
 }
 
 /*!
- * Selected agents enter or leave the given vehicle.
- * - if he is in the vehicle, the vehicle stops and he gets out. It only works
- *    with cars : Trains automatically drop their passengers.
- * - else he gets in the given vehicle.
+ * Selected agents enter or leave the given vehicle. The order is queued as the
+ * original 0x04/0x24 packet (walk to thing / get in or out).
  * \param pVehicle The vehicle
  */
 void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle) {
-    for (Iterator it = begin(); it != end(); ++it)
-    {
-        fs_knl::PedInstance *pAgent = *it;
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupGotoThing : fs_knl::kCPActGotoThing;
+    cmd.pTarget = pVehicle;
 
-        if (pVehicle->isCar() && pAgent->inVehicle() == pVehicle) {
-            // First stop the car
-            if (pVehicle->speed() != 0) {
-                pVehicle->clearDestination();
-                auto pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
-                pCar->getDriver()->destroyAllActions();
-            }
-
-            // then drop passenger
-            pVehicle->dropPassenger(pAgent);
-            pAgent->dropPersuadedFromCar(pVehicle);
-        } else {
-            // Agent is out
-            fs_knl::MovementAction *pAction =
-                pAgent->createActionEnterVehicle(pVehicle);
-            pAgent->addMovementAction(pAction, false);
-            pAgent->informPersuadedToEnterVehicle(pVehicle);
-        }
+    std::vector<fs_knl::PedInstance *> agents;
+    for (Iterator it = begin(); it != end(); ++it) {
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
     }
 }
 
 /*!
- * Tells every agents in the selection to go to the given point.
- * Agents in a drivable vehicle will use vehicle and other will walk.
+ * Tells every agent in the selection to go to the given point. The order is
+ * queued as the original 0x03/0x23 packet; agents in a drivable vehicle will
+ * use the vehicle and the others walk, and a multi-agent order uses the squad
+ * formation.
  * \param mapPt The destination point
  */
 void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt) {
-    size_t i=0;
-    for (Iterator it = begin(); it != end(); ++it, i++) {
-        fs_knl::PedInstance *pAgent = *it;
-        fs_knl::Vehicle *pVehicle = pAgent->inVehicle();
-        if (pVehicle) {
-            if (pVehicle->isCar()) {
-                // Agent must be the driver of the car
-                auto pCar = dynamic_cast<fs_knl::GenericCar *>(pVehicle);
-                fs_knl::TilePoint finalDest = mapPt;
-                
-                if (pCar->isDriver(pAgent) && pAgent->map()->adjustClickOnRoad(finalDest)) {
-                    pAgent->addActionDriveVehicle(pCar, finalDest, false);
-                }
-            }
-        } else {
-            fs_knl::TilePoint tmpPosT = mapPt;
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupGotoPoint : fs_knl::kCPActGotoPoint;
+    cmd.tile = mapPt;
 
-            if (size() > 1) {
-                pSquad_->getPositionInSquadFormation(i, &tmpPosT);
-            }
-
-            pAgent->addActionWalk(tmpPosT, false);
-        }
-    } // end of for
+    std::vector<fs_knl::PedInstance *> agents;
+    for (Iterator it = begin(); it != end(); ++it) {
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
+    }
 }
 
 /*!
- * Each selected agent will use his weapon and shoot at the given target.
- * Agent will shoot only if he's armed and ready to shoot.
+ * Each selected agent will use his weapon and shoot at the given target
+ * (original 0x08/0x28 packet).
  * \param aimedLocW Where the agent must shoot
  */
 void SquadSelection::shootAt(const fs_knl::WorldPoint &aimedLocW) {
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupUseWeapon : fs_knl::kCPActUseWeapon;
+    cmd.point = aimedLocW;
+
+    std::vector<fs_knl::PedInstance *> agents;
     for (Iterator it = begin(); it != end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
-        pAgent->addActionShootAt(aimedLocW);
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
+    }
+}
+
+void SquadSelection::stopShooting() {
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupClearTarget : fs_knl::kCPActClearTarget;
+
+    std::vector<fs_knl::PedInstance *> agents;
+    for (Iterator it = begin(); it != end(); ++it) {
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
     }
 }
 

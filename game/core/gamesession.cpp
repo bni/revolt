@@ -129,6 +129,7 @@ bool GameSession::reset() {
         g_Blocks[i].tax = 30;
         g_Blocks[i].addToTax = 0;
         g_Blocks[i].popStatus = STAT_VERY_HAPPY;
+        g_Blocks[i].happiness = 20;
         g_Blocks[i].population = g_Blocks[i].defPopulation;
         g_Blocks[i].daysToNextStatus = 0;
         g_Blocks[i].daysStatusElapsed = 0;
@@ -202,13 +203,19 @@ void GameSession::setLogoColour(int newColour) {
 
 /*!
  * Called when user finishes the current mission.
- * The block cannot be played again, a tax is set
- * and next missions are made available.
+ * Original `level_finished` (0x37f80): the country is taken over by the player,
+ * its mood reset (0, or 0xAA if it had rebelled while already player-owned) and
+ * its tax rate reset to 30.
  */
 void GameSession::mark_selected_block_completed() {
-    g_Blocks[selected_blck_].status = BLK_FINISHED;
-    g_Blocks[selected_blck_].popStatus = STAT_VERY_HAPPY;
-    g_Blocks[selected_blck_].syndicate_owner = 0;
+    Block &blk = g_Blocks[selected_blck_];
+    bool playerOwned = (blk.status == BLK_FINISHED || blk.status == BLK_REBEL);
+    blk.happiness = fs_knl::CountryEconomy::takeoverHappiness(blk.happiness, playerOwned);
+    blk.status = BLK_FINISHED;
+    blk.syndicate_owner = 0;
+    blk.tax = 30;
+    blk.addToTax = 0;
+    blk.popStatus = static_cast<Status_Pop>(fs_knl::CountryEconomy::statusFromHappiness(blk.happiness));
 }
 
 void GameSession::cheatEnableAllMission() {
@@ -221,17 +228,27 @@ void GameSession::cheatEnableAllMission() {
     }
 }
 
+void GameSession::decreasePopulation(uint8_t blockId, uint32_t amount) {
+    if (blockId >= NB_MISSION) {
+        return;
+    }
+    Block &blk = g_Blocks[blockId];
+    if (amount > static_cast<uint32_t>(blk.population)) {
+        blk.population = 0;
+    } else {
+        blk.population -= static_cast<int>(amount);
+    }
+}
+
 /*!
  * Returns the revenue of the given tax rate on the given population.
+ * Original `GetRevenueFromCity` (0x18cf0): `pop/1'000'000 * 14 * rate / 10`.
  * \param population The population number
  * \param rate The current tax rate (0<=rate<=100)
  * \return The resulting amount of money
  */
 int GameSession::getTaxRevenue(int population, int rate) {
-    // This formula is not exactly the same as in the original game
-    int amount = (population / 1000000 + 1) * 1375 * rate / 1000;
-
-    return amount;
+    return fs_knl::CountryEconomy::taxRevenue(population, rate);
 }
 
 /*!
@@ -252,166 +269,103 @@ bool GameSession::addToTaxRate(int amount) {
 }
 
 /*!
- * Returns the number of days before status changes.
- * \param status The current population status
- * \param tax The current tax rate
- * \return a number of days
- */
-int GameSession::getDaysBeforeChange(Status_Pop status, int tax) {
-
-    if (tax <= 30) {
-        // Below 30% status will increase slowly : every 15 days
-        return 15;
-    } else if (tax >= 90) {
-        // Above 90%, status will decrease every 1 or 2 days
-        return 1 + fs_utl::Random::nextU(2);
-    }
-
-    // Between 30% and 90%, period is a pourcentage of a base number of days
-    // plus a randow variation between -1 to +1 days
-    int base = 12;
-    int delta = 1 - fs_utl::Random::nextU(2);
-    int days = (100 - tax) * base / 100 + delta;
-
-    // Period cannot be zero
-    if (days <= 0) {
-        days = 1;
-    }
-
-    // There's a plateau between status CONTENT and UNHAPPY between 1 and 2 days
-    if (status == STAT_CONTENT) {
-        days = days + 1 + fs_utl::Random::nextU(2);
-    }
-
-    return days;
-}
-
-int GameSession::getNewPopulation(const int defaultPop, int currPop) {
-
-    // Population variation is between 100 and 300 people / day
-    int add = 100 + fs_utl::Random::nextU(200);
-    // 2/5 chances that population decreases and 3/5 that it increases
-    int op = fs_utl::Random::nextU(5) > 1 ? 1 : -1;
-    add *= op;
-
-    if (defaultPop + 2000 < currPop + add || defaultPop - 1000 > currPop + add) {
-        // If we're out of limit add the opposite of variation
-        return currPop - add;
-    } else {
-        // else add variation
-        return currPop + add;
-    }
-}
-
-/*!
  * Updates population number and status for all countries on a daily basis.
+ * Ports the daily loop of the original `process_day` (0x18810):
+ *  - `AdjustStateHappiness` then `GetRevenueFromCity` for every country;
+ *  - `population += 500 - random(1000)`;
+ *  - `ComputerPlaysMap` for the enemy syndicates.
  * \return The amount of money collected after all countries have been updated
  */
 uint32_t GameSession::updateCountries() {
+    // The original country_states store owners as 0 = player, 1..7 = enemy. The
+    // port stores enemy owners as 0..6 and derives player ownership from the
+    // block status, so build the original owner array on the fly.
+    int8_t owners[fs_knl::CountryEconomy::kCountryCount];
+    for (int i = 0; i < fs_knl::CountryEconomy::kCountryCount; i++) {
+        bool playerOwned = (g_Blocks[i].status == BLK_FINISHED || g_Blocks[i].status == BLK_REBEL);
+        owners[i] = playerOwned ? 0 : static_cast<int8_t>(g_Blocks[i].syndicate_owner + 1);
+    }
+
     int amount = 0;
+    for (int i = 0; i < fs_knl::CountryEconomy::kCountryCount; i++) {
+        Block &blk = g_Blocks[i];
+        int plannedTax = blk.tax + blk.addToTax;
+        if (plannedTax < 0) {
+            plannedTax = 0;
+        } else if (plannedTax > 100) {
+            plannedTax = 100;
+        }
 
-    for (int i=0; i < 50; i++) {
-        // Update country population number
-        g_Blocks[i].population = getNewPopulation(g_Blocks[i].defPopulation, g_Blocks[i].population);
+        // AdjustStateHappiness uses the currently applied tax.
+        blk.happiness = fs_knl::CountryEconomy::adjustHappiness(i, blk.happiness, blk.tax, owners, 0);
+        blk.popStatus = static_cast<Status_Pop>(fs_knl::CountryEconomy::statusFromHappiness(blk.happiness));
 
-        if (g_Blocks[i].status == BLK_FINISHED) {
-            // update the population status
-            if (g_Blocks[i].daysStatusElapsed < g_Blocks[i].daysToNextStatus) {
-                g_Blocks[i].daysStatusElapsed += 1;
+        // GetRevenueFromCity: only player cities pay, and only while the
+        // currently selected country is not rebellious (happiness < 0xa0).
+        if (owners[i] == 0 && g_Blocks[selected_blck_].happiness < 0xa0) {
+            amount += fs_knl::CountryEconomy::taxRevenue(blk.population, plannedTax);
+        }
 
-                if (g_Blocks[i].daysStatusElapsed == g_Blocks[i].daysToNextStatus) {
-                    // We have reached the limit -> Change population status
-                    // reset the counter
-                    g_Blocks[i].daysStatusElapsed = 0;
-                    g_Blocks[i].daysToNextStatus = getDaysBeforeChange(g_Blocks[i].popStatus, g_Blocks[i].tax);
+        // process_day: population += 500 - random(1000).
+        blk.population = fs_knl::CountryEconomy::nextPopulation(
+            blk.population, static_cast<int>(fs_utl::Random::nextU(1000)));
 
-                    // Above 30% status will be down
-                    bool down = g_Blocks[i].tax > 30;
+        // GetRevenueFromCity applies the planned tax to the effective rate.
+        blk.tax = plannedTax;
+        blk.addToTax = 0;
 
-                    switch (g_Blocks[i].popStatus) {
-                        case STAT_VERY_HAPPY:
-                            if (down) {
-                                g_Blocks[i].popStatus = STAT_HAPPY;
-                            }
-                            break;
-                        case STAT_HAPPY:
-                            if (down) {
-                                g_Blocks[i].popStatus = STAT_CONTENT;
-                            } else {
-                                g_Blocks[i].popStatus = STAT_VERY_HAPPY;
-                                // We've reached the max status so no more evolution
-                                g_Blocks[i].daysToNextStatus = 0;
-                            }
-                            break;
-                        case STAT_CONTENT:
-                            if (down) {
-                                g_Blocks[i].popStatus = STAT_UNHAPPY;
-                            } else {
-                                g_Blocks[i].popStatus = STAT_HAPPY;
-                            }
-                            break;
-                        case STAT_UNHAPPY:
-                            if (down) {
-                                g_Blocks[i].popStatus = STAT_DISCONTENT;
-                            } else {
-                                g_Blocks[i].popStatus = STAT_CONTENT;
-                            }
-                            break;
-                        case STAT_DISCONTENT:
-                            if (down) {
-                                g_Blocks[i].popStatus = STAT_REBEL;
-                                g_Blocks[i].status = BLK_REBEL;
-                                g_Blocks[i].daysToNextStatus = 0;
-                            } else {
-                                g_Blocks[i].popStatus = STAT_UNHAPPY;
-                            }
-                            break;
-                        default:
-                            break;
-                    } // end switch
-                }
-            }
-
-            // Status update has been made : check if money can be percieved
-            if (g_Blocks[i].status == BLK_FINISHED) {
-                // Status has not changed so take the money
-                amount += getTaxRevenue(g_Blocks[i].population, g_Blocks[i].tax);
-            }
-
-            // Adds the tax buffer to the current tax rate and computes evolution
-            if (g_Blocks[i].addToTax != 0) {
-                int newTax = g_Blocks[i].tax + g_Blocks[i].addToTax;
-
-                if (newTax <= 30) {
-                    if (g_Blocks[i].tax > 30) {
-                        // Tax is now below 30 so stop going down and slowly begin to go up
-                        g_Blocks[i].daysStatusElapsed = 0;
-                        // It always take 15 days to gain one level up of status
-                        g_Blocks[i].daysToNextStatus = 15;
-                    }
-                } else {
-                    if (g_Blocks[i].tax <= 30) {
-                        // Tax is now above 30 : stops going up and begin going down
-                        g_Blocks[i].daysStatusElapsed = 0;
-                        g_Blocks[i].daysToNextStatus = getDaysBeforeChange(g_Blocks[i].popStatus, newTax);
-                    } else {
-                        // Tax was already above 30
-                        g_Blocks[i].daysToNextStatus = getDaysBeforeChange(g_Blocks[i].popStatus, newTax);
-                        if (g_Blocks[i].daysToNextStatus <= g_Blocks[i].daysStatusElapsed) {
-                            // new limit is already below current elapsed days so put
-                            // elapsed day just below limit
-                            g_Blocks[i].daysStatusElapsed = g_Blocks[i].daysToNextStatus - 1;
-                        }
-                    }
-                }
-
-                g_Blocks[i].tax = newTax;
-                g_Blocks[i].addToTax = 0;
-            }
+        // A country whose mood reaches the maximum rebels.
+        if (blk.happiness >= 0xfe && blk.status == BLK_FINISHED) {
+            blk.status = BLK_REBEL;
         }
     }
 
+    computerPlaysMap(owners);
+
     return amount;
+}
+
+/*!
+ * Original `ComputerPlaysMap` (0x18d80): every enemy syndicate expands into a
+ * random neighbour of one of the countries it owns, with a 50% chance per
+ * neighbour. Player-owned countries are never attacked.
+ */
+void GameSession::computerPlaysMap(int8_t *owners) {
+    for (int8_t slot = 1; slot <= 7; slot++) {
+        int n = fs_knl::CountryEconomy::countOwned(owners, slot);
+        if (n == 0) {
+            continue;
+        }
+        if (n == fs_knl::CountryEconomy::kCountryCount) {
+            return;
+        }
+
+        int pick = (n == 1) ? 1 : static_cast<int>(fs_utl::Random::nextU(static_cast<uint32_t>(n - 1))) + 1;
+        int state = fs_knl::CountryEconomy::nthOwned(owners, slot, pick);
+
+        for (int cl = 0; cl < 8; cl++) {
+            int neighbour = fs_knl::CountryEconomy::kNeighbours[state][cl];
+            if (neighbour < 0) {
+                continue;
+            }
+            int owner = owners[neighbour];
+            if (owner == slot || owner == 0) {
+                continue;
+            }
+            if (fs_utl::Random::nextU(100) >= 50) {
+                continue;
+            }
+            owners[neighbour] = slot;
+        }
+    }
+
+    // Write the enemy ownership changes back into the blocks. Player-owned
+    // countries are left untouched (they are never conquered above).
+    for (int i = 0; i < fs_knl::CountryEconomy::kCountryCount; i++) {
+        if (owners[i] != 0) {
+            g_Blocks[i].syndicate_owner = static_cast<uint8_t>(owners[i] - 1);
+        }
+    }
 }
 
 //! Save instance to file
@@ -436,7 +390,9 @@ bool GameSession::saveToFile(fs_utl::PortableFile &file) {
         file.write32(static_cast<uint32_t>(g_Blocks[i].population));
         file.write32(static_cast<uint32_t>(g_Blocks[i].tax));
         file.write32(g_Blocks[i].popStatus);
-        file.write32(static_cast<uint32_t>(g_Blocks[i].daysToNextStatus));
+        // NOTE: the original country_states happiness replaced the old
+        // daysToNextStatus field; popStatus is now derived from it.
+        file.write32(static_cast<uint32_t>(g_Blocks[i].happiness));
         file.write32(static_cast<uint32_t>(g_Blocks[i].daysStatusElapsed));
         file.write32(g_Blocks[i].status);
         // NOTE : before 1.2 we were saving the block color
@@ -492,8 +448,10 @@ bool GameSession::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::Forma
             default: g_Blocks[i].popStatus = STAT_VERY_HAPPY;break;
         }
 
-        g_Blocks[i].daysToNextStatus = infile.reads32();
+        g_Blocks[i].happiness = infile.reads32();
         g_Blocks[i].daysStatusElapsed = infile.reads32();
+        // popStatus is a cached display of happiness now.
+        g_Blocks[i].popStatus = static_cast<Status_Pop>(fs_knl::CountryEconomy::statusFromHappiness(g_Blocks[i].happiness));
 
         // Read status
         ival = infile.reads32();

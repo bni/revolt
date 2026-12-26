@@ -346,6 +346,11 @@ void Mission::start(WeaponManager& weaponMgr) {
 void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
     buildDynamicSpatialGrid();
 
+    // Player orders are packetised and executed once per tick (original
+    // `single_play` 0x25560 -> `process_action`), before the computer players
+    // and the ped state/move pass.
+    processPlayerCommands();
+
     // Advance the computer-player teams (original process_computer_players).
     cp_manager_.process();
 
@@ -476,6 +481,139 @@ void Mission::checkObjectives() {
     while (cur_objective_ < objectives_.size() &&
            objectives_[cur_objective_]->isTerminated()) {
         cur_objective_++;
+    }
+}
+
+void Mission::queuePlayerCommand(const PlayerCommand &cmd, const std::vector<PedInstance *> &agents) {
+    playerCommand_ = cmd;
+    playerCommandAgents_ = agents;
+}
+
+void Mission::processPlayerCommands() {
+    if (playerCommand_.type == kCPActNone) {
+        return;
+    }
+
+    PlayerCommand cmd = playerCommand_;
+    // Clear before applying so an order cannot re-queue itself.
+    playerCommand_ = PlayerCommand();
+    std::vector<PedInstance *> agents;
+    agents.swap(playerCommandAgents_);
+
+    for (size_t i = 0; i < agents.size(); i++) {
+        applyPlayerCommand(agents[i], cmd, static_cast<int>(i));
+    }
+}
+
+void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, int memberIndex) {
+    if (pPed == nullptr || pPed->isDead()) {
+        return;
+    }
+
+    switch (cmd.type) {
+        case kCPActGotoPoint:
+        case kCPActGroupGotoPoint:
+        case kCPActGroupFormation: {
+            // Original func_25c00 / func_25c58 / func_25cd6: only a successful
+            // give_person_new_command() forces the walk state; when it fails the
+            // destination is still recorded and the current action continues
+            // (the port models that as an appended action).
+            bool accepted = pPed->givePersonNewCommand();
+            TilePoint dest = cmd.tile;
+            if (cmd.type != kCPActGotoPoint) {
+                squad_->getPositionInSquadFormation(memberIndex, &dest);
+            }
+
+            Vehicle *pVehicle = pPed->inVehicle();
+            if (pVehicle != nullptr) {
+                // A ped inside a vehicle only takes the order as its driver; a
+                // passenger or a non-car crew is left alone (original moveTo).
+                if (pVehicle->isCar()) {
+                    auto pCar = dynamic_cast<GenericCar *>(pVehicle);
+                    if (pCar != nullptr && pCar->isDriver(pPed) && pPed->map()->adjustClickOnRoad(dest)) {
+                        pPed->addActionDriveVehicle(pCar, dest, !accepted);
+                    }
+                }
+                return;
+            }
+            pPed->addActionWalk(dest, !accepted);
+            break;
+        }
+        case kCPActGotoThing:
+        case kCPActGroupGotoThing: {
+            // Original func_25d74: walk to the clicked thing. A vehicle means
+            // "get in" (or "get out" when the agent is already inside), a
+            // pedestrian means "follow" unless the agent is driving.
+            if (Vehicle *pVehicle = dynamic_cast<Vehicle *>(cmd.pTarget)) {
+                bool accepted = pPed->givePersonNewCommand();
+                if (pPed->inVehicle() == pVehicle && pVehicle->isCar()) {
+                    if (pVehicle->speed() != 0) {
+                        pVehicle->clearDestination();
+                        auto pCar = dynamic_cast<GenericCar *>(pVehicle);
+                        if (pCar != nullptr && pCar->getDriver() != nullptr) {
+                            pCar->getDriver()->destroyAllActions();
+                        }
+                    }
+                    pVehicle->dropPassenger(pPed);
+                    pPed->dropPersuadedFromCar(pVehicle);
+                } else {
+                    MovementAction *pAction = pPed->createActionEnterVehicle(pVehicle);
+                    pPed->addMovementAction(pAction, !accepted);
+                    pPed->informPersuadedToEnterVehicle(pVehicle);
+                }
+            } else if (PedInstance *pTarget = dynamic_cast<PedInstance *>(cmd.pTarget)) {
+                if (pPed->inVehicle() == nullptr) {
+                    bool accepted = pPed->givePersonNewCommand();
+                    pPed->addActionFollowPed(pTarget, !accepted);
+                }
+            }
+            break;
+        }
+        case kCPActFollowPerson:
+        case kCPActGroupFollowPerson: {
+            auto *pTarget = dynamic_cast<PedInstance *>(cmd.pTarget);
+            if (pTarget != nullptr && pPed->inVehicle() == nullptr) {
+                bool accepted = pPed->givePersonNewCommand();
+                pPed->addActionFollowPed(pTarget, !accepted);
+            }
+            break;
+        }
+        case kCPActLeaveVehicle:
+        case kCPActGroupLeaveVehicle: {
+            Vehicle *pVehicle = pPed->inVehicle();
+            if (pVehicle != nullptr) {
+                pVehicle->dropPassenger(pPed);
+                pPed->dropPersuadedFromCar(pVehicle);
+            }
+            break;
+        }
+        case kCPActUseWeapon:
+        case kCPActGroupUseWeapon:
+            // Original func_2601f: fire only when the ped accepts a new command.
+            if (pPed->givePersonNewCommand()) {
+                pPed->addActionShootAt(cmd.point);
+            }
+            break;
+        case kCPActClearTarget:
+        case kCPActGroupClearTarget:
+            // Original func_262e0 / func_26315.
+            pPed->stopShooting();
+            break;
+        case kCPActUseThing:
+        case kCPActGroupUseThing: {
+            auto *pWeapon = dynamic_cast<WeaponInstance *>(cmd.pTarget);
+            if (pWeapon != nullptr) {
+                MovementAction *pAction = pPed->createActionPickup(pWeapon);
+                pPed->addMovementAction(pAction, false);
+            }
+            break;
+        }
+        case kCPActSelectWeapon:
+        case kCPActGroupSelectWeapon:
+            pPed->selectShootingWeaponWithAmmoIfEmptyHanded();
+            break;
+        default:
+            break;
     }
 }
 

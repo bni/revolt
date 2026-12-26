@@ -43,6 +43,7 @@ set(HEADER_LIST
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/map.h"
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/mission.h"
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/objectivedesc.h"
+    "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/countryeconomy.h"
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/pedactionstate.h"
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/ped.h"
     "${Revolt_SOURCE_DIR}/kernel/include/fs-kernel/model/train.h"
@@ -66,6 +67,7 @@ set(HEADER_LIST
 
 set(SOURCE_LIST
     "${Revolt_SOURCE_DIR}/kernel/src/model/agent.cpp"
+    "${Revolt_SOURCE_DIR}/kernel/src/model/countryeconomy.cpp"
     "${Revolt_SOURCE_DIR}/kernel/src/model/ipastim.cpp"
     "${Revolt_SOURCE_DIR}/kernel/src/model/mod.cpp"
     "${Revolt_SOURCE_DIR}/kernel/src/model/map.cpp"

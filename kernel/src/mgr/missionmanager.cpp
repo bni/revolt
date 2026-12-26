@@ -41,10 +41,6 @@
 
 namespace fs_knl {
 
-/*!
- * Offset in the game data from the start to find the scenario section.
- */
-const uint32_t kScenarioOffset = 97128;
 //! Pattern for filename for mission briefing
 //constexpr std::string kFileMissionPattern = "miss{}{:02}.dat";
 //! Pattern for filename for mission game
@@ -187,9 +183,9 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
         return false;
     }
 
-#if 1
-    hackMissions(n, data);
-#endif
+    // The original loads the level file as-is. Do not patch scenario bytes
+    // per mission: that hardcoding made the port diverge from the shipped data
+    // (and from any expansion, e.g. American Revolt, reusing a mission slot).
 
     // Initialize LevelData structure from data read in file
     memset(&level_data, 0, sizeof(level_data));
@@ -208,112 +204,6 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
     copydata(u11, 114058);
 
     return true;
-}
-
-/*!
- *
- */
-void MissionManager::hackMissions(int missionId, uint8_t *data) {
-    if (missionId == 1) { // Western Europe
-        hackScenarioLocation(data, 440, kScenarioAttTileZ, 2);  // Ped 8
-    } else if (missionId == 2) { // Far east
-        // Change the second destination of the car for ped #40
-        // because in original it is not walkable
-        uint8_t *scen_start = data + kScenarioOffset + 8 * 57;
-        scen_start[5] = 86; // change only the ty coord
-        // Same for ped #42
-        scen_start = data + kScenarioOffset + 8 * 55;
-        scen_start[5] = 86; // change only the ty coord
-        // Same for ped #44
-        scen_start = data + kScenarioOffset + 8 * 45;
-        scen_start[5] = 96; // change only the ty coord
-        // Same for ped #45
-        scen_start = data + kScenarioOffset + 8 * 59;
-        scen_start[4] = 114; // change only the tx coord
-        // Same for ped #46
-        scen_start = data + kScenarioOffset + 8 * 63;
-        scen_start[4] = 110; // change only the tx coord
-    } else if (missionId == 6) { // Iraq
-        // Change the second destination of the car 14 for ped 146
-        hackScenarioLocation(data, 384, kScenarioAttTileX, 90);
-        hackScenarioLocation(data, 384, kScenarioAttTileZ, 6);
-        // Change the second destination of the car 15 for ped 148
-        hackScenarioLocation(data, 400, kScenarioAttTileY, 54);
-        hackScenarioLocation(data, 400, kScenarioAttTileZ, 6);
-        // Change the second destination of the car 16 for ped 171
-        hackScenarioLocation(data, 416, kScenarioAttTileY, 54);
-        hackScenarioLocation(data, 416, kScenarioAttTileZ, 6);
-        // Change the second destination of the car 17 for ped 166
-        hackScenarioLocation(data, 432, kScenarioAttTileX, 94);
-        hackScenarioLocation(data, 432, kScenarioAttTileZ, 6);
-        // Change the second destination of the car 18 for ped 159
-        hackScenarioLocation(data, 448, kScenarioAttTileX, 130);
-        hackScenarioLocation(data, 448, kScenarioAttTileZ, 6);
-        // Change the second destination of the car 9 for ped 143
-        hackScenarioLocation(data, 368, kScenarioAttTileY, 50);
-        // Change the second destination of the car 11 for ped 131
-        hackScenarioLocation(data, 296, kScenarioAttTileX, 200);
-    } else if (missionId == 10) { // Western Europe
-        // Change the second destination of the car for ped #168
-        // as in original scenario that destination seems non walkable
-        uint8_t *scen_start = data + kScenarioOffset + 8 * 8;
-        scen_start[4] = 74;
-        scen_start[5] = 120;
-        scen_start[6] = 2;
-    } else if (missionId == 22) { // Siberia
-        // Change destination of second action for ped #192 (police)
-        // because in original it is not walkable
-        uint8_t *scen_start = data + kScenarioOffset + 8 * 7;
-        scen_start[5] = 120;
-        scen_start[6] = 3;
-    } else if (missionId == 40) { // Kenya
-        // adding additional walking points to scenarios
-        uint8_t *scen_start = data + kScenarioOffset + 8 * 86;
-        // coord offsets changing for next point
-        scen_start[4] = (scen_start[4] & 0xFE) | 1;
-        scen_start[5] = scen_start[5] & 0xFE;
-
-        scen_start = data + kScenarioOffset + 8 * 87;
-        fs_utl::WRITE_LE_UINT16(scen_start, 90 * 8);
-        scen_start = data + kScenarioOffset + 8 * 90;
-        fs_utl::WRITE_LE_UINT16(scen_start, 91 *8);
-        scen_start += 4;
-        // coords x = 72,ox = 128, y = 32, oy = 128, z = 2
-        scen_start[0] = (72 << 1) | 1;
-        scen_start[1] = (32 << 1) | 1;
-        // type 1 = reach location
-        scen_start[3] = 1;
-
-        scen_start += 4;
-        fs_utl::WRITE_LE_UINT16(scen_start, 92 *8);
-        scen_start += 4;
-        // coords x = 61,ox = 0, y = 32, oy = 0, z = 2
-        scen_start[0] = (62 << 1) | 1;
-        scen_start[1] = (57 << 1) | 1;
-        // type 1 = reach location
-        scen_start[3] = 1;
-
-        scen_start += 4;
-        fs_utl::WRITE_LE_UINT16(scen_start, 88 *8);
-        scen_start += 4;
-        // coords x = 42,ox = 0, y = 59, oy = 0, z = 2
-        scen_start[0] = (42 << 1) | 1;
-        scen_start[1] = 59 << 1;
-        // type 1 = reach location
-        scen_start[3] = 1;
-    }
-}
-
-/*!
- * Change an attribut of a scenario
- * @param data Level data
- * @param offset Offset of the scenario to hack
- * @param coord The type of attribute to change
- * @param newCoord The new value
- */
-void MissionManager::hackScenarioLocation(uint8_t *data, int offset, ScenarioAttribute coord, uint8_t newCoord) {
-    uint8_t *scen_start = data + kScenarioOffset + offset;
-    scen_start[coord] = newCoord;
 }
 
 void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_data,

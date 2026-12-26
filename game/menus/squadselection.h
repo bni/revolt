@@ -145,6 +145,8 @@ class SquadSelection {
 
     //! Sets the squand and selects the first active agent of the squad.
     void setSquad(fs_knl::Squad *pSquad);
+    //! Sets the mission used to queue the player order packets.
+    void setMission(fs_knl::Mission *pMission) { pMission_ = pMission; }
     //! Clear current selection
     void clear();
     //! Returns the number of selected agents
@@ -177,6 +179,8 @@ class SquadSelection {
     void moveTo(const fs_knl::TilePoint &mapPt);
     //! Every selected armed agent shoot at location
     void shootAt(const fs_knl::WorldPoint &aimedLocW);
+    //! Stop firing (original process_action 0x0B clear target)
+    void stopShooting();
     //! Every selected agent gets its IPA amounts pushed to the maximum
     void triggerPanicMode();
     //! Return true if target is in range of at least one agent
@@ -201,6 +205,8 @@ class SquadSelection {
     /*! A reference to the current squad so we can check the agents
      * status.*/
     fs_knl::Squad  *pSquad_;
+    /*! The mission that owns the command packet queue. */
+    fs_knl::Mission *pMission_ = nullptr;
 };
 
 #endif  // MENUS_SQUADSELECTION_H_

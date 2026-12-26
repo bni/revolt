@@ -352,8 +352,12 @@ void PedInstance::addActionWalk(const TilePoint &destPosT, bool appendAction) {
 }
 
 void PedInstance::addActionFollowPed(PedInstance *pPed) {
+    addActionFollowPed(pPed, false);
+}
+
+void PedInstance::addActionFollowPed(PedInstance *pPed, bool appendAction) {
     auto pAction = new FollowAction(pPed);
-    addMovementAction(pAction, false);
+    addMovementAction(pAction, appendAction);
 }
 
 /*!

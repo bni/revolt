@@ -49,6 +49,21 @@ class ProjectileShot;
 class GaussGunShot;
 
 /*!
+ * A player order packet. The original builds it every frame in
+ * `process_players_turn`/`make_packet` and `single_play` (0x25560) executes it
+ * through `process_action` (0x25a10) and the `jpt_25A67` handlers. `type` uses
+ * the same values as `CPProcessAction`; `tile`/`point` are the destination/aim
+ * and `pTarget` is the clicked object (the port replaces the original thing
+ * index with a real object pointer).
+ */
+struct PlayerCommand {
+    uint8_t type = kCPActNone;
+    TilePoint tile;
+    WorldPoint point;
+    MapObject *pTarget = nullptr;
+};
+
+/*!
  * A class that holds mission statistics.
  */
 class MissionStats {
@@ -217,6 +232,18 @@ public:
     //! Check if objectives are completed or failed
     void checkObjectives();
     void objectiveMsg(std::string& msg);
+
+    /*!
+     * Queues the current player order packet (original `packets[slot]`). Only
+     * one order is pending at a time, like the original single-player packet.
+     */
+    void queuePlayerCommand(const PlayerCommand &cmd, const std::vector<PedInstance *> &agents);
+    /*!
+     * Executes the queued player order on the selected agents. Mirror of
+     * `single_play` (0x25560) -> `process_action`: it runs once per simulation
+     * tick, before the ped action/state pass.
+     */
+    void processPlayerCommands();
     ///@}
 
     //*************************************
@@ -407,6 +434,8 @@ protected:
     SurfaceType surfaceAt(int x, int y, int z) const;
     int getTileIndex(const TilePoint &point) const;
     bool isTileReachable(int tileIndex) const;
+    //! Apply one player order packet to one selected agent (process_action mirror).
+    void applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, int memberIndex);
 
     //! Build the spatial grid for dynamic objects (called at the start of each tick)
     void buildDynamicSpatialGrid();
@@ -477,6 +506,12 @@ protected:
     std::vector<std::vector<MapObject*>> dynamicSpatialGrid_;
 
     std::vector <ObjectiveDesc *> objectives_;
+    /*!
+     * The pending player order packet and the agents it applies to (original
+     * `packets[slot]` + the player's selected-agent field, `person[0xb5]/[0xb6]`).
+     */
+    PlayerCommand playerCommand_;
+    std::vector <PedInstance *> playerCommandAgents_;
     /*!
      * Stores peds that have escaped and checked for objective success.
      */

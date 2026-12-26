@@ -915,8 +915,13 @@ void DriveVehicleAction::doStart(Mission *pMission, PedInstance *pPed) {
     }
 }
 
-bool DriveVehicleAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
-    if (pPed->sameTile(dest_)) {
+bool DriveVehicleAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    // The original person_goto_in_vehicle (0x37110) calls new_state_person when
+    // the car reaches the destination tile over a non-empty column; the car
+    // then drops its destination (GenericCar::doMove). Mirror the train action
+    // and rely on that: the scenario's z is ignored for arrival, exactly as the
+    // original ignores it (it only compares the x/y tiles and the car's own z).
+    if (!pVehicle_->hasDestination()) {
         setSucceeded();
     }
     return true;

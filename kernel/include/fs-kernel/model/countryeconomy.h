@@ -1,0 +1,119 @@
+/*
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
+ *
+ *   Copyright (C) 2024-2026  Benoit Blancard <benblan@users.sourceforge.net>
+ *
+ *   This program is free software: you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License as
+ *  published by the Free Software Foundation, either version 3 of the
+ *  License, or (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ *  General Public License for more details.
+ *
+ *   You should have received a copy of the GNU General Public License
+ *  along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
+#ifndef MODEL_COUNTRYECONOMY_H
+#define MODEL_COUNTRYECONOMY_H
+
+#include <cstdint>
+
+namespace fs_knl {
+
+/*!
+ * Strategic (world-map) country economy formulas, ported from the original:
+ *
+ *  * `country_states` (0x5539c) — per-country happiness/owner/tax/population;
+ *  * `AdjustStateHappiness` (0x18bd0) — daily happiness update;
+ *  * `GetRevenueFromCity` (0x18cf0) — daily tax revenue;
+ *  * the daily loop of `process_day` (0x18810);
+ *  * the mission-result takeover of `level_finished` (0x37f80).
+ *
+ * The original stores happiness as a 0..255 "discontent" value: **lower is
+ * happier**. The displayed status is a range of that value (see
+ * `statusFromHappiness`). Owners are `0` for the player and `1..7` for the
+ * enemy syndicates.
+ */
+class CountryEconomy {
+public:
+    //! Number of countries on the world map.
+    static constexpr int kCountryCount = 50;
+    //! Neutral happiness the daily update drifts towards.
+    static constexpr int kNeutralHappiness = 30;
+    //! Happiness upper bound used by the original takeover.
+    static constexpr int kMaxHappiness = 255;
+
+    /*!
+     * Original `data_5b069` neighbour/conquest table (50 records of 8 bytes,
+     * stored as neighbour index + 1, 0 = none). Here it is decoded to 0-based
+     * indices with -1 for "no neighbour".
+     *
+     * Note: the original `AdjustStateHappiness` reads the raw 1-based value as
+     * if it were a 0-based owner index (an off-by-one). The port uses the
+     * intended neighbour; the quirk is recorded in
+     * `re/docs/12-fidelity-inventory.md`.
+     */
+    static const int8_t kNeighbours[kCountryCount][8];
+
+    /*!
+     * Original `GetRevenueFromCity` daily revenue:
+     * `(population / 1'000'000) * 14 * taxRate / 10`.
+     * \param population The country population
+     * \param taxRate The tax rate applied for the day (0..100)
+     */
+    static int taxRevenue(int population, int taxRate);
+
+    /*!
+     * Original `AdjustStateHappiness`:
+     *  - a player-owned country gains +2 happiness (i.e. becomes unhappier) for
+     *    every neighbour owned by another syndicate;
+     *  - then `(taxRate - 30) / 2` is added and the value is pulled back toward
+     *    30 by 2;
+     *  - finally clamped to [0, 255].
+     * \param country The country index
+     * \param happiness The current happiness (lower is happier)
+     * \param taxRate The currently applied tax
+     * \param owners Owner of every country (0 = player)
+     * \param playerOwner The owner value that identifies the player
+     */
+    static int adjustHappiness(int country, int happiness, int taxRate,
+                               const int8_t *owners, int8_t playerOwner);
+
+    /*!
+     * Original daily population step: the population changes by
+     * `500 - random(1000)` (i.e. a value in [-499, +500]).
+     * \param population The current population
+     * \param random0To999 A `random(1000)` draw in [0, 1000)
+     */
+    static int nextPopulation(int population, int random0To999);
+
+    /*!
+     * Maps the original happiness value to the port's `Status_Pop` ordering
+     * (5 = very happy .. 0 = rebel), using the thresholds from the original
+     * country panel (0x292f0 area): 0x2f/0x5f/0xa0/0xd1/0xfe.
+     */
+    static int statusFromHappiness(int happiness);
+
+    //! Number of countries owned by `owner`.
+    static int countOwned(const int8_t *owners, int8_t owner);
+    //! The `n`-th country owned by `owner` (1-based, wrapping at kCountryCount).
+    static int nthOwned(const int8_t *owners, int8_t owner, int n);
+
+    /*!
+     * Original `level_finished` mission-result takeover of one country:
+     *  - if the country is already the player's and was rebellious (0xFF), its
+     *    happiness becomes 0xAA, otherwise happiness = 0 and owner = player;
+     *  - the tax rate and the planned tax are reset to 30.
+     * \return The new happiness.
+     */
+    static int takeoverHappiness(int happiness, bool playerOwned);
+};
+
+}  // namespace fs_knl
+
+#endif  // MODEL_COUNTRYECONOMY_H

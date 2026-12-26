@@ -31,6 +31,7 @@
 #include "fs-utils/io/portablefile.h"
 #include "fs-utils/io/formatversion.h"
 #include "fs-kernel/mgr/researchmanager.h"
+#include "fs-kernel/model/countryeconomy.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/time.h"
 
@@ -67,6 +68,7 @@ struct Block {
     int addToTax;
     /*!
      * Status of the population satisfaction.
+     * Derived from `happiness` (kept for the map menu display).
      */
     Status_Pop popStatus;
     /*!
@@ -92,6 +94,11 @@ struct Block {
     unsigned char enhanceLevel;
     /*! The id to find the palette file hpal0X.dat*/
     uint8_t paletteId;
+    /*!
+     * Original `country_states` happiness (0..255). Lower is happier. This is
+     * the authoritative population mood; `popStatus` is only its display range.
+     */
+    int happiness;
 };
 
 /*!
@@ -227,6 +234,12 @@ public:
     //! Update state when finishing a mission
     void mark_selected_block_completed();
 
+    /*!
+     * Original `debrief` (0x18ff0): each person killed during a completed
+     * mission costs the country 100 people.
+     */
+    void decreasePopulation(uint8_t blockId, uint32_t amount);
+
     //! Cheat method to enable all missions
     void cheatEnableAllMission();
 
@@ -258,10 +271,10 @@ public:
 private:
     //! Destroy GameSession resources
     void destroy();
-    int getDaysBeforeChange(Status_Pop status, int tax);
 
-    //! Returns new population number
-    int getNewPopulation(int defaultPop, int currPop);
+    //! Original process_day's ComputerPlaysMap: enemy syndicates expand into
+    //! neighbouring countries (owners is the 0 = player / 1..7 = enemy array).
+    void computerPlaysMap(int8_t *owners);
 
 
     int logo_;

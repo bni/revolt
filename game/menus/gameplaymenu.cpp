@@ -100,6 +100,7 @@ bool GameplayMenu::handleBeforeShow() {
     mission_->start(g_gameCtrl.weaponManager());
     // init selection to the first selectable agent
     selection_.setSquad(mission_->getSquad());
+    selection_.setMission(mission_);
 
     // init menu internal state
     isButtonSelectAllPressed_ = false;
@@ -648,9 +649,11 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
                 if (pVehicle != nullptr) {
                     // Original click order: a person in a car gets the
                     // leave-vehicle command (process_action 0x19 -> state 7
-                    // MOVE_OUT_OF_VEHICLE), not a follow order.
-                    pVehicle->dropPassenger(pPed);
-                    pPed->dropPersuadedFromCar(pVehicle);
+                    // MOVE_OUT_OF_VEHICLE), not a follow order. Queue it as a
+                    // player packet like the other map orders.
+                    fs_knl::PlayerCommand cmd;
+                    cmd.type = fs_knl::kCPActLeaveVehicle;
+                    mission_->queuePlayerCommand(cmd, std::vector<fs_knl::PedInstance *>{ pPed });
                 } else {
                     selection_.followPed(pPed);
                 }
@@ -768,11 +771,9 @@ bool GameplayMenu::getAimedAt(fs_knl::TilePoint &basePt, fs_knl::ShootableMapObj
 void GameplayMenu::stopShootingEvent()
 {
     isPlayerShooting_ = false;
-    for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
-
-        pAgent->stopShooting();
-    }
+    // Original mouse release turns into the 0x0B clear-target packet, executed
+    // on the next simulation tick.
+    selection_.stopShooting();
 }
 
 

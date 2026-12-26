@@ -99,9 +99,7 @@ private:
     //! Sync the returning agents with the cryo chamber roster
     void transferAgentToCryoChamber(fs_knl::Mission *pMission);
     //! Simulates syndicates fighting for countries
-    void simulate_enemy_moves();
     // helper method
-    int get_nb_mvt_for_active_synds(int nb_active_synds);
 
     void cheatFunds();
     void cheatRepeatOrCompleteMission();

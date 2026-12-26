@@ -198,6 +198,12 @@ void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
     transferAgentToCryoChamber(p_mission);
 
     if (p_mission->completed()) {
+        // Original debrief (0x18ff0): every kill costs the country 100 people.
+        fs_knl::MissionStats *pStats = p_mission->stats();
+        uint32_t kills = pStats->enemyKilled() + pStats->criminalKilled() +
+                         pStats->civilKilled() + pStats->guardKilled() + pStats->policeKilled();
+        g_Session.decreasePopulation(g_Session.getSelectedBlockId(), kills * 100);
+
         g_Session.mark_selected_block_completed();
 
         // Make the next missions available
@@ -216,9 +222,6 @@ void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
                 token = strtok(nullptr, ":");
             }
         }
-
-        // simulate other syndicates activity
-        simulate_enemy_moves();
     }
 }
 
@@ -250,111 +253,6 @@ void GameController::transferAgentToCryoChamber(fs_knl::Mission *pMission) {
                 }
             }
         }
-    }
-}
-
-/*!
- * This method simulates enemy syndicates activtiy
- * by changing ownership of a random number of countries (depending on
- * the number of remaining syndicates).
- */
-void GameController::simulate_enemy_moves() {
-    // Total number of active syndicates ie syndicates
-    // that own at least one country
-    int nb_active_synds = 0;
-    // Each list of the array contains the id of countries
-    // owned by a given syndicate.
-    std::list<int> blocks_per_synd[kMaxSyndicate - 1];
-    for (int i=0; i<GameSession::NB_MISSION; i++) {
-        Block & blk = g_Session.getBlock(i);
-        if (blk.status == BLK_AVAIL || blk.status == BLK_UNAVAIL) {
-            if (blocks_per_synd[blk.syndicate_owner].empty()) {
-                // We found a country not owned by player
-                // so we can count its owner as an active syndicate
-                nb_active_synds++;
-            }
-            blocks_per_synd[blk.syndicate_owner].push_back(i);
-        }
-    }
-
-    // Computes how many movements (ie change country ownership) we will simulate
-    int nb_mvt = get_nb_mvt_for_active_synds(nb_active_synds);
-
-    // Simulate movements
-
-    // this list stores id of missions that shifted
-    // to prevent movint them multiple times
-    std::list<int> used_block;
-    while (nb_mvt > 0) {
-        nb_mvt--;
-        bool move_done = false;
-        do {
-            // randomly chose a syndicate
-            // that will lose a country
-            uint8_t synd_from_id = session_->getRandomEnemySyndicateId();
-            // Distribution for choosing a random country
-            std::uniform_int_distribution<std::size_t> countryDist(0,
-                                                        blocks_per_synd[synd_from_id].size() - 1);
-            if (!blocks_per_synd[synd_from_id].empty()) {
-                // randomly chose one of its countries
-                size_t m_pos = countryDist(session_->getRandomGenerator());
-                size_t i = 0;
-                for (auto it = blocks_per_synd[synd_from_id].begin();
-                        it != blocks_per_synd[synd_from_id].end(); ++it) {
-                    if (i == m_pos) {
-                        // First check to see if mission hasn't already been shited before
-                        bool is_in_list = false;
-                        for (auto used_it = used_block.begin();
-                                used_it != used_block.end(); ++used_it) {
-                            if (*it == *used_it) {
-                                is_in_list = true;
-                                break;
-                            }
-                        }
-                        if (!is_in_list) {
-                            uint8_t synd_to_id;
-                            do {
-                                // find another syndicate that owns countries.
-                                // synds that do not have countries are out
-                                synd_to_id = session_->getRandomEnemySyndicateId();
-                            } while (synd_from_id == synd_to_id || blocks_per_synd[synd_to_id].empty());
-
-                            // Gives the country to the other syndicate
-                            g_Session.getBlock(*it).syndicate_owner = synd_to_id;
-                            used_block.push_back(*it); // remember we used this mission
-                            move_done = true;
-                        }
-                        // out anyway
-                        break;
-                    }
-
-                    i++;
-                } // end for
-            } // end if
-        } while (!move_done);
-    }
-}
-
-/*!
- * Returns a random number of shifts given the number of
- * syndicates in activity.
- */
-int GameController::get_nb_mvt_for_active_synds(int nb_active_synds) {
-    switch(nb_active_synds) {
-    case 7:
-        return fs_utl::Random::nextU(9) + 2; // between 2 and 10 moves
-    case 6:
-        return fs_utl::Random::nextU(7) + 2; // between 2 and 8 moves
-    case 5:
-        return fs_utl::Random::nextU(6) + 2; // between 2 and 7 moves
-    case 4:
-        return fs_utl::Random::nextU(5) + 1; // between 1 and 5 moves
-    case 3:
-        return fs_utl::Random::nextU(4) + 1; // between 1 and 4 moves
-    case 2:
-        return fs_utl::Random::nextU(2) + 1; // between 1 and 2 moves
-    default:
-        return 0;
     }
 }
 

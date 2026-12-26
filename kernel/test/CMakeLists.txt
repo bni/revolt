@@ -25,6 +25,7 @@ add_executable(test-kernel
     squadtest.cpp
     vehicletest.cpp
     objectivedesctest.cpp
+    countryeconomytest.cpp
     pedtest.cpp
     pedactiontest.cpp
     scenariotest.cpp

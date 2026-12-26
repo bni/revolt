@@ -241,6 +241,14 @@ public:
     void setNextStatePerson(int state) { nextStatePerson_ = state; }
     //! Original person[0x19]: the state id currently running.
     int currentStatePerson() const { return currentStatePerson_; }
+
+    /*!
+     * Port of `give_person_new_command` (0x258f0): returns true when the ped is
+     * free enough to take a new player/CP command. The original rejects the
+     * command when `person[0x20]` (the persuader/owner link) is set, or when
+     * `person[0x19]` is not one of the states in `jpt_25910`.
+     */
+    bool givePersonNewCommand();
     //! Original person[0x5b]: the road direction stored before a turn-around.
     uint8_t roadDirection() const { return roadDirection_; }
     void setRoadDirection(uint8_t direction) { roadDirection_ = direction; }
@@ -418,6 +426,8 @@ public:
 
     //! Adds action to follow a ped
     void addActionFollowPed(PedInstance *pPed);
+    //! Variant used by the player command path: append instead of replace.
+    void addActionFollowPed(PedInstance *pPed, bool appendAction);
     //! Adds action to put down weapon on the ground
     void addActionPutdown(uint8_t weaponIndex, bool appendAction);
     //! Adds action to pick up weapon from the ground
