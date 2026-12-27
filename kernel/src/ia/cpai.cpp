@@ -515,11 +515,15 @@ void CPManager::destroyVehicle(CPAgent &agent, Vehicle *pVehicle) {
     if (pPed->isInVehicle()) {
         return;
     }
+    // Original CPDestroyVehicle (0x16930): the shot test uses 90% of the
+    // weapon's `data_5a6c2` range (`range * 9 / 10`) and the exact
+    // i_can_see_and_shoot_vehicle path, whose object sample must land on the
+    // vehicle (inventory B13).
     WeaponInstance *pWeapon = pPed->selectedWeapon();
+    const int range = pWeapon != nullptr ? pWeapon->range() * 9 / 10 : 0;
     bool canShoot = pWeapon != nullptr
-        && pPed->isCloseTo(pVehicle, pWeapon->range())
         && pMission_ != nullptr
-        && pMission_->isLineOfSightClear(pPed, pVehicle, pWeapon->range());
+        && pMission_->iCanSeeAndShootVehicle(pPed, pVehicle, range);
     if (canShoot) {
         WorldPoint aim(pVehicle->position());
         aim.z += pVehicle->sizeZ() / 2;

@@ -430,6 +430,11 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
         }
     }
 
+    // Original `person_intel` (0x31830), called from `move_people` (0x34110),
+    // decrements the police alarm cooldown `data_55302` at the head of its
+    // pass, just before the danger list is rebuilt.
+    tickPoliceAlarm();
+
     // Original `move_people` (0x34110): after the per-ped state pass,
     // `person_danger` (0x31df0) rebuilds the danger list that the next tick's
     // `person_intel` sensor (and the panic/police reactions) will read.
@@ -2789,6 +2794,57 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
         }
     }
     return true;
+}
+
+bool Mission::iCanSeeAndShootVehicle(PedInstance *pObserver, Vehicle *pTarget, int range) {
+    // Port of i_can_see_and_shoot_vehicle (0x310c0). It has the same shape as
+    // i_can_see_and_shoot_person (0x30eb0) without the person-only state gates:
+    // reject at the horizontal distance, then walk `range >> 7` steps sampling
+    // sight_colide at z + 0x80 and bullet_try_colide. Unlike the person test,
+    // the first thing the object sample returns must be the target vehicle;
+    // any other object blocks the shot.
+    if (pObserver == nullptr || pTarget == nullptr) {
+        return false;
+    }
+    WorldPoint origin(pObserver->position());
+    WorldPoint target(pTarget->position());
+
+    const int dx = target.x - origin.x;
+    const int dy = target.y - origin.y;
+    const int dz = target.z - origin.z;
+    const int rdist = movement::getRDist(dx, dy);
+    if (rdist >= range) {
+        return false;
+    }
+    const int steps = range >> 7;
+    if (steps < 1) {
+        return false;
+    }
+
+    const uint8_t heading = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dx), static_cast<int16_t>(dy)));
+    const uint8_t pitch = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dz), static_cast<int16_t>(rdist)));
+    const int stepX = (trig::sin8(heading) << 7) >> 8;
+    const int stepY = (trig::cos8(heading) << 7) >> 8;
+    const int stepZ = (trig::sin8(pitch) << 7) >> 8;
+    int cx = origin.x;
+    int cy = origin.y;
+    int cz = origin.z;
+    for (int i = 0; i < steps; ++i) {
+        if (sightColide(cx, cy, cz + 0x80)) {
+            return false;
+        }
+        MapObject *pObj = bulletTryColide(pObserver, cx, cy, cz,
+            0x80, 0x80, 0x100);
+        if (pObj != nullptr) {
+            return pObj == pTarget;
+        }
+        cx += stepX;
+        cy += stepY;
+        cz += stepZ;
+    }
+    return false;
 }
 
 MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,

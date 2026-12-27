@@ -650,6 +650,109 @@ TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when a car is coming"
     }
 }
 
+/*!
+ * @brief B9: `func_3140e` bails on a nonzero `person[0x24]` thing link or on
+ * the `person[0xa]` 0x108 bits, and `func_313e7` bails on `person[0xa]` bit
+ * 0x1 and otherwise sets 0x108.
+ */
+TEST_CASE( "person_on_block guards follow person[0x24] and person[0xa]",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::Mission &mission = scenario.mission();
+    // A road side at the surface below the ped, with an on-coming car.
+    mission.map()->patchMap(5, 5, 0, 106);
+    mission.buildNavigationGraph();
+    pPed->setOffX(0x40);
+    pPed->setDirection(0x40);
+    pPed->setWalks(true);
+    pPed->setNextStatePerson(fs_knl::PedInstance::kPersonStateWander);
+
+    fs_knl::GenericCar *pCar = scenario.addCar(4, 5);
+    pCar->setDirection(0xc0);
+    fs_knl::PedInstance *pDriver =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
+    pCar->setDriver(pDriver);
+    pDriver->setSpeedToMax();
+
+    SECTION( "with no link the road reaction fires" ) {
+        pPed->personOnBlock(&mission);
+        // func_3140e stores the previous heading in person[0x5b].
+        REQUIRE( pPed->roadDirection() == 0x40 );
+        REQUIRE( pPed->nextStatePerson()
+            == fs_knl::PedInstance::kPersonStateWalkOffRoad );
+    }
+
+    SECTION( "a person[0x24] link suppresses the road reaction" ) {
+        pPed->setLinkedThingId(42);
+        pPed->personOnBlock(&mission);
+        REQUIRE( pPed->roadDirection() == 0 );
+        REQUIRE( pPed->nextStatePerson()
+            == fs_knl::PedInstance::kPersonStateWander );
+    }
+
+    SECTION( "the person[0xa] 0x108 bits suppress the road reaction" ) {
+        pPed->setPersonFlagsA(0x108);
+        pPed->personOnBlock(&mission);
+        REQUIRE( pPed->roadDirection() == 0 );
+        REQUIRE( pPed->nextStatePerson()
+            == fs_knl::PedInstance::kPersonStateWander );
+    }
+}
+
+/*!
+ * @brief B9: the DROWN handler `func_313e7` marks `person[0xa]` with 0x108 and
+ * does nothing when bit 0x1 (vehicle-linked) is already set.
+ */
+TEST_CASE( "DROWN sets person[0xa] unless the ped is linked",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 6, 5);
+    fs_knl::Mission &mission = scenario.mission();
+    // no-ground column below the ped.
+    scenario.addWall(6, 5, MissionScenario::kWalkLevel - 1);
+
+    SECTION( "an unlinked ped drowns and sets the person[0xa] 0x108 bits" ) {
+        pPed->personOnBlock(&mission);
+        REQUIRE( pPed->isDead() );
+        REQUIRE( pPed->currentStatePerson()
+            == fs_knl::PedInstance::kPersonStateDrown );
+        REQUIRE( (pPed->personFlagsA() & 0x108) == 0x108 );
+    }
+
+    SECTION( "a vehicle-linked ped (person[0xa] bit 0x1) does not drown" ) {
+        pPed->setPersonFlagsA(0x1);
+        pPed->personOnBlock(&mission);
+        REQUIRE_FALSE( pPed->isDead() );
+        REQUIRE( pPed->personFlagsA() == 0x1 );
+    }
+}
+
+/*!
+ * @brief B9: boarding stores the `person[0x24]` link and the `person[0xa]`
+ * 0x1/0x8 bits (fn_S_PERSON_MOVE_INTO_VEHICLE 0x32300); leaving clears them
+ * (MOVE_OUT_OF_VEHICLE 0x32480 + PASSENGER 0x32560).
+ */
+TEST_CASE( "Boarding a vehicle sets the person[0xa]/person[0x24] link",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+
+    pPed->putInVehicle(pCar);
+    REQUIRE( pPed->isInVehicle() );
+    REQUIRE( (pPed->personFlagsA() & 0x9) == 0x9 );
+    REQUIRE( pPed->linkedThingId() == pCar->id() );
+
+    pPed->leaveVehicle();
+    REQUIRE_FALSE( pPed->isInVehicle() );
+    REQUIRE( (pPed->personFlagsA() & 0x9) == 0 );
+    REQUIRE( pPed->linkedThingId() == 0 );
+}
+
 TEST_CASE( "The road exit heading picks the non-road side", "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::Mission &mission = scenario.mission();

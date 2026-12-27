@@ -973,3 +973,52 @@ TEST_CASE( "Mission ticks the IPA of every agent (move_people 0x34110)",
     scenario.advance(8 * MissionScenario::kTickDuration);
     REQUIRE( static_cast<int>(pGuard->adrenaline().amount256()) == 128 );
 }
+
+/*!
+ * @brief B10: the port's Chest V1/V2/V3 -> armour level 1/2/3 mapping matches
+ * the original `person[0x3c]` packing. `init_players_people` stores the packed
+ * mod word (0x0000/0x0aaa/0x1554/0x1ffe for V0/V1/V2/V3) and the chest armour
+ * level is read back as `(person[0x3c] & 0x60) >> 5`.
+ */
+TEST_CASE( "Chest mod level maps to the person[0x3c] armour bits", "[kernel][ped][chest]" ) {
+    // The original packed mod words for the all-mods-at-one-version profiles.
+    const uint16_t packed[4] = {0x0000, 0x0aaa, 0x1554, 0x1ffe};
+    for (int level = 0; level < 4; ++level) {
+        REQUIRE( ((packed[level] & 0x60) >> 5) == level );
+    }
+
+    // The port's ModOwner resolves the same level from the mod version.
+    fs_knl::PedInstance cut(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 50);
+    REQUIRE( cut.getChestArmourLevel() == 0 );
+
+    fs_knl::Mod chestV1("ChestV1", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V1, 0, "", 0);
+    cut.addMod(&chestV1);
+    REQUIRE( cut.getChestArmourLevel() == 1 );
+
+    fs_knl::Mod chestV2("ChestV2", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2, 0, "", 0);
+    cut.addMod(&chestV2);
+    REQUIRE( cut.getChestArmourLevel() == 2 );
+
+    fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+    cut.addMod(&chestV3);
+    REQUIRE( cut.getChestArmourLevel() == 3 );
+}
+
+/*!
+ * @brief B12: leaving a vehicle restores `person[0x55]` from the ped's own
+ * `person[0x56]` base speed stat (`fn_S_PERSON_MOVE_OUT_OF_VEHICLE` 0x32480).
+ */
+TEST_CASE( "Leaving a vehicle restores the base speed stat", "[kernel][ped]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+
+    pPed->setBaseSpeedStat(0x30);
+    pPed->setSpeedStat(0x10);  // the vehicle interaction overwrites the current byte
+    pPed->putInVehicle(pCar);
+    pPed->leaveVehicle();
+
+    REQUIRE( pPed->baseSpeedStat() == 0x30 );
+    REQUIRE( pPed->speedStat() == 0x30 );
+}

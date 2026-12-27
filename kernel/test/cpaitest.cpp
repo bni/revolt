@@ -1080,3 +1080,61 @@ TEST_CASE( "CP can-shoot mask", "[kernel][cpai]" ) {
     }
 }
 
+
+/*!
+ * @brief B13: `CPDestroyVehicle` (0x16930) uses the exact
+ * `i_can_see_and_shoot_vehicle` (0x310c0) shot path at
+ * `data_5a6c2[weapon] * 9 / 10`, not a generic range + line-of-sight test.
+ */
+TEST_CASE( "CPDestroyVehicle uses the original vehicle shot path", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    PedInstance *pPed = scenario.addPed(PedInstance::kPedTypeAgent, 5, 5);
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 15);
+    scenario.giveWeapon(pPed, fs_knl::Weapon::LongRange);
+    const int range = pPed->selectedWeapon()->range();
+    REQUIRE( range == 6144 );
+
+    SECTION( "a clear line on the same level is shootable" ) {
+        // The dynamic grid is rebuilt at the head of a tick.
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE( mission.iCanSeeAndShootVehicle(pPed, pCar, range * 9 / 10) );
+    }
+
+    SECTION( "a wall on the eye cell blocks the shot" ) {
+        // The sight ray samples the cell one z-level above the feet.
+        scenario.addWall(5, 10, MissionScenario::kWalkLevel + 1);
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE_FALSE( mission.iCanSeeAndShootVehicle(pPed, pCar, range * 9 / 10) );
+    }
+
+    SECTION( "a live ped on the path blocks the shot" ) {
+        scenario.addPed(PedInstance::kPedTypeCivilian, 5, 10);
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE_FALSE( mission.iCanSeeAndShootVehicle(pPed, pCar, range * 9 / 10) );
+    }
+
+    SECTION( "a vehicle beyond the 90% range is only walked to" ) {
+        scenario.advance(MissionScenario::kTickDuration);
+        // 22 tiles * 256 = 5632 units: inside data_5a6c2 (6144) but beyond the
+        // 9/10 gate (5529), so CPDestroyVehicle walks instead of firing.
+        fs_knl::GenericCar *pFar = scenario.addCar(5, 27);
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType10;
+        obj.x = 7;
+        runCPTurn(scenario, pPed, obj, {}, {{7, pFar}});
+        REQUIRE_FALSE( pPed->isUsingWeapon() );
+        REQUIRE( pPed->isCurrentActionOfType(fs_knl::Action::kActTypeWalk) );
+    }
+
+    SECTION( "a vehicle inside the 90% range is fired at" ) {
+        scenario.advance(MissionScenario::kTickDuration);
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType10;
+        obj.x = 7;
+        runCPTurn(scenario, pPed, obj, {}, {{7, pCar}});
+        REQUIRE( pPed->isUsingWeapon() );
+    }
+}

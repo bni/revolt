@@ -429,3 +429,31 @@ TEST_CASE( "A roof is a flat walkable surface that keeps the room below open", "
     REQUIRE( SurfaceUtils::isTraversable(SurfaceType::kFloor, SurfaceType::kRoof) );
     REQUIRE_FALSE( SurfaceUtils::isTraversable(SurfaceType::kFloor, SurfaceType::kFloor) );
 }
+
+/*!
+ * @brief B5: `data_55302` is a mission-wide police alarm-sample cooldown of
+ * 0xc8 ticks, decremented once per tick at the head of `person_intel` (0x31830,
+ * called from `move_people` 0x34110) and rearmed only while it is zero.
+ */
+TEST_CASE( "Police alarm cooldown follows data_55302", "[kernel][mission][alarm]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    REQUIRE( fs_knl::Mission::kPoliceAlarmCooldown == 0xc8 );
+    REQUIRE( mission.policeAlarmCooldown() == 0 );
+
+    // A police GIVE_WARNING with the cooldown at zero plays the alarm and
+    // rearms the cooldown; it cannot play again while it runs.
+    REQUIRE( mission.requestPoliceAlarm() );
+    REQUIRE( mission.policeAlarmCooldown() == 0xc8 );
+    REQUIRE_FALSE( mission.requestPoliceAlarm() );
+    REQUIRE( mission.policeAlarmCooldown() == 0xc8 );
+
+    // It is decremented exactly once per simulation tick.
+    scenario.advance(MissionScenario::kTickDuration * 10);
+    REQUIRE( mission.policeAlarmCooldown() == 0xc8 - 10 );
+
+    scenario.advance(MissionScenario::kTickDuration * (0xc8 - 10));
+    REQUIRE( mission.policeAlarmCooldown() == 0 );
+    REQUIRE( mission.requestPoliceAlarm() );
+}

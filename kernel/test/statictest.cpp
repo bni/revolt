@@ -303,3 +303,47 @@ TEST_CASE( "Persuaded ped ignores owned, empty and other-level weapons",
     fs_knl::PersuadedBehaviourComponent component;
     REQUIRE( component.findWeaponWithAmmo(&scenario.mission(), pPed) == nullptr );
 }
+
+/*!
+ * @brief B3: the fixed `affect_object` (0x2b6f0) damage table. In the port
+ * destructible statics are 1 HP, so the amounts do not change the outcome, but
+ * the per-flag values are the original ones and the weapon's own `dvalue` is
+ * ignored.
+ */
+TEST_CASE( "Static damage uses the affect_object table", "[kernel][static][damage]" ) {
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeBurn) == 5 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeBullet) == 20 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeCollision) == 70 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeExplosion) == 110 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeLaser) == 0 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypePersuasion) == 0 );
+    REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeNone) == 0 );
+
+    MissionScenario scenario;
+
+    SECTION( "a bullet destroys a 1 HP window whatever its weapon value" ) {
+        LevelData::Statics s = makeStatic(0x13);  // closed window
+        auto pStatic = loadStatic(scenario, s);
+        REQUIRE( pStatic != nullptr );
+        fs_knl::DamageToInflict d;
+        d.dtype = fs_knl::kDmgTypeBullet;
+        d.dvalue = 999;  // ignored: affect_object applies the fixed 20
+        pStatic->handleHit(d);
+        REQUIRE( pStatic->isDead() );
+    }
+
+    SECTION( "laser has zero affect_object damage: a tree does not ignite" ) {
+        LevelData::Statics s = makeStatic(0x16);  // alive tree
+        auto pStatic = loadStatic(scenario, s);
+        REQUIRE( pStatic != nullptr );
+        fs_knl::DamageToInflict d;
+        d.dtype = fs_knl::kDmgTypeLaser;
+        d.dvalue = 999;
+        pStatic->handleHit(d);
+        REQUIRE( pStatic->isAlive() );
+        // A fire hit applies the fixed 5 and kills the 1 HP tree.
+        d.dtype = fs_knl::kDmgTypeBurn;
+        pStatic->handleHit(d);
+        REQUIRE( pStatic->isDead() );
+    }
+}

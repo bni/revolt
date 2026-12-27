@@ -237,6 +237,8 @@ public:
     int newStatePerson();
     //! Original person[0x58]: the requested next state id.
     void setNextStatePerson(int state) { nextStatePerson_ = state; }
+    //! Original person[0x58]: the requested next state id, for tests.
+    int nextStatePerson() const { return nextStatePerson_; }
     //! Original person[0x19]: the state id currently running.
     int currentStatePerson() const { return currentStatePerson_; }
 
@@ -253,6 +255,17 @@ public:
     //! Original person[0xb] bit 4: the ped is a walker (level-data state).
     bool walks() const { return walks_; }
     void setWalks(bool walks) { walks_ = walks; }
+    /*!
+     * Original person[0xa]: the shared thing flag word (`move_mapwho` bit 0x4
+     * on-mapwho, `fn_S_PERSON_MOVE_INTO_VEHICLE` bits 0x1/0x8 linked,
+     * `func_313e7` bit 0x100 drowned). `person_on_block` (func_313e7/3140e)
+     * reads bits 0x1 and 0x108 as guards.
+     */
+    uint16_t personFlagsA() const { return flagsA_; }
+    void setPersonFlagsA(uint16_t flags) { flagsA_ = flags; }
+    //! Original person[0x24]: the thing the ped is moving into / linked to.
+    uint16_t linkedThingId() const { return linkedThingId_; }
+    void setLinkedThingId(uint16_t id) { linkedThingId_ = id; }
     //! Original person[0x2a]: the linked target/flee-from person.
     PedInstance *targetPerson() const { return targetPerson_; }
     void setTargetPerson(PedInstance *pPed) { targetPerson_ = pPed; }
@@ -271,6 +284,15 @@ public:
      */
     void setSpeedStat(int value) { speedStat_ = value; }
     int speedStat() const { return speedStat_; }
+    /*!
+     * @brief Original person[0x56]: the ped's own speed stat.
+     *
+     * `init_players_people` sets it alongside person[0x55], and
+     * `fn_S_PERSON_MOVE_OUT_OF_VEHICLE` (0x32480) restores `person[0x55]`
+     * from it after the vehicle interaction overwrote it (inventory B12).
+     */
+    void setBaseSpeedStat(int value) { baseSpeedStat_ = value; }
+    int baseSpeedStat() const { return baseSpeedStat_; }
 
     /*!
      * @brief The faithful movement step (the original person[0x54]).
@@ -887,7 +909,7 @@ private:
     //! Returns an armed ped (not police) close to this officer, or nullptr.
     PedInstance *policeFindArmedPedNotPolice(Mission *pMission);
     //! Initiates the process of following and shooting at a target.
-    void policeFollowAndShootTarget(PedInstance *pArmedGuy);
+    void policeFollowAndShootTarget(Mission *pMission, PedInstance *pArmedGuy);
 
 
     //! Makes the ped follow and shoot at the given target.
@@ -948,6 +970,10 @@ protected:
     int nextStatePerson_;
     //! Original person[0x5b]: the road direction stored before a turn-around.
     uint8_t roadDirection_ = 0;
+    //! Original person[0xa]: the shared thing flag word.
+    uint16_t flagsA_ = 0;
+    //! Original person[0x24]: the thing the ped is moving into / linked to.
+    uint16_t linkedThingId_ = 0;
     //! Original person[0xb] bit 4: the ped walks by default (wander state).
     bool walks_ = false;
     //! Original person[0x2a]: the linked target/flee-from person.
@@ -964,6 +990,8 @@ protected:
     int policeScoutTimer_ = 0;
     //! Original person[0x55]: the raw speed stat.
     int speedStat_;
+    //! Original person[0x56]: the ped's own speed stat, restored on vehicle exit.
+    int baseSpeedStat_ = 0;
 
     //! Stores the current vehicle the ped is in. Null if not in vehicle.
     Vehicle *in_vehicle_;

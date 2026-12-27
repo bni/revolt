@@ -42,6 +42,18 @@ class Map;
 class Mission;
 
 /*!
+ * Fixed damage the original `affect_object` (0x2b6f0) applies to a static map
+ * object for one pending damage flag: fire (0x8) 5, bullet (0x1) 20,
+ * collision (0x10) 70, explosion (0x80) 110, laser (0x40) 0. Persuasion and
+ * "none" do not damage statics. In the port destructible statics are 1 HP, so
+ * the amounts do not change the outcome, but the table is faithful (inventory
+ * B3).
+ * @param type the damage type
+ * @return the fixed amount of health the object loses
+ */
+int objectHitDamage(DamageType type);
+
+/*!
  * Map object class.
  */
 class MapObject {

@@ -775,7 +775,8 @@ void Tree::handleAnimationEnded() {
 void Tree::handleHit(DamageToInflict &d) {
     if (isAlive() &&
         (d.dtype == kDmgTypeLaser || d.dtype == kDmgTypeBurn || d.dtype == kDmgTypeExplosion)) {
-        decreaseHealth(d.dvalue);
+        // Fixed affect_object damage, not the weapon's own value (inventory B3).
+        decreaseHealth(objectHitDamage(d.dtype));
         if (isDead()) {
             animationPlayer_->play(burningAnim_);
             deactivateBlocking();
@@ -824,7 +825,8 @@ void WindowObj::draw(const Point2D &screenPos) {
 void WindowObj::handleHit(DamageToInflict &d) {
     if (isAlive() &&
         (d.dtype == kDmgTypeBullet || d.dtype == kDmgTypeExplosion)) {
-        decreaseHealth(d.dvalue);
+        // Fixed affect_object damage, not the weapon's own value (inventory B3).
+        decreaseHealth(objectHitDamage(d.dtype));
         if (isDead()) {
             deactivateBlocking();
             playAnimation(breakingAnim_);
@@ -928,7 +930,8 @@ void Semaphore::doUpdateState(uint32_t elapsed) {
 void Semaphore::handleHit(DamageToInflict &d) {
     if (isAlive() &&
         (d.dtype == kDmgTypeLaser || d.dtype == kDmgTypeExplosion)) {
-        decreaseHealth(d.dvalue);
+        // Fixed affect_object damage, not the weapon's own value (inventory B3).
+        decreaseHealth(objectHitDamage(d.dtype));
         if (isDead()) {
             animOffset_ = kSemaphoreDamagedOffset;
             // When the semaphore is dead, it falls on the ground

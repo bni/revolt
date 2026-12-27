@@ -78,6 +78,7 @@ PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, 
     currentStatePerson_ = 0;
     nextStatePerson_ = 0;
     speedStat_ = 0x20;
+    baseSpeedStat_ = 0x20;
 
     behaviour_.setOwner(this);
     currentAction_ = nullptr;
@@ -699,7 +700,7 @@ void PedInstance::policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt) {
 bool PedInstance::policeFindAndEngageNewTarget(Mission *pMission) {
     PedInstance *pArmedGuy = policeFindArmedPedNotPolice(pMission);
     if (pArmedGuy != nullptr) {
-        policeFollowAndShootTarget(pArmedGuy);
+        policeFollowAndShootTarget(pMission, pArmedGuy);
     }
     return pArmedGuy != nullptr;
 }
@@ -715,9 +716,15 @@ PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
     return nullptr;
 }
 
-void PedInstance::policeFollowAndShootTarget(PedInstance *pArmedGuy) {
+void PedInstance::policeFollowAndShootTarget(Mission *pMission, PedInstance *pArmedGuy) {
     setTargetPerson(pArmedGuy);
     setNextStatePerson(kPersonStateGiveWarning);
+    // Original person_intel (0x31830) GIVE_WARNING entry: the alarm sample is
+    // played and `data_55302` rearmed to 0xc8 only when the cooldown is zero.
+    // The port has no alarm sample (audio out of scope) but keeps the gate.
+    if (pMission != nullptr) {
+        pMission->requestPoliceAlarm();
+    }
     // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
     setStateTimer(getWarningDelayTicks());
     policeStatus_ = 2;  // follow and shoot
@@ -1423,12 +1430,25 @@ void PedInstance::putInVehicle(Vehicle * pVehicle)
 {
     setDrawable(false);
     in_vehicle_ = pVehicle;
+    // Original fn_S_PERSON_MOVE_INTO_VEHICLE (0x32300): person[0xa] bits 0x1
+    // (linked/inside) and 0x8 (contact), person[0x24] = the thing entered.
+    flagsA_ |= 0x9;
+    linkedThingId_ = pVehicle != nullptr ? pVehicle->id() : 0;
 }
 
 void PedInstance::leaveVehicle() {
     setDrawable(true);
     setPosition(in_vehicle_->position());
     in_vehicle_ = nullptr;
+    // Original fn_S_PERSON_MOVE_OUT_OF_VEHICLE (0x32480) clears person[0xa]
+    // bit 0x1 and the person[0x24] link; fn_S_PERSON_PASSENGER (0x32560)
+    // then clears the 0x8 contact bit. The port has no separate PASSENGER
+    // tick, so both are cleared here to avoid a stale road-reaction guard.
+    flagsA_ &= static_cast<uint16_t>(~0x9);
+    linkedThingId_ = 0;
+    // Original MOVE_OUT_OF_VEHICLE: `person[0x55] = person[0x56]` (the
+    // vehicle interaction may have overwritten the current speed stat).
+    speedStat_ = baseSpeedStat_;
 }
 
 bool PedInstance::isFollowing() {
@@ -1949,7 +1969,13 @@ void PedInstance::personOnBlock(Mission *pMission) {
     const int type = movement::tileTypeAt(pMission, pos.x, pos.y, pos.z - 1);
 
     if (type == 0x0A) {
-        // func_313e7: DROWN (state 0x21), quantity -1.
+        // func_313e7: a ped already linked/flagged (person[0xa] bit 0x1) does
+        // not drown; otherwise set person[0xa] |= 0x108, quantity -1, DROWN
+        // (state 0x21).
+        if ((flagsA_ & 0x1) != 0) {
+            return;
+        }
+        flagsA_ |= 0x108;
         setHealth(-1);
         currentStatePerson_ = kPersonStateDrown;
         nextStatePerson_ = 0;
@@ -1962,8 +1988,13 @@ void PedInstance::personOnBlock(Mission *pMission) {
         return;
     }
 
-    // func_3140e: step off the road when a car is coming.
+    // func_3140e: step off the road when a car is coming. Bail while the ped
+    // is linked to a thing (person[0x24]) or already carries the person[0xa]
+    // 0x108 linked/drowned bits, and when already in WALK_OFF_ROAD (0x27).
     if (isDead() || currentStatePerson_ == kPersonStateWalkOffRoad) {
+        return;
+    }
+    if (linkedThingId_ != 0 || (flagsA_ & 0x108) != 0) {
         return;
     }
     if (!movement::checkForOnComingCars(pMission, pos.x, pos.y, pos.z)) {

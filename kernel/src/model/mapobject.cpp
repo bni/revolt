@@ -31,6 +31,20 @@
 
 namespace fs_knl {
 
+int objectHitDamage(DamageType type) {
+    // Original affect_object (0x2b6f0): subtract a fixed amount for every
+    // damage flag set on the object, then clear that flag. The port applies
+    // one type per call (handleHit), so the switch is on the single type.
+    switch (type) {
+        case kDmgTypeBurn:      return 5;
+        case kDmgTypeBullet:    return 20;
+        case kDmgTypeCollision: return 70;
+        case kDmgTypeExplosion: return 110;
+        case kDmgTypeLaser:     return 0;
+        default:                return 0;
+    }
+}
+
 MapObject::MapObject(uint16_t anId, Map *pMap, ObjectNature aNature):
     id_(anId), pMap_(pMap), nature_(aNature),
     size_x_(1), size_y_(1), size_z_(2),

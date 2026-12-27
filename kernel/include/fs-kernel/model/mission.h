@@ -252,6 +252,29 @@ public:
     //! Current wind direction index (original `data_9bc78`), for tests.
     uint8_t windAngle() const { return windAngle_; }
 
+    //! Original `data_55302`: the police alarm-sample cooldown (0xc8 ticks).
+    static constexpr int kPoliceAlarmCooldown = 0xc8;
+    /*!
+     * Decrements the police alarm cooldown once per tick, the head of
+     * `person_intel` (0x31830) called from `move_people` (0x34110).
+     */
+    void tickPoliceAlarm() { if (policeAlarmCooldown_ > 0) --policeAlarmCooldown_; }
+    /*!
+     * Original `person_intel`: when a police ped enters GIVE_WARNING the alarm
+     * sample is only played (and rearmed to 0xc8) when the cooldown is zero.
+     * The port has no alarm sample, but keeps the faithful gate (inventory B5).
+     * @return true when the alarm would have played
+     */
+    bool requestPoliceAlarm() {
+        if (policeAlarmCooldown_ != 0) {
+            return false;
+        }
+        policeAlarmCooldown_ = kPoliceAlarmCooldown;
+        return true;
+    }
+    //! Current police alarm cooldown, for tests (original `data_55302`).
+    int policeAlarmCooldown() const { return policeAlarmCooldown_; }
+
     //! Returns true if mission status is failed
     bool failed() { return status_ == kMissionStatusFailed; }
     //! Returns true if mission status is completed
@@ -476,6 +499,20 @@ public:
      */
     bool isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int range);
     /*!
+     * @brief Port of the original `i_can_see_and_shoot_vehicle` (0x310c0).
+     *
+     * The same `range >> 7` ray march as `i_can_see_and_shoot_person`, but the
+     * object sample must return the target vehicle: the first thing
+     * `bullet_try_colide` returns must be `pTarget`, otherwise the shot is
+     * blocked. Used by `CPDestroyVehicle` (0x16930) with
+     * `range = data_5a6c2[weapon] * 9 / 10`.
+     * @param pObserver The shooting ped
+     * @param pTarget The target vehicle
+     * @param range Maximum shot distance
+     * @return true when the whole path is clear and ends on the vehicle
+     */
+    bool iCanSeeAndShootVehicle(PedInstance *pObserver, Vehicle *pTarget, int range);
+    /*!
      * @brief Port of the original `sight_colide` (0x12150).
      *
      * Samples the map column type at world point (x, y, z) and returns true
@@ -517,6 +554,8 @@ public:
     //! `data_9bc77`/`data_9bc78` (magnitude/direction index).
     int windDx_, windDy_;
     uint8_t windAngle_, windMagnitude_;
+    //! Original `data_55302`: police alarm-sample cooldown, decremented per tick.
+    int policeAlarmCooldown_ = 0;
 
 protected:
     void buildSurfaces();
