@@ -39,6 +39,7 @@ add_executable(test-kernel
     windtest.cpp
     dangertest.cpp
     statictest.cpp
+    sfxobjecttest.cpp
     researchtest.cpp
     leveldatatest.cpp)
 
