@@ -122,8 +122,6 @@ public:
     double shotAngle() { return shot_angle_; }
     int shotSpeed() { return shot_speed_; }
     int impactsPerAmmo() { return impactsPerAmmo_; }
-    //! Returns the fire rate expressed in time between two shots
-    int fireRate() { return fireRate_; }
     int rank() { return rank_; }
     /*!
      * @brief The original `weapon_weights[type]` used by `weapons_in_weight`
@@ -291,8 +289,6 @@ protected:
     static const int kTimeInUse[20];
     //! Original `fatal_weapon` danger ratings (re/out/tables/data_5a686.json)
     static const int kDangerRatings[15];
-    //! The fire rate expressed by time between two shots. Only for automatic weapons
-    int fireRate_;
     //!
     WeaponAnimIndex idx_;
     int anim_;
@@ -419,8 +415,12 @@ protected:
     fs_utl::Timer bombExplosionTimer;
     /*! Timer used for rotating flamer direction.*/
     fs_utl::Timer flamerTimer_;
-    /*! Timer pacing ammo consumption while an EnergyShield is active (paced by fireRate()). */
+    /*! Timer pacing ammo consumption while an EnergyShield is active. The
+     * original EnergyShield is not a firing weapon; its drain is a port-side
+     * mechanic (the former FreeSynd `auto.fire_rate` field is removed). */
     fs_utl::Timer shieldTimer_;
+    /*! Time between two EnergyShield ammo ticks, in milliseconds. */
+    static const uint32_t kEnergyShieldAmmoIntervalMs;
     /*! TimeBomb, Shield are activated on specific events.*/
     bool activated_;
 

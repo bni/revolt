@@ -275,7 +275,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         pGuard->setCurrentActionWithSource(fs_knl::Action::kActionDefault);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
 
-        // The guard fires at once and its burst lasts at least 500 ms
+        // The guard fires at once, one trigger per game loop (no aiming delay)
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == pAgent );
         REQUIRE( pGuard->isUsingWeapon() );
@@ -285,8 +285,9 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == nullptr );
 
-        // The burst lasts at most 2 s, then the guard puts its weapon away and
-        // resumes its default actions.
+        // The target is gone: the guard finishes its burst (stopAutonomousBurst
+        // in hostileDisengage), puts its weapon away and resumes its default
+        // actions.
         scenario.advance(2800);
         REQUIRE_FALSE( pGuard->isUsingWeapon() );
         REQUIRE_FALSE( pGuard->isArmed() );
@@ -818,48 +819,36 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         REQUIRE( calmTime - stimulatedTime <= calmDelay + MissionScenario::kTickDuration );
     }
 
-    SECTION( "an autonomous burst lasts between 0.5 and 2 s, fires at the weapon's fire rate, and is followed by the delay between two shots") {
+    SECTION( "an autonomous automatic burst fires one shot per game loop until the magazine is empty") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
-        scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
+        fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
 
         const uint32_t autonomousDelay =
             static_cast<uint32_t>(pEnemyAgent->getAutonomousReactionDelay());
-        // Long enough for at least three bursts separated by the reaction delay
-        std::vector<uint32_t> shots =
-            recordShots(scenario, {pEnemyAgent}, 4 * autonomousDelay)[0];
-
-        // The Uzi fires every 250 ms, i.e. every whole simulation tick above that:
-        // a longer time between two shots separates two bursts
-        const uint32_t fireInterval = 250 + MissionScenario::kTickDuration;
-        std::vector<std::vector<uint32_t>> bursts;
-        for (size_t i = 0; i < shots.size(); i++) {
-            if (i == 0 || shots[i] - shots[i - 1] > fireInterval) {
-                bursts.emplace_back();
+        // Original move_weapons (0x3a970): the weapon fires one trigger per game
+        // loop while the aim gate is open. The burst is not time-bounded; it
+        // ends only when the magazine is empty (the target survives here).
+        const int fullAmmo = pUzi->ammoRemaining();
+        std::vector<uint32_t> shots;
+        int previousAmmo = fullAmmo;
+        for (uint32_t elapsed = MissionScenario::kTickDuration; elapsed <= 4 * autonomousDelay;
+                elapsed += MissionScenario::kTickDuration) {
+            scenario.advance(MissionScenario::kTickDuration);
+            const int ammo = pUzi->ammoRemaining();
+            if (ammo < previousAmmo) {
+                shots.push_back(elapsed);
             }
-            bursts.back().push_back(shots[i]);
+            previousAmmo = ammo;
         }
-        // The last burst may be cut by the end of the recording
-        REQUIRE( bursts.size() >= 3 );
-        bursts.pop_back();
 
-        for (size_t b = 0; b < bursts.size(); b++) {
-            const std::vector<uint32_t> &burst = bursts[b];
-            INFO( "burst " << b << " of " << burst.size() << " shots from " << burst.front() << " ms" );
-            for (size_t i = 1; i < burst.size(); i++) {
-                REQUIRE( burst[i] - burst[i - 1] >= 250 );
-            }
-            // The burst stops between 500 and 2000 ms after its first shot
-            REQUIRE( burst.back() - burst.front() + fireInterval >= 500 );
-            REQUIRE( burst.back() - burst.front() <= 2000 );
-            if (b > 0) {
-                // State timer counted from the end of the previous burst
-                const uint32_t timeBetweenBursts = burst.front() - bursts[b - 1].back();
-                REQUIRE( timeBetweenBursts >= autonomousDelay );
-                REQUIRE( timeBetweenBursts <= autonomousDelay + fireInterval + 7 * MissionScenario::kTickDuration );
-            }
+        // All the magazine was fired, one trigger per game loop, with no gap
+        REQUIRE( shots.size() == static_cast<size_t>(fullAmmo) );
+        for (size_t i = 1; i < shots.size(); i++) {
+            REQUIRE( shots[i] - shots[i - 1] <= 2 * MissionScenario::kTickDuration );
         }
+        REQUIRE( pUzi->ammoRemaining() == 0 );
     }
 
 }
@@ -1320,6 +1309,62 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pAggressor );
     }
 
+    SECTION( "an agent's automatic burst kills a weak enemy in a single burst") {
+        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
+        fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeGuard, 11, 10);
+        pEnemy->setStartHealth(1, true);
+
+        // Original move_weapons (0x3a970): the weapon fires one trigger per game
+        // loop while the aim gate is open and stops when the target dies. A weak
+        // enemy therefore dies in one continuous burst, with no second burst after
+        // the reaction delay.
+        const std::vector<std::vector<uint32_t>> shots =
+            recordShots(scenario, {pAgent}, 2 * pAgent->getAutonomousReactionDelay());
+
+        REQUIRE( pEnemy->isDead() );
+        REQUIRE_FALSE( shots[0].empty() );
+        for (size_t i = 1; i < shots[0].size(); i++) {
+            REQUIRE( shots[0][i] - shots[0][i - 1] <= 2 * MissionScenario::kTickDuration );
+        }
+        // The burst is over: the weapon fires no shot after the enemy died
+        REQUIRE( pUzi->ammoRemaining() >= pUzi->getClass()->ammoCapacity() - 10 );
+    }
+
+    SECTION( "a player agent's autonomous automatic burst fires one shot per game loop until the magazine is empty") {
+        // A player agent is sensor-driven: func_318fe (0x318fe) re-enters
+        // GUARD_AREA (0x1c) every game loop the target is in sight, and
+        // fn_S_PERSON_GUARD_AREA (0x33120) re-opens person[0x46] through
+        // person_use_weapon. move_weapons (0x3a970) then fires one trigger per
+        // game loop, so the burst is not time-bounded.
+        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
+        fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
+        // A sturdy unarmed guard: the target survives, so the burst runs until
+        // the magazine is empty.
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        pEnemy->setStartHealth(100000, true);
+
+        const int fullAmmo = pUzi->ammoRemaining();
+        std::vector<uint32_t> shots;
+        int previousAmmo = fullAmmo;
+        const uint32_t window = 2 * static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
+        for (uint32_t elapsed = MissionScenario::kTickDuration; elapsed <= window;
+                elapsed += MissionScenario::kTickDuration) {
+            scenario.advance(MissionScenario::kTickDuration);
+            const int ammo = pUzi->ammoRemaining();
+            if (ammo < previousAmmo) {
+                shots.push_back(elapsed);
+            }
+            previousAmmo = ammo;
+        }
+
+        REQUIRE( shots.size() == static_cast<size_t>(fullAmmo) );
+        for (size_t i = 1; i < shots.size(); i++) {
+            REQUIRE( shots[i] - shots[i - 1] <= 2 * MissionScenario::kTickDuration );
+        }
+        REQUIRE( pUzi->ammoRemaining() == 0 );
+    }
+
     SECTION( "a strongly stimulated agent behaves like any other reacting agent") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         pAgent->initAllLevelsForIPAType(IPAStim::Intelligence, 255, 0, 255);
@@ -1438,7 +1483,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], ownerDelay);
         }
     }
-    SECTION( "a persuaded ped with an automatic weapon fires at its fire rate during its persuader's bursts") {
+    SECTION( "a persuaded ped with an automatic weapon fires one shot per game loop with its persuader") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         PedInstance *pCivilian = addArmedPersuadedPed(scenario, PedInstance::kPedTypeCivilian,
             12, 11, pAgent, fs_knl::Weapon::Uzi);
@@ -1446,36 +1491,19 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         hitThenDisarm(scenario, pAgent, pGuard);
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
-        // The agent fires on its own until the guard stops being its aggressor;
-        // record several of its bursts to collect the civilian's bursts too
-        const std::vector<uint32_t> shots =
-            recordShots(scenario, {pCivilian}, 3 * autonomousDelay)[0];
+        // The original (move_weapons 0x3a970) fires one trigger per game loop
+        // while the owner's aim gate is open: an automatic burst is not
+        // time-bounded, and the persuaded ped fires with each of the shots.
+        const std::vector<std::vector<uint32_t>> shots =
+            recordShots(scenario, {pAgent, pCivilian}, 30 * MissionScenario::kTickDuration);
 
-        // The Uzi fires every 250 ms, i.e. every whole simulation tick above that:
-        // a longer time between two shots separates two bursts
-        const uint32_t fireInterval = 250 + MissionScenario::kTickDuration;
-        std::vector<std::vector<uint32_t>> bursts;
-        for (size_t i = 0; i < shots.size(); i++) {
-            if (i == 0 || shots[i] - shots[i - 1] > fireInterval) {
-                bursts.emplace_back();
-            }
-            bursts.back().push_back(shots[i]);
+        REQUIRE( shots[0].size() >= 5 );
+        REQUIRE( shots[1].size() == shots[0].size() );
+        for (size_t i = 0; i < shots[0].size(); i++) {
+            REQUIRE( shots[1][i] <= shots[0][i] + MissionScenario::kTickDuration );
         }
-        // Each autonomous burst of the agent lasts 2 s at most: the civilian's bursts end with it
-        REQUIRE( bursts.size() >= 2 );
-        for (size_t b = 0; b < bursts.size(); b++) {
-            const std::vector<uint32_t> &burst = bursts[b];
-            INFO( "burst " << b << " of " << burst.size() << " shots from " << burst.front() << " ms" );
-            for (size_t i = 1; i < burst.size(); i++) {
-                REQUIRE( burst[i] - burst[i - 1] >= 250 );
-            }
-            REQUIRE( burst.back() - burst.front() <= 2000 + fireInterval );
-            if (b > 0) {
-                // Reaction delay of 200 ms and Uzi reload time of 100 ms, at least
-                REQUIRE( burst.front() - bursts[b - 1].back() >= 300 );
-            }
+        for (size_t i = 1; i < shots[0].size(); i++) {
+            REQUIRE( shots[0][i] - shots[0][i - 1] <= 2 * MissionScenario::kTickDuration );
         }
     }
     SECTION( "a persuaded ped with an automatic weapon ends its burst with its persuader's single shot") {

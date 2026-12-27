@@ -809,17 +809,15 @@ public:
     void setTarget(PedInstance *pPed) { pTarget_ = pPed; }
     /*!
      * @brief Suspends the action, unless a burst of an automatic weapon fired on
-     * the ped's own is in progress. Once the shot is fired, or when a player's order
-     * has taken the burst over, the action only waits for the delay before the next
-     * shot, which keeps running.
+     * the ped's own is in progress: the burst is not interrupted by a move order
+     * until it ends.
      * @param pPed The ped executing the action
      * @return True if the action is suspended
      */
     bool suspend(PedInstance *pPed) override;
     /*!
      * @brief Ends the burst of an automatic weapon in progress, if any.
-     * The delay before the next shot starts. A burst that a player's order has
-     * taken over goes on.
+     * A burst that a player's order has taken over goes on.
      * @param pPed The ped executing the action
      */
     void stopBurst(PedInstance *pPed);
@@ -827,10 +825,6 @@ protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-    /*! Minimum duration (ms) of a single automatic-shooting burst.*/
-    static const int kMinAutomaticShootingTime;
-    /*! Maximum duration (ms) of a single automatic-shooting burst.*/
-    static const int kMaxAutomaticShootingTime;
     /*! The ped that is being shot at by the action owner.*/
     PedInstance *pTarget_;
     /*! tells if it is a single or automatic shot.*/
@@ -1049,21 +1043,9 @@ public:
      * @param pShooter The ped firing the burst
      */
     void becomeOrdered(PedInstance *pShooter) override;
-    /*!
-     * @brief Minimum duration (ms) of an autonomous automatic burst.
-     * An autonomous burst not driven by a FireWeaponAction must end on its own,
-     * otherwise it would fire until the magazine is empty.
-     */
-    static const int kMinAutonomousBurstTime;
-    //! Maximum duration (ms) of an autonomous automatic burst.
-    static const int kMaxAutonomousBurstTime;
 protected:
-    /*! Fire rate.*/
-    fs_utl::Timer fireRateTimer_;
     //! True if stop was requested before the action started
     bool stopRequested_;
-    //! Counts the duration of an autonomous burst.
-    fs_utl::Timer burstTimer_;
 };
 
 /*!

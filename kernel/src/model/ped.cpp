@@ -557,6 +557,8 @@ void PedInstance::hostileDisengage() {
     setTargetPerson(nullptr);
     setNextStatePerson(kPersonStateGuardArea);
     combatStatus_ = 2;  // disengaging
+    // The target is gone (or dying): stop the autonomous burst at once.
+    stopAutonomousBurst();
     // The current shot cannot be interrupted: the wait starts once it is over.
     auto pWait = new WaitAction(WaitAction::kWaitWeapon);
     pWait->setWarnBehaviour(true);

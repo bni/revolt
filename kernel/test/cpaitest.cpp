@@ -883,10 +883,10 @@ TEST_CASE( "CP process_action aim and state bridges", "[kernel][cpai]" ) {
     }
 }
 
-TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
+TEST_CASE( "autonomous automatic burst fires until the magazine is empty", "[kernel][cpai]" ) {
     MissionScenario scenario;
     PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
-    scenario.giveWeapon(pShooter, fs_knl::Weapon::Minigun);
+    fs_knl::WeaponInstance *pMinigun = scenario.giveWeapon(pShooter, fs_knl::Weapon::Minigun);
 
     fs_knl::TilePoint pos = pShooter->position();
     fs_knl::WorldPoint aim;
@@ -897,15 +897,16 @@ TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
     REQUIRE( pShooter->isUsingWeapon() );
 
     // Run the use-weapon action directly, without the behaviour re-engaging.
-    // The burst lasts at most 2 s; the reaction wait that follows adds to it.
-    int steps = 10000 / MissionScenario::kTickDuration;
+    // Original move_weapons (0x3a970): the weapon fires one trigger per game
+    // loop while the aim gate (person[0x46] = weapons_time_in_use[type]) is
+    // open, so an autonomous automatic burst is bounded only by the magazine,
+    // not by an invented timer.
+    int steps = 20000 / MissionScenario::kTickDuration;
     for (int i = 0; i < steps && pShooter->isUsingWeapon(); ++i) {
         pShooter->executeUseWeaponAction(MissionScenario::kTickDuration, &scenario.mission());
     }
-    // The autonomous burst must end on its own, before the magazine is empty.
     REQUIRE_FALSE( pShooter->isUsingWeapon() );
-    REQUIRE( pShooter->selectedWeapon() != nullptr );
-    REQUIRE( pShooter->selectedWeapon()->ammoRemaining() > 0 );
+    REQUIRE( pMinigun->ammoRemaining() == 0 );
 }
 
 TEST_CASE( "CP type-2 objective and persuasion", "[kernel][cpai]" ) {
@@ -1078,3 +1079,4 @@ TEST_CASE( "CP can-shoot mask", "[kernel][cpai]" ) {
         REQUIRE_FALSE( mgr.shouldShootTarget(shooter, pOwn) );
     }
 }
+

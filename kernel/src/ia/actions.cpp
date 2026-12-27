@@ -47,10 +47,6 @@ namespace fs_knl {
 //*************************************
 const int FollowAction::kFollowDistance = 192;
 const int WalkBurnHitAction::kTimeToWalkBurning = 1000;
-const int FireWeaponAction::kMinAutomaticShootingTime = 500;
-const int FireWeaponAction::kMaxAutomaticShootingTime = 2000;
-const int AutomaticShootAction::kMinAutonomousBurstTime = 500;
-const int AutomaticShootAction::kMaxAutonomousBurstTime = 2000;
 const uint8_t ShootAction::kShootActionNotAdded = 0;
 const uint8_t ShootAction::kShootActionAutomaticShoot = 1;
 const uint8_t ShootAction::kShootActionSingleShoot = 2;
@@ -1123,17 +1119,12 @@ void FireWeaponAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *
         if (shootType_ == ShootAction::kShootActionNotAdded) {
             // failed to shoot because weapon has no ammo
             setFailed();
-        } else if (shootType_ == ShootAction::kShootActionAutomaticShoot) {
-            // limit the duration of an automatic shooting burst to a random time
-            uint32_t shootingTime = kMinAutomaticShootingTime +
-                    fs_utl::Random::nextU(kMaxAutomaticShootingTime - kMinAutomaticShootingTime + 1);
-            waitForTime(shootingTime);
         }
     }
 }
 
 bool FireWeaponAction::suspend(PedInstance *pPed) {
-    if (status_ == kActStatusWaitForTime && pPed->isFiringAutonomously()) {
+    if (pPed->isFiringAutonomously()) {
         // The burst is in progress
         return false;
     }
@@ -1141,13 +1132,9 @@ bool FireWeaponAction::suspend(PedInstance *pPed) {
 }
 
 void FireWeaponAction::stopBurst(PedInstance *pPed) {
-    if (status_ == kActStatusWaitForTime) {
-        // A burst taken over by a player's order is not this action's to stop
-        if (pPed->isFiringAutonomously()) {
-            pPed->stopShooting();
-        }
-        // Only wait for the weapon now
-        setRunning();
+    // A burst taken over by a player's order is not this action's to stop
+    if (pPed->isFiringAutonomously()) {
+        pPed->stopShooting();
     }
 }
 
@@ -1160,8 +1147,6 @@ bool FireWeaponAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unus
 
     if (!pPed->isUsingWeapon()) {
         setSucceeded();
-    } else if (status_ == kActStatusWaitForTime && timeToWaitTimer_.update(elapsed)) {
-        stopBurst(pPed);
     }
 
     return true;
@@ -1497,14 +1482,11 @@ void ShootAction::fillDamageDesc(PedInstance *pShooter,
 }
 
 AutomaticShootAction::AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind) :
-        ShootAction(aimedAt, pWeapon, kind),
-        fireRateTimer_(pWeapon->getClass()->fireRate()), stopRequested_(false),
-        burstTimer_(0)
+        ShootAction(aimedAt, pWeapon, kind), stopRequested_(false)
 {
 }
 
 bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
-    bool firstTime = false;
     if (status_ == kActStatusNotStarted) {
         setRunning();
         // change state to firing
@@ -1515,21 +1497,18 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             pPed->currentAction()->suspend(pPed);
         }
         pWeapon_->setDirection(0);
-        // An autonomous burst must end on its own: only a player order (a
-        // release, or FireWeaponAction for an AI-controlled burst) stops it
-        // otherwise, and it would fire until the magazine is empty.
-        if (kind_ == kShotAutonomous) {
-            uint32_t burstTime = kMinAutonomousBurstTime
-                + fs_utl::Random::nextU(kMaxAutonomousBurstTime - kMinAutonomousBurstTime + 1);
-            burstTimer_.reset(burstTime);
-        }
-        firstTime = true;
     }
 
     if (status_ == kActStatusRunning) {
         if (pPed->isDead() || pWeapon_->ammoRemaining() == 0) {
             stop();
-        } else if (firstTime || fireRateTimer_.update(elapsed)) {
+        } else {
+            // Original move_weapons (0x3a970): the weapon fires one trigger per
+            // game loop while its owner's aim gate (person[0x46], set by
+            // person_use_weapon to weapons_time_in_use[type]) is open. There is
+            // no invented time limit on the burst: it ends when the weapon is
+            // stopped (the target is lost, or a player's order takes over) or
+            // when the magazine is empty.
             pPed->setDirectionTowardPosition(aimedAt_);
             DamageToInflict dmg;
             fillDamageDesc(pPed, pWeapon_, dmg);
@@ -1539,10 +1518,6 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             if (stopRequested_) {
                 stop();
             }
-        }
-        if (status_ == kActStatusRunning && kind_ == kShotAutonomous
-                && burstTimer_.update(elapsed)) {
-            stop();
         }
     } else if (status_ == kActStatusWaitForTime) {
         if (timeToWaitTimer_.update(elapsed)) {

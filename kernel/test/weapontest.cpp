@@ -28,12 +28,11 @@ TEST_CASE( "WeaponInstance", "[kernel][weapon]" ) {
     fs_eng::AppContext appCtx;
     fs_knl::Weapon energyClass(fs_knl::Weapon::EnergyShield);
 
-    // Embedded original table: energy shield fireRate=75, ammoPerShot=1, ammo.nb=200
-    REQUIRE( energyClass.fireRate() == 75 );
+    // Embedded original table: energy shield ammoPerShot=1, ammo.nb=200
     REQUIRE( energyClass.ammoPerShot() == 1 );
 
     SECTION( "consumeAmmoForEnergyShield" ) {
-        SECTION( "Should not consume ammo before fireRate is elapsed" ) {
+        SECTION( "Should not consume ammo before the ammo interval is elapsed" ) {
             fs_knl::WeaponInstance shield(&energyClass, 0, nullptr);
 
             REQUIRE_FALSE( shield.consumeAmmoForEnergyShield(50) );
@@ -41,7 +40,7 @@ TEST_CASE( "WeaponInstance", "[kernel][weapon]" ) {
             REQUIRE( shield.ammoRemaining() == 200 );
         }
 
-        SECTION( "Should consume one shot of ammo once fireRate is elapsed" ) {
+        SECTION( "Should consume one shot of ammo once the ammo interval is elapsed" ) {
             fs_knl::WeaponInstance shield(&energyClass, 0, nullptr);
 
             shield.consumeAmmoForEnergyShield(50);
