@@ -78,12 +78,12 @@ static bool cpIsGroupAction(uint8_t action) {
     return action == kCPActGroupGotoPoint || action == kCPActGroupGotoThing ||
            action == kCPActGroupSelectWeapon || action == kCPActGroupSetPlayerOffset ||
            action == kCPActGroupBestWeapon || action == kCPActGroupUseWeapon ||
-           action == kCPActGroupFollowPerson || action == kCPActGroupUseThing ||
+           action == kCPActGroupFollowPerson ||
            action == kCPActGroupClearTarget || action == kCPActGroupSetAimX ||
            action == kCPActGroupSetAimY || action == kCPActGroupSetAimZ ||
            action == kCPActGroupState1C || action == kCPActGroupExplode ||
-           action == kCPActGroupBestWeapon2 || action == kCPActGroupState1F ||
-           action == kCPActGroupState20 || action == kCPActGroupSetAim ||
+           action == kCPActGroupBestWeapon2 ||
+           action == kCPActGroupSetAim ||
            action == kCPActGroupReloadWeapon || action == kCPActGroupNetworkInit ||
            action == kCPActGroupAim || action == kCPActGroupLeaveVehicle ||
            action == kCPActGroupFormation;
@@ -139,10 +139,12 @@ bool CPObjectiveList::canAgentDoMission(const CPAgent &agent,
     if (objective.type == kCPObjType3 && objective.x != agent.team) {
         return false;
     }
-    // Some objectives require the agent to own equipment (the original asks
-    // for a weapon, checked here as the AccessCard).
+    // Some objectives require the agent to own a weapon (the original
+    // `CPCanAgentDoMission` asks `person_has_weapon(ped, 0xc)`). The original
+    // level-file weapon type codes are one above the port's WeaponType enum, so
+    // 0xc is the TimeBomb (the AccessCard is 0xd).
     if ((objective.flags & kCPObjNeedsWeapon) != 0) {
-        if (agent.pPed == nullptr || !agent.pPed->hasWeapon(Weapon::AccessCard)) {
+        if (agent.pPed == nullptr || !agent.pPed->hasWeapon(Weapon::TimeBomb)) {
             return false;
         }
     }
@@ -281,13 +283,16 @@ void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
             }
             break;
         case kCPObjType2: {
-            // func_16612: pick the access-card weapon and use it. Revolt has
-            // no access-card/door use, so selecting it is the closest state.
+            // func_16612: search the agent's weapon chain for runtime type 0xc
+            // and issue process_action 0x0a. The original level-file type codes
+            // are one above the port's WeaponType enum, so 0xc is the
+            // **TimeBomb** (the AccessCard is 0xd); process_action 0x0a sets
+            // state 0x0a (DROP_WEAPON), and dropping a TimeBomb arms it.
             if (agent.pPed != nullptr) {
                 for (size_t i = 0; i < agent.pPed->numWeapons(); ++i) {
                     WeaponInstance *pWeapon = agent.pPed->weapon(i);
-                    if (pWeapon != nullptr && pWeapon->isInstanceOf(Weapon::AccessCard)) {
-                        agent.pPed->selectWeapon(pWeapon);
+                    if (pWeapon != nullptr && pWeapon->isInstanceOf(Weapon::TimeBomb)) {
+                        agent.pPed->addActionPutdown(static_cast<uint8_t>(i), false);
                         break;
                     }
                 }
@@ -350,6 +355,25 @@ Vehicle *CPManager::resolveVehicle(int16_t thingIdx) const {
 WeaponInstance *CPManager::resolveWeapon(int16_t thingIdx) const {
     auto it = weaponTargets_.find(thingIdx);
     return it == weaponTargets_.end() ? nullptr : it->second;
+}
+
+PedInstance *CPManager::teamMemberPed(const CPAgent &agent, int offset) const {
+    // Original func_26592/26616/2669a index `level__People` at
+    // `players[slot].b5 + packet.x`; the port walks the team's agent list.
+    if (offset < 0) {
+        return nullptr;
+    }
+    int index = offset;
+    for (const CPAgent &member : agents_) {
+        if (member.team != agent.team || member.pPed == nullptr) {
+            continue;
+        }
+        if (index == 0) {
+            return member.pPed;
+        }
+        --index;
+    }
+    return nullptr;
 }
 
 bool CPManager::agentOwnsWeapon(const CPAgent &agent, int16_t thingIdx) const {
@@ -662,6 +686,63 @@ namespace {
 TilePoint cpWorldToTile(int wx, int wy, int wz) {
     return TilePoint(wx / 256, wy / 256, wz / 128, wx % 256, wy % 256, wz % 128);
 }
+
+//! Original func_26592/26616/2669a (0x0C..0x0E) and their group variants
+//! (func_265c7/2664b/266cf): write packet.y into one of the ped's IPA effect
+//! bytes. The old FreeSynd "aim offset" naming is a misnomer: the original
+//! stores the Adrenaline/Intelligence/Perception effect at person+0x49/0x4d/
+//! 0x51 and `adjust_bar_levels` (A7) then evolves the bar from it.
+void cpSetAimEffectByte(PedInstance *pPed, uint8_t action, int16_t value) {
+    if (pPed == nullptr || pPed->isDead()) {
+        return;
+    }
+    const uint8_t byte = static_cast<uint8_t>(value & 0xff);
+    switch (action) {
+        case kCPActSetAimX:
+        case kCPActGroupSetAimX:
+            pPed->adrenaline().setEffect256(byte);
+            break;
+        case kCPActSetAimY:
+        case kCPActGroupSetAimY:
+            pPed->intelligence().setEffect256(byte);
+            break;
+        case kCPActSetAimZ:
+        case kCPActGroupSetAimZ:
+            pPed->perception().setEffect256(byte);
+            break;
+        default:
+            break;
+    }
+}
+
+//! Original func_264c8 (0x14) / func_26524 (0x34): the packet x/y/z are the
+//! Adrenaline/Intelligence/Perception effect bytes, with 0xFFFF leaving one
+//! axis unchanged. The `person[0xb] & 0x1` (dying) guard is `isDead()` here.
+void cpSetAimEffects(PedInstance *pPed, int16_t x, int16_t y, int16_t z) {
+    if (pPed == nullptr || pPed->isDead()) {
+        return;
+    }
+    if (x != -1) {
+        pPed->adrenaline().setEffect256(static_cast<uint8_t>(x & 0xff));
+    }
+    if (y != -1) {
+        pPed->intelligence().setEffect256(static_cast<uint8_t>(y & 0xff));
+    }
+    if (z != -1) {
+        pPed->perception().setEffect256(static_cast<uint8_t>(z & 0xff));
+    }
+}
+
+//! Original func_2671e (0x0F) / func_26761 (0x2F): enter GUARD_AREA and reset
+//! the person[0x42] timer (0xffff). The `person[0xa] & 0x8` (dying) guard is
+//! `isDead()` here.
+void cpEnterGuardArea(PedInstance *pPed) {
+    if (pPed == nullptr || pPed->isDead()) {
+        return;
+    }
+    pPed->setNextStatePerson(PedInstance::kPersonStateGuardArea);
+    pPed->setHugTimer(-1);
+}
 }
 
 void CPManager::applyAction(CPAgent &agent, uint8_t action,
@@ -727,9 +808,23 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
 
         // ---- Targeting ------------------------------------------------
         case kCPActSetTargetThing:
+            // func_25f0d: store the target thing (person+0x44).
+            agent.targetThingIdx = x;
+            break;
         case kCPActUseThing:
         case kCPActGroupUseThing:
+            // func_2627c: store the target thing and enter state 0x0a
+            // (DROP_WEAPON). The original `drop_weapon` detaches the thing from
+            // the inventory; dropping a TimeBomb arms it.
             agent.targetThingIdx = x;
+            if (WeaponInstance *pWeapon = resolveWeapon(x)) {
+                for (size_t i = 0; i < pPed->numWeapons(); ++i) {
+                    if (pPed->weapon(i) == pWeapon) {
+                        pPed->addActionPutdown(static_cast<uint8_t>(i), false);
+                        break;
+                    }
+                }
+            }
             break;
         case kCPActClearTarget:
         case kCPActGroupClearTarget:
@@ -758,27 +853,67 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
             pPed->setHealth(-1);
             break;
 
-        // ---- Outliers / no Revolt equivalent ------------------------
+        // ---- Aim / IPA effect bytes (the original person+0x49/0x4d/0x51) ---
+        case kCPActSetAimX:
+        case kCPActSetAimY:
+        case kCPActSetAimZ:
+            // func_26592/26616/2669a: packet.x selects the group member
+            // (`players[slot].b5 + packet.x`), packet.y is the effect value.
+            cpSetAimEffectByte(teamMemberPed(agent, x), action, y);
+            break;
+        case kCPActGroupSetAimX:
+        case kCPActGroupSetAimY:
+        case kCPActGroupSetAimZ:
+            // func_265c7/2664b/266cf: every agent of the team gets packet.y.
+            cpSetAimEffectByte(pPed, action, y);
+            break;
+        case kCPActSetAim:
+        case kCPActGroupSetAim:
+            // func_264c8 (0x14) / func_26524 (0x34).
+            cpSetAimEffects(pPed, x, y, z);
+            break;
+
+        // ---- State entries -------------------------------------------
+        case kCPActState1C:
+            cpEnterGuardArea(pPed);
+            break;
+        case kCPActGroupState1C:
+            // func_26761 switches a member out of STAND only (person[0x19]==0).
+            if (pPed->currentStatePerson() == PedInstance::kPersonStateStand) {
+                cpEnterGuardArea(pPed);
+            }
+            break;
+        case kCPActState1F:
+        case kCPActGroupState1F:
+            // func_26dfc: RUN_AWAY (0x1f) with the linked person and timer.
+            if (!pPed->isDead()) {
+                pPed->setNextStatePerson(PedInstance::kPersonStateRunAway);
+                pPed->setTargetPerson(resolvePed(x));
+                pPed->setStateTimer(y);
+            }
+            break;
+        case kCPActState20:
+        case kCPActGroupState20:
+            // func_26e4a: FOLLOW_AND_ATTACK (0x20) with the linked person.
+            if (!pPed->isDead()) {
+                pPed->setNextStatePerson(PedInstance::kPersonStateFollowAndAttack);
+                pPed->setTargetPerson(resolvePed(x));
+                pPed->setStateTimer(y);
+            }
+            break;
+
+        // ---- Deliberate single-player deviations ---------------------
         case kCPActNetworkReload:
         case kCPActNetworkStop:
         case kCPActNetworkInit:
         case kCPActGroupNetworkInit:
         case kCPActSetPlayerOffset:
         case kCPActGroupSetPlayerOffset:
-        case kCPActSetAimX:
-        case kCPActSetAimY:
-        case kCPActSetAimZ:
-        case kCPActSetAim:
-        case kCPActGroupSetAimX:
-        case kCPActGroupSetAimY:
-        case kCPActGroupSetAimZ:
-        case kCPActGroupSetAim:
-        case kCPActState1C:
-        case kCPActGroupState1C:
-        case kCPActState1F:
-        case kCPActState20:
-        case kCPActGroupState1F:
-        case kCPActGroupState20:
+            // func_25a6f/25b45/26e94 are network map/player setup; func_25ef5
+            // selects one of the four group people through players[slot].b6,
+            // which the port replaces by addressing the ped directly.
+            break;
+
         case kCPActLeaveVehicle:
         case kCPActGroupLeaveVehicle:
             // func_26362 / func_2640e: order the ped (or group) out of its

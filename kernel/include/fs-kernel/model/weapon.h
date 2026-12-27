@@ -370,6 +370,12 @@ public:
 
     void handleHit(DamageToInflict & d) override;
 
+    /*!
+     * A weapon on the ground only blocks a shot when it is the TimeBomb
+     * (original `jpt_146F4` type 4 requires level subtype 0x0C).
+     */
+    bool shotVolume(int &halfX, int &halfY, int &zHeight) const override;
+
     //! Use weapon
     void fire(Mission *pMission, DamageToInflict &dmg, uint32_t elapsed);
 

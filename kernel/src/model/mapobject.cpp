@@ -199,29 +199,50 @@ uint8_t MapObject::getDiscreteDirection(int numDirections) {
  * @param inc_xyz 
  * @return 
  */
+bool MapObject::shotVolume(int &halfX, int &halfY, int &zHeight) const {
+    // Default per thing type (original `jpt_146F4`): person +0x20,
+    // vehicle +0x80, static/weapon +0x40, all with a +0x100 z extent.
+    switch (nature_) {
+    case kNaturePed:
+        halfX = halfY = 0x20;
+        zHeight = 0x100;
+        return true;
+    case kNatureVehicle:
+        halfX = halfY = 0x80;
+        zHeight = 0x100;
+        return true;
+    case kNatureStatic:
+        halfX = halfY = 0x40;
+        zHeight = 0x100;
+        return true;
+    case kNatureWeapon:
+        halfX = halfY = 0x40;
+        zHeight = 0x100;
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
                double * inc_xyz)
 {
-    // TODO: better set values of size for object, use to values
-    // for single coordinate, rel_x_start(-vlaue) and rel_x_end(+value).
-    // Vehicle and other objects with different directions will be handleDamage
-    // correctly
-
-    /* NOTE: algorithm, checks whether object is located within range
-     * defined by "start" and "end", then we calculate distances from x, y, z
-     * to their respective pStartPt, choose shortest, then longest between
-     * them and recalculate position of entering of shot and exit point
-     */
-
     if (!isBlocking_) {
         // Object blocking can be deactivate. By example, a door can be opened or closed
         return false;
     }
 
+    // The shot volume is the original `bullet_try_colide` per-type/subtype
+    // half-extents, not the port's axis-aligned drawing size (C6).
+    int halfX = 0, halfY = 0, zHeight = 0;
+    if (!shotVolume(halfX, halfY, zHeight)) {
+        return false;
+    }
+
     // range_x check
     int range_x_h = pos_.tx * 256 + pos_.ox;
-    int range_x_l = range_x_h - size_x_;
-    range_x_h += size_x_;
+    int range_x_l = range_x_h - halfX;
+    range_x_h += halfX;
     range_x_h--;
     int low_num = pStartPt->x;
     int high_num = pEndPt->x;
@@ -236,8 +257,8 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
 
     // range_y check
     int range_y_h = pos_.ty * 256 + pos_.oy;
-    int range_y_l = range_y_h - size_y_;
-    range_y_h += size_y_;
+    int range_y_l = range_y_h - halfY;
+    range_y_h += halfY;
     range_y_h--;
     bool flipped_y = false;
     if (pStartPt->y > pEndPt->y) {
@@ -253,7 +274,7 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
 
     // range_z check
     int range_z_l = pos_.tz * 128 + pos_.oz;
-    int range_z_h = range_z_l + size_z_;
+    int range_z_h = range_z_l + zHeight;
     range_z_h--;
     bool flipped_z = false;
     if (pStartPt->z > pEndPt->z) {

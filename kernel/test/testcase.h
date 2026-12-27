@@ -101,8 +101,9 @@ public:
     OneFrameAnimationManager();
 
 private:
-    //! Higher than any animation id used by the game
-    static constexpr int kNbAnimations = 1024;
+    //! Higher than any animation id used by the game (covers the window,
+    //! semaphore and vehicle animation blocks used by the static tests)
+    static constexpr int kNbAnimations = 4096;
 };
 
 /*!
@@ -208,6 +209,18 @@ public:
      */
     fs_knl::WeaponInstance *giveWeapon(fs_knl::PedInstance *pPed, fs_knl::Weapon::WeaponType type,
             int remainingAmmo = -1);
+
+    /*!
+     * @brief Places an unowned weapon on the ground at the given tile.
+     * @param type Type of weapon
+     * @param tx Tile coordinate on the X axis
+     * @param ty Tile coordinate on the Y axis
+     * @param tz Tile level (defaults to the walk level)
+     * @param remainingAmmo Ammo in the weapon, or -1 for a full weapon
+     * @return The weapon on the ground, owned by the mission
+     */
+    fs_knl::WeaponInstance *addGroundWeapon(fs_knl::Weapon::WeaponType type, int tx, int ty,
+            int tz = kWalkLevel, int remainingAmmo = -1);
 
     /*!
      * @brief Advances time by running game loops, which run every ped's behaviour and actions.

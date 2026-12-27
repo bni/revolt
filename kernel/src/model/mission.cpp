@@ -2717,13 +2717,12 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
 MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,
         int x, int y, int z, int rx, int ry, int rz) {
     // Original bullet_try_colide (0x14620). The sample is a box; each map thing
-    // is tested with a per-type half-extent in x/y and a fixed z height of
-    // 0x100 (see re/docs/13-oracle.md).
+    // is tested with the per-type/subtype half-extents of `jpt_146F4` /
+    // `jpt_14A5A` (see re/docs/13-oracle.md and the `shotVolume` overrides).
     const int xLo = x - (rx >> 1);
     const int xHi = x + (rx >> 1);
     const int yLo = y - (ry >> 1);
     const int yHi = y + (ry >> 1);
-    const int zLo = z - 0x100;
     const int zHi = z + rz;
 
     Vehicle *pObserverVehicle = nullptr;
@@ -2739,17 +2738,15 @@ MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,
                 && static_cast<PedInstance *>(pObj)->isDead()) {
             return false;
         }
-        int half;
-        switch (pObj->nature()) {
-            case MapObject::kNaturePed:     half = 0x20; break;
-            case MapObject::kNatureVehicle: half = 0x80; break;
-            case MapObject::kNatureStatic:  half = 0x40; break;
-            default:                        half = 0x40; break;
+        int halfX = 0, halfY = 0, zHeight = 0;
+        if (!pObj->shotVolume(halfX, halfY, zHeight)) {
+            return false;
         }
         const WorldPoint p(pObj->position());
-        if (p.x + half < xLo || p.x - half > xHi) return false;
-        if (p.y + half < yLo || p.y - half > yHi) return false;
-        if (p.z < zLo || p.z > zHi) return false;
+        if (p.x + halfX < xLo || p.x - halfX > xHi) return false;
+        if (p.y + halfY < yLo || p.y - halfY > yHi) return false;
+        // The thing occupies [p.z, p.z + zHeight], the sample [z, z + rz].
+        if (p.z + zHeight < z || p.z > zHi) return false;
         return true;
     };
 
@@ -2760,7 +2757,10 @@ MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,
     const int txHi = std::min(mmax_x_ - 1, (xHi + maxHalf) >> 8);
     const int tyLo = std::max(0, (yLo - maxHalf) >> 8);
     const int tyHi = std::min(mmax_y_ - 1, (yHi + maxHalf) >> 8);
-    const int tzLo = std::max(0, zLo >> 7);
+    // A thing may reach up to 0x190 above its feet, so the sample's own z
+    // range is expanded downward by that largest height.
+    const int maxZHeight = 0x190;
+    const int tzLo = std::max(0, (z - maxZHeight) >> 7);
     const int tzHi = std::min(mmax_z_ - 1, zHi >> 7);
     for (int tz = tzLo; tz <= tzHi; ++tz) {
         for (int ty = tyLo; ty <= tyHi; ++ty) {
@@ -3104,27 +3104,6 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc,  co
  */
 const std::vector<MapObject*>& Mission::getObjectsAtTile(const TilePoint & tile) const {
     return dynamicSpatialGrid_[tile.tx + tile.ty * mmax_x_ + tile.tz * mmax_m_xy];
-}
-
-/*!
- * Returns the length of the path between a ped and a object if such a path exists and it is
- * shorter than the maximum length allowed.
- * \param pPed The origin of the path
- * \param objectToReach The end of the path
- * \param maxLength The length of the path must not exceed this value
- * \param length The returned length if the path exists
- * \return 0 if a path exists, else path does not exist so length is not set.
- */
-uint8_t Mission::getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double maxLength, double *length) {
-    WorldPoint cur_xyz(pPed->position());
-    cur_xyz.z += pPed->sizeZ() >> 1;
-    // TODO : it's not inRangeCPos that must be called but a method for path calculation
-    BlockerCriteria crits;
-    crits.checkTileOnly = true;
-    crits.maxr = maxLength;
-    crits.pOrigin = pPed;
-    uint8_t res = checkIfBlockersInShootingLine(cur_xyz, crits, &objectToReach, nullptr, length);
-    return res == 1 ? 0 : 1;
 }
 
 SurfaceType Mission::surfaceAt(int x, int y, int z) const

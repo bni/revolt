@@ -38,7 +38,6 @@ namespace fs_knl {
 //*************************************
 const int PanicComponent::kScoutDistance = 1500;
 const int PanicComponent::kDistanceToRun = 500;
-const double PersuadedBehaviourComponent::kMaxRangeForSearchingWeapon = 500.0;
 
 Behaviour::~Behaviour() {
     destroyComponents();
@@ -222,30 +221,33 @@ void PersuadedBehaviourComponent::handleBehaviourEvent(const Behaviour::Behaviou
 }
 
 /*!
- * Look for weapon on the ground with ammo.
- * The closest weapon within the given range will be return.
+ * Look for a weapon on the ground with ammo.
+ * Faithful to the original `fn_S_PERSON_PERSUADED` (0x33370): the original
+ * reduces the ped's position to its `level__MapWho` cell and walks that
+ * cell's thing chain, taking the first weapon (thing type 4) that is alive,
+ * unowned and at exactly the ped's z. It does **not** compute a path length
+ * or search a radius. The port's `level__MapWho` equivalent is the dynamic
+ * spatial grid, but the ground weapons are also indexed by
+ * `Mission::weaponOnGround`, so filter that list by the ped's tile and z.
  * \param pMission Mission data
  * \param pPed The ped searching for the weapon
  * \return NULL if no weapon is found.
  */
 WeaponInstance * PersuadedBehaviourComponent::findWeaponWithAmmo(Mission *pMission, PedInstance *pPed) {
-   WeaponInstance *pWeaponFound = nullptr;
-   double currentDistance = kMaxRangeForSearchingWeapon;
-
     size_t numweapons = pMission->numWeaponsOnGround();
     for (size_t i = 0; i < numweapons; ++i) {
         WeaponInstance *w = pMission->weaponOnGround(i);
-        if (!w->hasOwner() && w->canShoot() && w->ammoRemaining() > 0) {
-            double length = 0;
-            if (pMission->getPathLengthBetween(pPed, w, kMaxRangeForSearchingWeapon, &length) == 0) {
-                if (currentDistance > length) {
-                    pWeaponFound = w;
-                    currentDistance = length;
-                }
-            }
+        if (w->hasOwner() || !w->canShoot() || w->ammoRemaining() <= 0) {
+            continue;
+        }
+        // Original: same mapwho cell (tile x/y) and the same z word
+        // (tile_z * 128 + off_z).
+        if (w->tileX() == pPed->tileX() && w->tileY() == pPed->tileY()
+                && w->tileZ() * 128 + w->offZ() == pPed->tileZ() * 128 + pPed->offZ()) {
+            return w;
         }
     }
-    return pWeaponFound;
+    return nullptr;
 }
 
 void PersuadedBehaviourComponent::changeTargetWeaponInAltActions(WeaponInstance *pWeapon, PedInstance *pPed) {

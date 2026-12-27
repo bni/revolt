@@ -71,21 +71,36 @@ public:
 
     //! Return the type of statics
     StaticType type() { return type_; }
+    //! Return the original level-file subtype (the object state byte at +0x19)
+    uint8_t subType() const { return subType_; }
     //! Set the sub type of statics
     void setOrientation(int anOrientation) { orientation_ = anOrientation; }
     //! Return the type of statics
     int orientation() { return orientation_; }
+
+    /*!
+     * Half extents (x/y) and z height of the original `bullet_try_colide`
+     * shot volume for this object. Dispatch table `jpt_14A5A` in
+     * re/syndre.sx; returns false when the original never treats the subtype
+     * as a shot blocker.
+     */
+    bool shotVolume(int &halfX, int &halfY, int &zHeight) const override;
 
 protected:
     Static(uint16_t anId, Map *pMap, StaticType aType) :
             ShootableMapObject(anId, pMap, kNatureStatic) {
         type_ = aType;
         orientation_ = kStaticOrientationNS;
+        subType_ = 0;
     }
 
+    //! Set the original level-file subtype (the object state byte at +0x19)
+    void setSubType(uint8_t aSubType) { subType_ = aSubType; }
 
     /*! Type of statics.*/
     StaticType type_;
+    /*! Original level-file subtype (the object state byte at +0x19).*/
+    uint8_t subType_;
     /*! Some statics can be displayed in 1 of 2 orientations : SW or SE.*/
     int orientation_;
 };
@@ -99,6 +114,16 @@ public:
     virtual ~Door() = default;
 
     void draw(const Point2D &screenPos) override;
+
+    //! Return the current door state
+    StateDoors state() const { return state_; }
+
+    /*!
+     * Only a fully closed door blocks a shot in the original: the
+     * `jpt_14A5A` handlers only cover the closed state 0x0C. An open or
+     * moving door lets bullets through.
+     */
+    bool shotVolume(int &halfX, int &halfY, int &zHeight) const override;
 
 protected:
     void doUpdateState(uint32_t elapsed) override;

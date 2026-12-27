@@ -277,6 +277,16 @@ fs_knl::WeaponInstance *MissionScenario::giveWeapon(fs_knl::PedInstance *pPed,
     return pWeapon;
 }
 
+fs_knl::WeaponInstance *MissionScenario::addGroundWeapon(fs_knl::Weapon::WeaponType type,
+        int tx, int ty, int tz, int remainingAmmo) {
+    fs_knl::WeaponInstance *pWeapon =
+        new fs_knl::WeaponInstance(weaponMgr_.getWeapon(type), nextId_++, &map_, remainingAmmo);
+    pWeapon->setPosition(tx, ty, tz);
+    pWeapon->setDrawable(true);
+    mission_.addWeaponToGround(pWeapon);
+    return pWeapon;
+}
+
 void MissionScenario::advance(uint32_t duration) {
     for (uint32_t elapsed = 0; elapsed < duration; elapsed += kTickDuration) {
         // Mission::handleTick now runs the IPA tick for every agent

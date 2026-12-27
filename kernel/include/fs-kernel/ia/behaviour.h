@@ -165,8 +165,14 @@ public:
     void execute(const Behaviour::BehaviourParam &param) override;
 
     void handleBehaviourEvent(const Behaviour::BehaviourEvent &event) override;
-private:
+
+    /*!
+     * Look for a ground weapon the persuaded ped can fetch, faithful to the
+     * original `fn_S_PERSON_PERSUADED` (0x33370): the first unowned, loaded
+     * weapon in the ped's own mapwho cell (same tile x/y) at the same z.
+     */
     WeaponInstance * findWeaponWithAmmo(Mission *pMission, PedInstance *pPed);
+private:
     void changeTargetWeaponInAltActions(WeaponInstance *pWeapon, PedInstance *pPed);
 
 
@@ -185,8 +191,6 @@ private:
         //! Saw a weapon, go take it
         kPersuadStatusTakeWeapon
     };
-
-    static const double kMaxRangeForSearchingWeapon;
 
     PersuadedStatus status_;
 

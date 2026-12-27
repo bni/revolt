@@ -51,7 +51,8 @@ enum CPProcessAction : uint8_t {
     kCPActGotoThing = 0x04,
     //! Select the wielded weapon, or state 9 if fewer than 8 (func_25e1f).
     kCPActSelectWeapon = 0x05,
-    //! Set the ped's player/base offset (person+0xb6) from packet.x (func_25ef5).
+    //! Set the player/base offset (person+0xb6) from packet.x (func_25ef5).
+    //! The port addresses the target ped directly, so it is a no-op.
     kCPActSetPlayerOffset = 0x06,
     //! Store the target thing (person+0x44); x is its index (func_25f0d).
     kCPActSetTargetThing = 0x07,
@@ -96,7 +97,8 @@ enum CPProcessAction : uint8_t {
     kCPActGroupGotoThing = 0x24,
     //! Select the wielded weapon (func_25e7e).
     kCPActGroupSelectWeapon = 0x25,
-    //! Set the player/base offset (func_25ef5 duplicate).
+    //! Set the player/base offset (func_25ef5 duplicate). The port addresses
+    //! the target ped directly, so it is a no-op.
     kCPActGroupSetPlayerOffset = 0x26,
     //! Choose the best weapon (func_25f53).
     kCPActGroupBestWeapon = 0x27,
@@ -120,9 +122,11 @@ enum CPProcessAction : uint8_t {
     kCPActGroupExplode = 0x30,
     //! Choose the best weapon (func_26cd9).
     kCPActGroupBestWeapon2 = 0x31,
-    //! Enter state 0x1f (func_26dfc duplicate).
+    //! Enter state 0x1f (func_26dfc duplicate; the original maps 0x32 to the
+    //! same non-group handler as 0x12).
     kCPActGroupState1F = 0x32,
-    //! Enter state 0x20 (func_26e4a duplicate).
+    //! Enter state 0x20 (func_26e4a duplicate; the original maps 0x33 to the
+    //! same non-group handler as 0x13).
     kCPActGroupState20 = 0x33,
     //! Set the aim offsets (func_26524).
     kCPActGroupSetAim = 0x34,
@@ -159,7 +163,7 @@ enum CPObjectiveType : uint8_t {
 
 /*! Flags stored at objective+0x06. */
 enum CPObjectiveFlags : uint8_t {
-    kCPObjNeedsWeapon = 0x08,   //!< agent must own a weapon (original checks an access card)
+    kCPObjNeedsWeapon = 0x08,   //!< agent must own a TimeBomb (original checks type 0xc)
     kCPObjFlag10 = 0x10,        //!< skipped by CPGetObjective
     kCPObjFlag40 = 0x40,        //!< skipped by CPGetObjective
 };
@@ -462,6 +466,14 @@ private:
     PedInstance *resolvePed(int16_t thingIdx) const;
     Vehicle *resolveVehicle(int16_t thingIdx) const;
     WeaponInstance *resolveWeapon(int16_t thingIdx) const;
+    /*!
+     * The `offset`-th ped of the agent's team. The original `process_action`
+     * addresses a player slot and reaches its group through
+     * `level__People[players[slot].b5 + offset]` (see `func_26592`/`26616`/
+     * `2669a`); the port stores the team's agents directly, so it walks the
+     * team list instead. Returns nullptr when the team has no such member.
+     */
+    PedInstance *teamMemberPed(const CPAgent &agent, int offset) const;
 
     uint8_t teamsCount_ = 0;
     uint8_t teamSize_ = 0;

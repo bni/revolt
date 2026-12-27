@@ -129,6 +129,32 @@ TEST_CASE( "CP objective list", "[kernel][cpai]" ) {
     }
 }
 
+/*!
+ * The `kCPObjNeedsWeapon` (0x08) flag makes `CPCanAgentDoMission` call
+ * `person_has_weapon(ped, 0xc)`. The original level-file weapon type codes are
+ * one above the port's `WeaponType` enum, so 0xc is the TimeBomb, not the
+ * AccessCard (0xd).
+ */
+TEST_CASE( "CP equipment requirement", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    CPObjectiveList list;
+    CPAgent agent;
+    agent.team = 0;
+    agent.pPed = pEnemy;
+    CPObjective obj;
+    obj.owner = kCPObjectiveAnyOwner;
+    obj.flags = kCPObjNeedsWeapon;
+
+    REQUIRE_FALSE( list.canAgentDoMission(agent, obj) );
+    // The AccessCard is type 0xd in the original numbering: it does not satisfy
+    // the type-0xc requirement.
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::AccessCard);
+    REQUIRE_FALSE( list.canAgentDoMission(agent, obj) );
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::TimeBomb);
+    REQUIRE( list.canAgentDoMission(agent, obj) );
+}
+
 TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
     SECTION( "a turn runs every process_interval ticks") {
         fs_knl::CPManager mgr;
@@ -650,6 +676,213 @@ TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {
     }
 }
 
+/*!
+ * The B7 bridges: the process_action types that used to be no-ops. Their
+ * x/y/z write the IPA effect bytes (person+0x49/0x4d/0x51, which FreeSynd
+ * called "aim offsets"), the state handlers enter GUARD_AREA / RUN_AWAY /
+ * FOLLOW_AND_ATTACK, and the network commands stay deliberate single-player
+ * no-ops.
+ */
+TEST_CASE( "CP process_action aim and state bridges", "[kernel][cpai]" ) {
+    SECTION( "a set-aim step (0x14) writes the three IPA effect bytes") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        pEnemy->adrenaline().setEffect256(0x80);
+        pEnemy->intelligence().setEffect256(0x80);
+        pEnemy->perception().setEffect256(0x80);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActSetAim;
+        obj.x = 0x7f;
+        obj.y = 0x80;
+        obj.z = 0xff;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->adrenaline().effect256() == 0x7f );
+        REQUIRE( pEnemy->intelligence().effect256() == 0x80 );
+        REQUIRE( pEnemy->perception().effect256() == 0xff );
+    }
+
+    SECTION( "a set-aim step leaves a 0xFFFF axis unchanged") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        pEnemy->adrenaline().setEffect256(0x11);
+        pEnemy->intelligence().setEffect256(0x22);
+        pEnemy->perception().setEffect256(0x33);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActSetAim;
+        obj.x = 0x40;
+        obj.y = -1;  // 0xFFFF: leave unchanged
+        obj.z = -1;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->adrenaline().effect256() == 0x40 );
+        REQUIRE( pEnemy->intelligence().effect256() == 0x22 );
+        REQUIRE( pEnemy->perception().effect256() == 0x33 );
+    }
+
+    SECTION( "a set-aim step on a dead ped is ignored") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        pEnemy->setHealth(-1);
+        pEnemy->adrenaline().setEffect256(0x11);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActSetAim;
+        obj.x = 0xff;
+        obj.y = 0xff;
+        obj.z = 0xff;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->adrenaline().effect256() == 0x11 );
+    }
+
+    SECTION( "an aim-axis step (0x0c..0x0e) writes the group member in packet.x") {
+        MissionScenario scenario;
+        PedInstance *pOne = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        PedInstance *pTwo = scenario.addPed(PedInstance::kPedTypeAgent, 12, 10);
+        pOne->perception().setEffect256(0x11);
+        pTwo->perception().setEffect256(0x11);
+
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setConfig(1, 2, 0, 0);
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = kCPObjTypeGoto;
+        objs.objectiveAt(1).stepType = fs_knl::kCPActSetAimZ;
+        objs.objectiveAt(1).x = 1;     // teammate index
+        objs.objectiveAt(1).y = 0xab;  // effect value
+        mgr.setObjectives(std::move(objs));
+
+        CPAgent a1;
+        a1.status = 2; a1.team = 0; a1.pPed = pOne;
+        CPAgent a2;
+        a2.status = 2; a2.team = 0; a2.pPed = pTwo;
+        mgr.setAgents({a1, a2});
+        mgr.process();
+
+        REQUIRE( pOne->perception().effect256() == 0x11 );
+        REQUIRE( pTwo->perception().effect256() == 0xab );
+    }
+
+    SECTION( "a group aim-axis step (0x2c..0x2e) writes every teammate") {
+        MissionScenario scenario;
+        PedInstance *pOne = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        PedInstance *pTwo = scenario.addPed(PedInstance::kPedTypeAgent, 12, 10);
+        pOne->adrenaline().setEffect256(0x11);
+        pTwo->adrenaline().setEffect256(0x11);
+
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setConfig(1, 2, 0, 0);
+        CPObjectiveList objs;
+        objs.objectiveAt(1).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(1).type = kCPObjTypeGoto;
+        objs.objectiveAt(1).stepType = fs_knl::kCPActGroupSetAimX;
+        objs.objectiveAt(1).y = 0x55;
+        mgr.setObjectives(std::move(objs));
+
+        CPAgent a1;
+        a1.status = 2; a1.team = 0; a1.pPed = pOne;
+        CPAgent a2;
+        a2.status = 2; a2.team = 0; a2.pPed = pTwo;
+        mgr.setAgents({a1, a2});
+        mgr.process();
+
+        REQUIRE( pOne->adrenaline().effect256() == 0x55 );
+        REQUIRE( pTwo->adrenaline().effect256() == 0x55 );
+    }
+
+    SECTION( "a state-1c step enters GUARD_AREA and clears the hug timer") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        pEnemy->setHugTimer(0x1234);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActState1C;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->newStatePerson() == PedInstance::kPersonStateGuardArea );
+        REQUIRE( pEnemy->hugTimer() == -1 );
+    }
+
+    SECTION( "a state-1f step enters RUN_AWAY with the linked person") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(20, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActState1F;
+        obj.x = 5;       // thing index of the linked person
+        obj.y = 0x1234;  // state timer
+        runCPTurn(scenario, pEnemy, obj, {{5, pTarget}}, {});
+
+        REQUIRE( pEnemy->targetPerson() == pTarget );
+        REQUIRE( pEnemy->stateTimer() == 0x1234 );
+        REQUIRE( pEnemy->newStatePerson() == PedInstance::kPersonStateRunAway );
+    }
+
+    SECTION( "a state-20 step enters FOLLOW_AND_ATTACK with the linked person") {
+        MissionScenario scenario;
+        PedInstance *pTarget = scenario.addPlayerAgent(20, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActState20;
+        obj.x = 5;
+        obj.y = 0x10;
+        runCPTurn(scenario, pEnemy, obj, {{5, pTarget}}, {});
+
+        REQUIRE( pEnemy->targetPerson() == pTarget );
+        REQUIRE( pEnemy->stateTimer() == 0x10 );
+        REQUIRE( pEnemy->newStatePerson() == PedInstance::kPersonStateFollowAndAttack );
+    }
+
+    SECTION( "a set-player-offset step does not eject the agent from its car") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
+        pCar->setDriver(pEnemy);
+        REQUIRE( pEnemy->inVehicle() == pCar );
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActSetPlayerOffset;
+        obj.x = 1;  // would select a group member in the original
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->inVehicle() == pCar );
+    }
+
+    SECTION( "a network-init step is a single-player no-op") {
+        MissionScenario scenario;
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
+        pCar->setDriver(pEnemy);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = kCPObjTypeGoto;
+        obj.stepType = fs_knl::kCPActNetworkInit;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->inVehicle() == pCar );
+    }
+}
+
 TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
     MissionScenario scenario;
     PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
@@ -675,21 +908,23 @@ TEST_CASE( "autonomous automatic burst is time-bounded", "[kernel][cpai]" ) {
     REQUIRE( pShooter->selectedWeapon()->ammoRemaining() > 0 );
 }
 
-TEST_CASE( "CP access card and persuasion", "[kernel][cpai]" ) {
-    SECTION( "a type-2 objective selects the access card") {
+TEST_CASE( "CP type-2 objective and persuasion", "[kernel][cpai]" ) {
+    SECTION( "a type-2 objective drops the time bomb") {
         MissionScenario scenario;
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
-        fs_knl::WeaponInstance *pCard = scenario.giveWeapon(pEnemy, fs_knl::Weapon::AccessCard);
-        // Leave the pistol in hand so the objective has to switch.
-        pEnemy->selectWeapon(static_cast<size_t>(0));
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::TimeBomb);
 
         CPObjective obj;
         obj.owner = kCPObjectiveAnyOwner;
         obj.type = fs_knl::kCPObjType2;
         runCPTurn(scenario, pEnemy, obj);
 
-        REQUIRE( pEnemy->selectedWeapon() == pCard );
+        // func_16612 searches for weapon type 0xc (the TimeBomb; the level-file
+        // codes are one above the port enum, the AccessCard is 0xd) and issues
+        // process_action 0x0a = state 0x0a (DROP_WEAPON). The port installs a
+        // PutdownWeaponAction, which arms a TimeBomb when it is dropped.
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeDrop) );
     }
 
     SECTION( "a type-9 objective selects the Persuadatron") {

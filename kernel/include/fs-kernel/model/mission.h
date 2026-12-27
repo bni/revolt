@@ -481,17 +481,15 @@ public:
      * @brief Port of the original `bullet_try_colide` (0x14620).
      *
      * Tests the sample box `[x ± rx/2] × [y ± ry/2] × [z, z + rz]` against
-     * every object on the map. Each thing is tested with a per-type half-extent
-     * in x/y (person `0x20`, static `0x40`, vehicle `0x80`) and a z height of
-     * `0x100`; the observer, the observer's vehicle and dead peds are skipped.
-     * The caller passes `(0x80, 0x80, 0x100)`, so the sample box is
-     * `x ± 0x40, y ± 0x40, z .. z + 0x100`.
+     * every object on the map. Each thing is tested with the per-type /
+     * per-subtype half-extents of `MapObject::shotVolume` (original
+     * `jpt_146F4` / `jpt_14A5A`); the observer, the observer's vehicle and dead
+     * peds are skipped. The caller passes `(0x80, 0x80, 0x100)`, so the sample
+     * box is `x ± 0x40, y ± 0x40, z .. z + 0x100`.
      * @return the first overlapping object, or nullptr
      */
     MapObject * bulletTryColide(const ShootableMapObject *pObserver,
         int x, int y, int z, int rx, int ry, int rz);
-    //! Returns the distance between a ped and a object if a path exists between the two
-    uint8_t getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double distanceMax, double *length);
     //! Returns all dynamic objects present at tile this tick.
     const std::vector<MapObject*>& getObjectsAtTile(const TilePoint & tile) const;
     bool findShootableTileFromBase(TilePoint &basePt);

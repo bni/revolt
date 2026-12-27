@@ -243,6 +243,13 @@ public:
     bool canBlock() { return isBlocking_; }
     //! Return true if the object is blocking the ray between start and end points.
     bool isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt, double * inc_xyz);
+    /*!
+     * Half extents (x/y) and z height of the original `bullet_try_colide`
+     * shot volume for this object (re/syndre.sx `jpt_146F4`, the thing type
+     * dispatch). Returns false when the original never treats this object as
+     * a shot blocker.
+     */
+    virtual bool shotVolume(int &halfX, int &halfY, int &zHeight) const;
     ///@}
 
     /**

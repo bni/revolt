@@ -45,11 +45,13 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
         (LevelData::Statics *) data;
     Static *s = nullptr;
 
-    // TODO: verify whether object description is correct
-    // subtype for doors, use instead orientation?
-
-    // NOTE: objects states are usually mixed with type,
-    // no separation between object type and its state
+    // The level-file `sub_type` byte (+0x19) is the object type *and* its
+    // runtime state; `move_objects` (0x2b940) dispatches it through
+    // `vtable_2b85c`. Doors therefore encode their open/closed state in the
+    // subtype (0x0C closed, 0x0D opening, 0x0E open, 0x0F closing) while the
+    // orientation byte (+0x1a) selects the N-S/E-W axis. This byte is kept on
+    // the object (`subType_`) so the original `bullet_try_colide` hit-box
+    // table (`jpt_14A5A`) can be reproduced (C6).
     uint16_t curanim = fs_utl::READ_LE_UINT16(gamdata->index_current_anim);
     uint16_t baseanim = fs_utl::READ_LE_UINT16(gamdata->index_base_anim);
     uint16_t curframe = fs_utl::READ_LE_UINT16(gamdata->index_current_frame);
@@ -78,58 +80,35 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
         case 0x0A:
             s = new NeonSign(id, pMap, curanim, curframe);
             break;
-        case 0x0C: // closed door
+        // Doors: the level-file subtype is the door state (original
+        // `move_objects` states 0x0C..0x0F) and the orientation byte selects
+        // the axis. `Door` already knows how to animate each state.
+        case 0x0C: // closed
+        case 0x0D: // opening
+        case 0x0E: // open
+        case 0x0F: // closing
+        {
+            StateDoors doorState = kStateDoorClosed;
+            if (gamdata->sub_type == 0x0D) {
+                doorState = kStateDoorOpening;
+            } else if (gamdata->sub_type == 0x0E) {
+                doorState = kStateDoorOpen;
+            } else if (gamdata->sub_type == 0x0F) {
+                doorState = kStateDoorClosing;
+            }
             if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
                 || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
-                s = new Door(id, pMap, baseanim, kStateDoorClosed);
+                s = new Door(id, pMap, baseanim, doorState);
                 s->setOrientation(kStaticOrientationNS);
                 s->setSize(256, 1, 196);
             } else {
                 baseanim++;
-                s = new Door(id, pMap, baseanim, kStateDoorClosed);
+                s = new Door(id, pMap, baseanim, doorState);
                 s->setOrientation(kStaticOrientationEW);
                 s->setSize(1, 256, 196);
             }
             break;
-        case 0x0D: // closed door
-            if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
-                || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
-                s = new Door(id, pMap, baseanim, kStateDoorClosed);
-                s->setOrientation(kStaticOrientationNS);
-                s->setSize(256, 1, 196);
-            } else {
-                baseanim++;
-                s = new Door(id, pMap, baseanim, kStateDoorClosed);
-                s->setOrientation(kStaticOrientationEW);
-                s->setSize(1, 256, 196);
-            }
-            break;
-        case 0x0E: // opening doors, not open
-            if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
-                || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
-                s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientationNS);
-                s->setSize(256, 1, 196);
-            } else {
-                baseanim++;
-                s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientationEW);
-                s->setSize(1, 256, 196);
-            }
-            break;
-        case 0x0F: // opening doors, not open
-            if (gamdata->orientation == 0x00 || gamdata->orientation == 0x80
-                || gamdata->orientation == 0x7E || gamdata->orientation == 0xFE) {
-                s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientationNS);
-                s->setSize(256, 1, 196);
-            } else {
-                baseanim++;
-                s = new Door(id, pMap, baseanim, kStateDoorOpening);
-                s->setOrientation(kStaticOrientationEW);
-                s->setSize(1, 256, 196);
-            }
-            break;
+        }
         case 0x11:
             // ???? what is this
             //s = new EtcObj(m, bas, curanim, curanim);
@@ -166,7 +145,11 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             s->setStartHealth(1);
             break;
         case 0x16:
-            // TODO: set state if damaged trees exist
+            // Tree (states 0x16 alive, 0x17 burning, 0x18 burnt). The base
+            // animation at +0xe selects one of the four variants; the level
+            // file stores the matching current animation, so it is used as
+            // the idle base. `Tree` models the burning/burnt states.
+            // `jpt_14A5A` gives the alive tree a +0x40 half-extent.
             s = new Tree(id, pMap, curanim);
             s->setSize(64, 64, 256);
             s->setHealth(1);
@@ -215,10 +198,11 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             break;
         case 0x24:
         {
-            // window with person's shadow, hides, actually animation
-            // is of ped standing, but I will ignore it
-            // TODO : find a mission with this type of window to check if animation id is ok
-            auto pWin = new AnimWindow(id, pMap, 1959 + 8 + ((gamdata->orientation & 0x40) >> 6));
+            // Window with a person's shadow that hides again. The original
+            // state 0x24 plays animation 0x7af + orientBit (func_2c03f),
+            // which is the "ped disappears" slot (base + 8) of the window's
+            // animation block whose base is 0x7a7 + orientBit.
+            auto pWin = new AnimWindow(id, pMap, 1959 + ((gamdata->orientation & 0x40) >> 6));
             pWin->playedDisappearAnimation();
             s = pWin;
         }
@@ -281,9 +265,62 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
             oz = 2;
 #endif
         s->setDirection(gamdata->orientation);
+        s->setSubType(gamdata->sub_type);
     }
 
     return s;
+}
+
+bool Static::shotVolume(int &halfX, int &halfY, int &zHeight) const {
+    // Original `bullet_try_colide` static handler `jpt_14A5A` (0x14568)
+    // dispatches the object state/type byte at +0x19. Only these subtypes are
+    // shot blockers; everything else falls through to `def_146F4` (no hit).
+    switch (subType_) {
+    case 0x01:  // phone booth
+        halfX = halfY = 0x40;
+        zHeight = 0x100;
+        return true;
+    case 0x0B:
+        halfX = halfY = 0x20;
+        zHeight = 0x190;
+        return true;
+    case 0x0C:  // closed door
+        halfX = halfY = 0x80;
+        zHeight = 0x180;
+        return true;
+    case 0x16:  // tree, alive
+        halfX = halfY = 0x40;
+        zHeight = 0x170;
+        return true;
+    case 0x19:  // trash bin
+    case 0x1A:  // mail box
+        halfX = halfY = 0x40;
+        zHeight = 0x100;
+        return true;
+    case 0x1C:
+        halfX = halfY = 0x80;
+        zHeight = 0x100;
+        return true;
+    case 0x28:  // large door, open/closing
+    case 0x29:
+    case 0x2B:
+        halfX = halfY = 0x80;
+        zHeight = 0x100;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool Door::shotVolume(int &halfX, int &halfY, int &zHeight) const {
+    // Only a closed door blocks a shot (original state 0x0C). The opening
+    // (0x0D), open (0x0E) and closing (0x0F) states have no handler.
+    if (state_ != kStateDoorClosed) {
+        return false;
+    }
+    halfX = halfY = 0x80;
+    zHeight = 0x180;
+    return true;
 }
 
 /*!

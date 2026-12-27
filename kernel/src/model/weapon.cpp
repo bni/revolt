@@ -344,6 +344,18 @@ WeaponInstance::WeaponInstance(Weapon * pWeaponClass, uint16_t anId, Map *pMap, 
                                         fs_eng::kAnimationModeLoop);
 }
 
+bool WeaponInstance::shotVolume(int &halfX, int &halfY, int &zHeight) const {
+    // Original `bullet_try_colide` type 4 (weapon) only blocks for level
+    // subtype 0x0C, which the port maps to the TimeBomb (the level-file codes
+    // are one above the port enum). All other ground weapons let shots pass.
+    if (pWeaponClass_->getType() != Weapon::TimeBomb) {
+        return false;
+    }
+    halfX = halfY = 0x40;
+    zHeight = 0x100;
+    return true;
+}
+
 /*!
  * Scanner is not selectable
  * @return 
