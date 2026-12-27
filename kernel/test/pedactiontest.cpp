@@ -171,6 +171,31 @@ TEST_CASE( "give_person_new_command gate", "[kernel][ped]" ) {
     }
 }
 
+TEST_CASE( "a map order keeps GOTO_POINT so a new move replaces it", "[kernel][ped]" ) {
+    fs_knl::PedInstance cut(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 128);
+    cut.resetHealth();
+
+    // The player/CP goto order installs a WalkAction (func_25c00/func_25c58).
+    cut.addActionWalk(fs_knl::TilePoint(3, 4, 1), false);
+
+    // move_people derives person[0x19] every tick; an order walk must stay in
+    // GOTO_POINT (0x02), which give_person_new_command accepts (jpt_25910).
+    REQUIRE( cut.newStatePerson() == fs_knl::PedInstance::kPersonStateGotoPoint );
+    REQUIRE( cut.givePersonNewCommand() );
+
+    // A second order replaces the first action instead of appending it.
+    cut.addActionWalk(fs_knl::TilePoint(8, 9, 1), false);
+    REQUIRE( cut.currentAction() != nullptr );
+    REQUIRE( cut.currentAction()->next() == nullptr );
+
+    // An autonomous wander keeps WANDER (0x1d) and rejects a new command.
+    fs_knl::PedInstance wanderer(2, nullptr, fs_knl::PedInstance::kPedTypeCivilian, false, 50);
+    wanderer.goToState(fs_knl::kPedActionStateWalking);
+    wanderer.addMovementAction(new fs_knl::WanderAction(), false);
+    REQUIRE( wanderer.newStatePerson() == fs_knl::PedInstance::kPersonStateWander );
+    REQUIRE_FALSE( wanderer.givePersonNewCommand() );
+}
+
 TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;
@@ -217,5 +242,75 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
         REQUIRE( uzi.ammoRemaining() == fullAmmo - 1 );
         // and the agent is ready to shoot again
         REQUIRE_FALSE( agent.isUsingWeapon() );
+    }
+}
+
+TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
+    fs_eng::AppContext appCtx;
+    SilentSoundManager soundMgr;
+    OneFrameAnimationManager animMgr;
+
+    MemoryTileManager tileMgr;
+    fs_knl::Map map(&tileMgr, 1);
+    REQUIRE( loadMapFromCsv(TEST_DATA_DIR "/map-5x5x4.csv", tileMgr, map) );
+    fs_knl::Mission mission;
+    REQUIRE( mission.init(&map) );
+
+    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol);
+    fs_knl::WeaponInstance pistol(&pistolClass, 0, &map);
+    fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
+    fs_knl::WeaponInstance uzi(&uziClass, 0, &map);
+
+    fs_knl::PedInstance leader(1, &map, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+    leader.setStartHealth(10, true);
+    leader.goToState(fs_knl::kPedActionStateStanding);
+    leader.addWeapon(&pistol);
+    pistol.setOwner(&leader);
+    leader.addWeapon(&uzi);
+    uzi.setOwner(&leader);
+
+    fs_knl::PedInstance mate(2, &map, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+    mate.setStartHealth(10, true);
+    mate.goToState(fs_knl::kPedActionStateStanding);
+    fs_knl::WeaponInstance mateUzi(&uziClass, 0, &map);
+    mate.addWeapon(&mateUzi);
+    mateUzi.setOwner(&mate);
+
+    SECTION( "a weapon-select packet picks the slot and shares its type") {
+        // Original func_25e7e (group select weapon 0x25).
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGroupSelectWeapon;
+        cmd.weaponIndex = 1;  // the uzi in the leader inventory
+        cmd.pLeader = &leader;
+        std::vector<fs_knl::PedInstance *> agents = { &leader, &mate };
+        mission.queuePlayerCommand(cmd, agents);
+        mission.processPlayerCommands();
+
+        REQUIRE( leader.selectedWeapon() == &uzi );
+        REQUIRE( mate.selectedWeapon() == &mateUzi );
+    }
+
+    SECTION( "aim effect packets write the IPA effect bytes") {
+        std::vector<fs_knl::PedInstance *> agents = { &leader };
+
+        // Original func_26592 (0x0C): packet.y is the Adrenaline effect.
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActSetAimX;
+        cmd.point.y = 0x40;
+        mission.queuePlayerCommand(cmd, agents);
+        mission.processPlayerCommands();
+        REQUIRE( leader.adrenaline().effect256() == 0x40 );
+
+        // Original func_264c8 (0x14): packet x/y/z are the three effects.
+        cmd = fs_knl::PlayerCommand();
+        cmd.type = fs_knl::kCPActSetAim;
+        cmd.point.x = 0x11;
+        cmd.point.y = 0x22;
+        cmd.point.z = 0x33;
+        mission.queuePlayerCommand(cmd, agents);
+        mission.processPlayerCommands();
+        REQUIRE( leader.adrenaline().effect256() == 0x11 );
+        REQUIRE( leader.intelligence().effect256() == 0x22 );
+        REQUIRE( leader.perception().effect256() == 0x33 );
     }
 }

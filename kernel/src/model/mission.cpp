@@ -684,8 +684,85 @@ void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, in
             break;
         }
         case kCPActSelectWeapon:
-        case kCPActGroupSelectWeapon:
-            pPed->selectShootingWeaponWithAmmoIfEmptyHanded();
+        case kCPActGroupSelectWeapon: {
+            // Original func_25e1f / func_25e7e: select the weapon at the
+            // packet's inventory index. The port keeps `selectWeaponFromLeader`
+            // behaviour: the leader takes the exact slot; the other selected
+            // agents switch to the same weapon type (or to a Medikit/Shield
+            // when the leader selected one and asked to apply it to all).
+            WeaponInstance *pLeaderWeapon = (cmd.pLeader != nullptr)
+                ? cmd.pLeader->weapon(cmd.weaponIndex) : nullptr;
+            pPed->stopUsingWeapon();
+            if (pPed == cmd.pLeader) {
+                pPed->selectWeapon(cmd.weaponIndex);
+            } else if (pLeaderWeapon != nullptr && pLeaderWeapon->canShoot()) {
+                pPed->selectShootingWeaponWithSameTypeFirst(pLeaderWeapon);
+            } else if (cmd.applySelectionToAll && pLeaderWeapon != nullptr) {
+                pPed->selectMedikitOrShield(pLeaderWeapon->getClass()->getType());
+            }
+            break;
+        }
+        case kCPActBestWeapon:
+        case kCPActGroupBestWeapon:
+            // Original func_26c98 / func_26cd9: choose_best_weapon and reset
+            // the three IPA effect bytes (person+0x49/0x4d/0x51).
+            pPed->deselectWeapon();
+            pPed->selectShootingWeaponWithAmmo();
+            pPed->adrenaline().setEffect256(0xff);
+            pPed->intelligence().setEffect256(0xff);
+            pPed->perception().setEffect256(0xff);
+            break;
+        case kCPActWeaponOfType: {
+            // Original func_26d37: `choose_best_weapon_or_same` with the
+            // packet's original weapon type code.
+            Weapon::WeaponType type = Weapon::fromOriginalType(cmd.weaponIndex);
+            if (type != Weapon::Unknown) {
+                for (size_t i = 0; i < pPed->numWeapons(); ++i) {
+                    WeaponInstance *pWeapon = pPed->weapon(i);
+                    if (pWeapon != nullptr && pWeapon->isInstanceOf(type)) {
+                        pPed->selectWeapon(pWeapon);
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        case kCPActSetTargetThing:
+            // Original func_25f0d: store the target thing (person+0x44). The
+            // port's targeting is the direct aim/shoot path, so a pedestrian
+            // target is linked through targetPerson().
+            if (auto *pTarget = dynamic_cast<PedInstance *>(cmd.pTarget)) {
+                pPed->setTargetPerson(pTarget);
+            }
+            break;
+        case kCPActSetAimX:
+        case kCPActGroupSetAimX:
+            // Original func_26592 (0x0C): packet.y is the Adrenaline effect.
+            pPed->adrenaline().setEffect256(static_cast<uint8_t>(cmd.point.y & 0xff));
+            break;
+        case kCPActSetAimY:
+        case kCPActGroupSetAimY:
+            // Original func_26616 (0x0D): packet.y is the Intelligence effect.
+            pPed->intelligence().setEffect256(static_cast<uint8_t>(cmd.point.y & 0xff));
+            break;
+        case kCPActSetAimZ:
+        case kCPActGroupSetAimZ:
+            // Original func_2669a (0x0E): packet.y is the Perception effect.
+            pPed->perception().setEffect256(static_cast<uint8_t>(cmd.point.y & 0xff));
+            break;
+        case kCPActSetAim:
+        case kCPActGroupSetAim:
+            // Original func_264c8 (0x14): packet x/y/z are the three effect
+            // bytes; 0xFFFF leaves the axis unchanged.
+            if (cmd.point.x != -1) {
+                pPed->adrenaline().setEffect256(static_cast<uint8_t>(cmd.point.x & 0xff));
+            }
+            if (cmd.point.y != -1) {
+                pPed->intelligence().setEffect256(static_cast<uint8_t>(cmd.point.y & 0xff));
+            }
+            if (cmd.point.z != -1) {
+                pPed->perception().setEffect256(static_cast<uint8_t>(cmd.point.z & 0xff));
+            }
             break;
         default:
             break;

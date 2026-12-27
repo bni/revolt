@@ -505,9 +505,10 @@ TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == nullptr );
     }
 
-    SECTION( "a hit from a police officer or an unpersuaded civilian creates no aggressor") {
+    SECTION( "an armed police officer that hits a guard becomes its aggressor, an unpersuaded civilian does not") {
         PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 12, 10);
         scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+        pPolice->setStartHealth(100000, true);
         PedInstance *pCivilian = scenario.addPed(PedInstance::kPedTypeCivilian, 10, 12);
         scenario.giveWeapon(pCivilian, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
@@ -515,14 +516,18 @@ TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
 
         scenario.hit(pGuard, pPolice);
         scenario.advance(320);
+
+        // person_danger (0x31df0) admits an armed police officer to the
+        // candidate list (person[0x1c] & 0xe with fatal_weapon set).
+        REQUIRE( pGuard->isThreat(pPolice) );
+        REQUIRE( pGuard->trackedThreats().aggressor() == pPolice );
+
         scenario.hit(pGuard, pCivilian);
         scenario.advance(320);
 
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
-        REQUIRE( pGuard->trackedThreats().isEmpty() );
-        REQUIRE_FALSE( pGuard->isThreat(pPolice) );
         REQUIRE_FALSE( pGuard->isThreat(pCivilian) );
-        REQUIRE( targetOf(pGuard) == nullptr );
+        REQUIRE( pGuard->trackedThreats().aggressor() == pPolice );
+        REQUIRE( targetOf(pGuard) == pPolice );
     }
 
     SECTION( "a guard persuaded with the Persuadotron does not take the persuader as its aggressor") {
@@ -653,6 +658,59 @@ TEST_CASE( "A dead ped stays down", "[kernel][scenario][engagement]" ) {
     REQUIRE( pPed->isDead() );
     REQUIRE_FALSE( pPed->isState(fs_knl::kPedActionStateWalking) );
     REQUIRE_FALSE( pPed->isState(fs_knl::kPedActionStateStanding) );
+    REQUIRE( pPed->currentAnimationBase() == 206 );
+}
+
+TEST_CASE( "an armed police that engaged keeps its death animation", "[kernel][scenario][ped]" ) {
+    MissionScenario scenario;
+    // The agents must be added before any other ped.
+    PedInstance *pAgent = scenario.addPlayerAgent(13, 10);
+    scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+    pAgent->setStartHealth(100000, true);
+    // A police that has drawn its weapon and started chasing the agents, so it
+    // has an alternative action chain when it dies.
+    PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+    pPolice->setAnimations(0x341);
+    scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+    pPolice->setStartHealth(100000, true);
+    pPolice->goToState(fs_knl::kPedActionStateStanding, true);
+    scenario.advance(3000);
+    REQUIRE( pPolice->isArmed() );
+
+    pPolice->setStartHealth(1, true);
+    scenario.hit(pPolice, pAgent);
+    scenario.advance(5000);
+
+    REQUIRE( pPolice->isDead() );
+    REQUIRE( pPolice->currentAnimationBase() == 0x341 + 206 );
+}
+
+TEST_CASE( "a police corpse never falls back to the standing animation", "[kernel][scenario][ped]" ) {
+    MissionScenario scenario;
+    struct Case { fs_knl::Weapon::WeaponType type; uint16_t expectedBase; bool drawable; };
+    const Case cases[] = {
+        {fs_knl::Weapon::Pistol, 0x341 + 206, true},   // normal death
+        {fs_knl::Weapon::GaussGun, 828, true},          // dead burn
+        {fs_knl::Weapon::Flamer, 828, true},            // dead burn
+        {fs_knl::Weapon::Laser, 0x341 + 197, false},    // vaporized (drawable off)
+    };
+    for (const Case &c : cases) {
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        pPolice->setAnimations(0x341);
+        pPolice->setStartHealth(1, true);
+        pPolice->goToState(fs_knl::kPedActionStateStanding, true);
+        PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 12, 10);
+        scenario.giveWeapon(pShooter, c.type);
+
+        scenario.hit(pPolice, pShooter);
+        scenario.advance(5000);
+
+        REQUIRE( pPolice->isDead() );
+        // A standing sprite would be 0x341 (or 0x341 + 24 with the pistol).
+        REQUIRE( pPolice->currentAnimationBase() != 0x341 );
+        REQUIRE( pPolice->currentAnimationBase() == c.expectedBase );
+        REQUIRE( pPolice->isDrawable() == c.drawable );
+    }
 }
 
 TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
@@ -881,6 +939,26 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
 
         // No aiming delay: the agent fires as soon as the recoil is over.
         REQUIRE( advanceUntilShot(scenario, pAgent) <= 3 * MissionScenario::kTickDuration );
+    }
+
+    SECTION( "an agent fires back at an armed police officer that hit it") {
+        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
+        REQUIRE( pAgent->reactsToThreats() );
+        fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        const int ammo = pPistol->ammoRemaining();
+        // Police get their own group and a loaded pistol. person_danger (0x31df0)
+        // admits the armed officer to the sensor candidate list.
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+        pPolice->setStartHealth(100000, true);
+
+        scenario.hit(pAgent, pPolice);
+        advanceThroughRecoil(scenario, pAgent);
+        advanceUntilShot(scenario, pAgent);
+
+        REQUIRE( pAgent->trackedThreats().contains(pPolice) );
+        REQUIRE( agentTargetOf(pAgent) == pPolice );
+        REQUIRE( pPistol->ammoRemaining() < ammo );
     }
 
     SECTION( "an agent with no Intelligence boost hit by a guard never fires back on its own") {

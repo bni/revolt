@@ -205,6 +205,28 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         REQUIRE( cut.ped(1)->currentAction() != nullptr );
     }
 
+    SECTION( "a second move order replaces the first one") {
+        fs_knl::PedInstance *agent = cut.ped(0);
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGotoPoint;
+        cmd.tile = fs_knl::TilePoint(15, 25, 3);
+        std::vector<fs_knl::PedInstance *> agents = { agent };
+        cut.queuePlayerCommand(cmd, agents);
+        cut.processPlayerCommands();
+        REQUIRE( agent->currentAction() != nullptr );
+
+        // move_people derives the GOTO_POINT state (0x02) while the order walk
+        // runs, so give_person_new_command accepts the next click.
+        agent->newStatePerson();
+        REQUIRE( agent->currentStatePerson() == fs_knl::PedInstance::kPersonStateGotoPoint );
+
+        cmd.tile = fs_knl::TilePoint(20, 30, 3);
+        cut.queuePlayerCommand(cmd, agents);
+        cut.processPlayerCommands();
+        REQUIRE( agent->currentAction() != nullptr );
+        REQUIRE( agent->currentAction()->next() == nullptr );
+    }
+
     SECTION( "Update stats") {
         cut.stats()->init(2);
         cut.endWithStatus(fs_knl::Mission::kMissionStatusCompleted);

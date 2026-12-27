@@ -54,8 +54,10 @@ bool PedInstance::executeAction(uint32_t elapsed, Mission *pMission) {
             updated |= currentAction_->execute(elapsed, pMission, this);
         }
         if (currentAction_->isFinished()) {
-            if (health_ == 0) {
-                // Ped may have died during execution of a HitAction.
+            if (isDead()) {
+                // The ped died during the execution of a HitAction (bullet
+                // paths clamp health to 0, the explosion/drowning paths use
+                // -1): drop every action so nothing resumes and re-animates it.
                 destroyAllActions(true);
                 destroyUseWeaponAction();
             } else {

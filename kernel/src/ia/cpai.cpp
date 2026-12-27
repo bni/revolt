@@ -32,25 +32,10 @@ namespace fs_knl {
  * Original `vtable_34568`: the combat-strength weight added for each loaded
  * weapon type (indexed by weapon type - 2). Types outside 2..9 contribute 0.
  */
-//! Maps an original weapon type code to the Revolt WeaponType.
+//! Maps an original weapon type code to the Revolt WeaponType (shared with the
+//! player packet bridge in `mission.cpp`).
 static Weapon::WeaponType cpWeaponFromOriginal(uint8_t originalType) {
-    switch (originalType) {
-        case 0x01: return Weapon::Persuadatron;
-        case 0x02: return Weapon::Pistol;
-        case 0x03: return Weapon::GaussGun;
-        case 0x04: return Weapon::Shotgun;
-        case 0x05: return Weapon::Uzi;
-        case 0x06: return Weapon::Minigun;
-        case 0x07: return Weapon::Laser;
-        case 0x08: return Weapon::Flamer;
-        case 0x09: return Weapon::LongRange;
-        case 0x0A: return Weapon::Scanner;
-        case 0x0B: return Weapon::MediKit;
-        case 0x0C: return Weapon::TimeBomb;
-        case 0x0D: return Weapon::AccessCard;
-        case 0x11: return Weapon::EnergyShield;
-        default: return Weapon::Unknown;
-    }
+    return Weapon::fromOriginalType(originalType);
 }
 
 //! Original `choose_best_weapon`: re-pick the best loaded shooting weapon.

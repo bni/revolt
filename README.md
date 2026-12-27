@@ -17,17 +17,10 @@ Make it playable with modern controls and high-resolution screens.
 - Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
 - Accurate game logic verified against the original (In Progress).
 
-## License
-Revolt is released under the GNU General Public License, version 3.
-
 ## Credits
 This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
 
 The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used as reference.
-
-Parts of the code derive from other GPLv3 projects:
-- Preliminary work on the level files by Tomasz Lis.
-- The "libsyndicate" library by Paul Chavent.
 
 ## Controls
 
@@ -42,7 +35,7 @@ Parts of the code derive from other GPLv3 projects:
  * Right click on an agent number : (de-)activates the agent.
  * Right click and drag a weapon onto an agent number : exchange the weapon.
 
-### In game
+### In mission
  * 1 - 4: select the corresponding agent. Press the same key again quickly to
    center the view on that agent; hold Control to add/remove the agent from the
    current selection.

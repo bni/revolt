@@ -61,6 +61,14 @@ struct PlayerCommand {
     TilePoint tile;
     WorldPoint point;
     MapObject *pTarget = nullptr;
+    //! Inventory index selected in the weapon panel (packets 0x05/0x25), or the
+    //! original weapon type code for 0x16 (weapon of type).
+    uint8_t weaponIndex = 0;
+    //! Leader of the selection for a weapon-select order (port side): the leader
+    //! takes the exact inventory slot while the others follow its weapon type.
+    PedInstance *pLeader = nullptr;
+    //! True when a Medikit/EnergyShield selection must be applied to everyone.
+    bool applySelectionToAll = false;
 };
 
 /*!

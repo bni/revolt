@@ -72,6 +72,28 @@ const int Weapon::kDangerRatings[15] = {
     0,  // Persuadatron
 };
 
+Weapon::WeaponType Weapon::fromOriginalType(uint8_t originalType) {
+    // Original `thing[0x19]` weapon type codes (the CP `CPGetWeaponType` and the
+    // player `choose_best_weapon_or_same` packet 0x16 use the same values).
+    switch (originalType) {
+        case 0x01: return Persuadatron;
+        case 0x02: return Pistol;
+        case 0x03: return GaussGun;
+        case 0x04: return Shotgun;
+        case 0x05: return Uzi;
+        case 0x06: return Minigun;
+        case 0x07: return Laser;
+        case 0x08: return Flamer;
+        case 0x09: return LongRange;
+        case 0x0A: return Scanner;
+        case 0x0B: return MediKit;
+        case 0x0C: return TimeBomb;
+        case 0x0D: return AccessCard;
+        case 0x11: return EnergyShield;
+        default: return Unknown;
+    }
+}
+
 Weapon::Weapon(WeaponType w_type)
 {
     type_ = w_type;

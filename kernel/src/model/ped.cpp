@@ -111,6 +111,12 @@ bool PedInstance::isImmunedToPanic() {
 }
 
 void PedInstance::synchDrawnAnimWithActionState() {
+    // A corpse keeps the death/burn animation set by handleDeath(): a state
+    // transition (leaveState/goToState) must not put the standing animation
+    // back on a dead ped.
+    if (isDead()) {
+        return;
+    }
     switch (state_) {
         case kPedActionStateStanding:
         case kPedActionStateWalking:
@@ -1286,6 +1292,10 @@ bool PedInstance::canSelectWeapon(WeaponInstance *pNewWeapon) {
  * \param wi The deselected weapon
  */
 void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
+    // Dropping the corpse's weapons must not restore the standing animation.
+    if (isDead()) {
+        return;
+    }
     if (wi->isInstanceOf(Weapon::Persuadatron)) {
         behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtPersuadotronDeactivated);
     } else if (wi->canShoot() && (type_ != kPedTypePolice || isPersuaded())) {
@@ -1302,6 +1312,9 @@ void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
  * \param previousWeapon The previous selected weapon (can be null if no weapon was selected)
  */
 void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * previousWeapon) {
+    if (isDead()) {
+        return;
+    }
     switch(wi->getClass()->getType()) {
     case Weapon::EnergyShield:
         addActionUseEnergyShield(wi);
@@ -1554,8 +1567,10 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
             break;
         case kDmgTypeLaser:
             if (is_our_) {
-                playDeadAgentAnimation();
+                // Drop first: deselecting the weapon must not leave the corpse
+                // on the standing animation.
                 dropAllWeapons();
+                playDeadAgentAnimation();
             } else {
                 setDrawable(false);
             }
@@ -1760,6 +1775,16 @@ int PedInstance::newStatePerson() {
     if (next == currentStatePerson_ || next == 0) {
         if (isPersuaded()) {
             next = 0x1e;  // PERSUADED
+        } else if (dynamic_cast<WalkAction *>(currentAction_) != nullptr ||
+                   dynamic_cast<DriveVehicleAction *>(currentAction_) != nullptr) {
+            // A map order (func_25c00/func_25c58) leaves the person in
+            // GOTO_POINT while its walk/drive action runs (fn_S_PERSON_GOTO_POINT
+            // follows the vehicle branch for a driver). Keeping that state is
+            // what makes a second click accepted by give_person_new_command
+            // (jpt_25910[0x02]) and replace the current order. Deriving WANDER
+            // (0x1d, rejected) from the walking animation appended the new
+            // destination instead, so the agent finished the first move first.
+            next = kPersonStateGotoPoint;
         } else if (walks_ || isState(kPedActionStateWalking)) {
             next = 0x1d;  // WANDER
         } else if (defaultAction_ != nullptr) {
@@ -2372,7 +2397,23 @@ bool PedInstance::isThreat(PedInstance *pPed) {
         return false;
     }
     if (!pPed->isCombatant()) {
-        return pPed->isPersuaded() && recordedThreats_.contains(pPed);
+        // A non-combatant remembered as an aggressor stays a threat (the port
+        // records persuaded shooters, `hostileHitBy`).
+        if (recordedThreats_.contains(pPed)) {
+            return true;
+        }
+        // person_danger (0x31df0) admits agent / police / guard candidates
+        // (`person[0x1c] & 0xe`) and skips persuaded peds; police and guards
+        // are added only when they carry a lethal weapon (`fatal_weapon`),
+        // while agents are always candidates. Police are not `isCombatant()`
+        // for the hostile-combat state machine, but an armed officer is a
+        // threat like an agent: a player agent must return fire at police
+        // shooting it.
+        if (pPed->type() == kPedTypePolice && !pPed->isPersuaded()) {
+            return pPed->fatalWeaponRating() != 0;
+        }
+        // Civilians, criminals and persuaded police stay neutral.
+        return false;
     }
     // Guards take no part in the rivalry between syndicates: they fight only the player's group
     if (isUnpersuadedGuard(this)) {

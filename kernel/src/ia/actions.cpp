@@ -526,7 +526,11 @@ RunAwayAction::RunAwayAction() :
 bool RunAwayAction::doExecute([[maybe_unused]] uint32_t elapsed,
         Mission *pMission, PedInstance *pPed) {
     // Original fn_S_PERSON_RUNAWAY (0x33660): run away from the linked person
-    // (person[0x2a]) at step 0x28; leave the state once far enough.
+    // (person[0x2a]) at step 0x28; leave the state once far enough. On a wall
+    // the original switches to HUG_RIGHT/HUG_LEFT (person[0x19] 0x0e/0x0f) and
+    // `do_a_hug` slides along it for a few ticks before RUNAWAY resumes.
+    // Without the hug state the ped re-faced the fleer into the wall every tick
+    // and moonwalked on the spot.
     PedInstance *pFleer = pPed->targetPerson();
     if (pFleer == nullptr || pFleer->isDead()) {
         pPed->setNextStatePerson(0);
@@ -534,25 +538,44 @@ bool RunAwayAction::doExecute([[maybe_unused]] uint32_t elapsed,
         return true;
     }
 
-    WorldPoint pos(pPed->position());
-    WorldPoint other(pFleer->position());
-    // Opposite direction from the fleer.
-    int heading = movement::getAngle(other.x - pos.x, other.y - pos.y) + 0x80 & 0xff;
+    const WorldPoint other(pFleer->position());
     const int step = 0x28;
-    pPed->setDirection(heading);
 
-    WorldPoint cursor = pos;
-    movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
-    int z = cursor.z;
-    if (movement::personColide(pMission, pPed, cursor.x, cursor.y, z)) {
-        auto newHeading = static_cast<uint8_t>(heading);
-        movement::quickDecideOnHugDirection(pMission, cursor, step,
-            static_cast<uint8_t>(heading), newHeading, pPed->walkProbeUsesPoint1());
-        pPed->setDirection(newHeading);
+    if (pPed->isHugging()) {
+        // Slide along the wall while `do_a_hug` keeps the flee direction.
+        if (movement::doAHug(pMission, pPed, step, pPed->hugOffset(), other)) {
+            WorldPoint cursor(pPed->position());
+            movement::gotoAngle(cursor, step,
+                static_cast<uint8_t>(pPed->direction()));
+            int z = cursor.z;
+            movement::personColide(pMission, pPed, cursor.x, cursor.y, z);
+        } else {
+            pPed->stopHug();
+        }
+    } else {
+        WorldPoint pos(pPed->position());
+        // Opposite direction from the fleer.
+        int heading = movement::getAngle(other.x - pos.x, other.y - pos.y) + 0x80 & 0xff;
+        pPed->setDirection(heading);
+
+        WorldPoint cursor(pos);
+        movement::gotoAngle(cursor, step, static_cast<uint8_t>(heading));
+        int z = cursor.z;
+        if (movement::personColide(pMission, pPed, cursor.x, cursor.y, z)) {
+            // Blocked: pick the wall side and enter the hug state, staying put
+            // this tick like `quick_decide_on_hug_direction`.
+            auto newHeading = static_cast<uint8_t>(heading);
+            int side = movement::quickDecideOnHugDirection(pMission, pPed, step,
+                0x32, other, newHeading);
+            pPed->setDirection(newHeading);
+            pPed->startHug(side == 0x0e ? -0x40 : 0x40);
+        }
     }
 
-    const int rdist = movement::getRDist(other.x - cursor.x, other.y - cursor.y);
+    const WorldPoint pos(pPed->position());
+    const int rdist = movement::getRDist(other.x - pos.x, other.y - pos.y);
     if (rdist > pPed->getPersonPerception(0xa00)) {
+        pPed->stopHug();
         pPed->setNextStatePerson(0);
         setSucceeded();
         return true;

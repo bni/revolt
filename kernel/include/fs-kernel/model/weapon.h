@@ -93,6 +93,13 @@ public:
 
     Weapon(WeaponType w_type);
 
+    /*!
+     * Maps an original weapon type code (the byte stored in a ground weapon
+     * thing at `thing+0x19`) to the port enum. Used by the CP AI and by the
+     * player `process_action` packet 0x16 (`choose_best_weapon_or_same`).
+     */
+    static WeaponType fromOriginalType(uint8_t originalType);
+
     WeaponType getType() { return type_; }
 
     const char *getName() { return name_.c_str(); }

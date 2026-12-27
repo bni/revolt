@@ -187,20 +187,25 @@ void SquadSelection::deselectWeaponOfSameCategory(fs_knl::Weapon *pWeaponFromLea
 void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelectionToAll) {
     fs_knl::PedInstance *pLeader = leader();
     fs_knl::WeaponInstance *pLeaderWeapon = pLeader->weapon(weapon_idx);
+    if (pLeaderWeapon == nullptr) {
+        return;
+    }
 
-    for (Iterator it = begin(); it != end(); ++it)
-    {
-        fs_knl::PedInstance *ped = *it;
-        ped->stopUsingWeapon();
-        if (pLeader == ped) {
-            // Forces selection of the weapon for the leader
-            pLeader->selectWeapon(weapon_idx);
-        } else if (pLeaderWeapon->canShoot()) {
-            ped->selectShootingWeaponWithSameTypeFirst(pLeaderWeapon);
-        } else if (applySelectionToAll) {
-            ped->selectMedikitOrShield(pLeaderWeapon->getClass()->getType());
-        }
-    } // end for
+    // Queue the original 0x05/0x25 packet (make_packet); the leader-specific
+    // matching is applied by Mission::applyPlayerCommand on the next tick.
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupSelectWeapon : fs_knl::kCPActSelectWeapon;
+    cmd.weaponIndex = weapon_idx;
+    cmd.pLeader = pLeader;
+    cmd.applySelectionToAll = applySelectionToAll;
+
+    std::vector<fs_knl::PedInstance *> agents;
+    for (Iterator it = begin(); it != end(); ++it) {
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
+    }
 }
 
 /*!

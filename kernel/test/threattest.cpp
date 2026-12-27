@@ -63,6 +63,20 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
         REQUIRE_FALSE( pAgent->isThreat(pCriminal) );
     }
 
+    SECTION( "a player agent sees an armed police officer as a threat") {
+        PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+        PedInstance *pArmedPolice = scenario.addPed(PedInstance::kPedTypePolice, 20, 20);
+        pArmedPolice->setObjGroupID(PedInstance::kPoliceGroupId);
+        PedInstance *pUnarmedPolice = scenario.addPed(PedInstance::kPedTypePolice, 22, 20);
+        pUnarmedPolice->setObjGroupID(PedInstance::kPoliceGroupId);
+        scenario.giveWeapon(pArmedPolice, fs_knl::Weapon::Uzi);
+
+        // person_danger (0x31df0) admits police to the candidate list only
+        // when they carry a lethal weapon (fatal_weapon).
+        REQUIRE( pAgent->isThreat(pArmedPolice) );
+        REQUIRE_FALSE( pAgent->isThreat(pUnarmedPolice) );
+    }
+
     SECTION( "guards and enemy agents see player agents and agents and guards persuaded by the player as threats") {
         PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         PedInstance *pPersuadedAgent = scenario.addPersuadedPed(PedInstance::kPedTypeAgent, 6, 5, pAgent);

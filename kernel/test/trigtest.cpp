@@ -697,6 +697,26 @@ TEST_CASE( "RunAway action flees the linked target", "[kernel][movement]" ) {
     REQUIRE( fs_knl::WorldPoint(pPed->position()).x < startX );
 }
 
+TEST_CASE( "a fleeing ped slides along a wall instead of moonwalking",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    fs_knl::PedInstance *pFleer =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 8, 5);
+    // A wall on the flee side: the ped cannot keep running west.
+    scenario.addWall(4, 5, MissionScenario::kWalkLevel);
+    scenario.mission().buildNavigationGraph();
+
+    pPed->setTargetPerson(pFleer);
+    pPed->setNextStatePerson(fs_knl::PedInstance::kPersonStateRunAway);
+    const int startY = fs_knl::WorldPoint(pPed->position()).y;
+    scenario.advance(2000);
+
+    // It must route around the wall (hug north/south), not stand facing it.
+    REQUIRE( fs_knl::WorldPoint(pPed->position()).y != startY );
+}
+
 TEST_CASE( "The state dispatch starts the state action", "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::PedInstance *pPed =
