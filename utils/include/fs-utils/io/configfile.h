@@ -12,7 +12,7 @@
 
 /*!
  * \brief Reader/writer for the "key = value" configuration files used by
- * Revolt (user.conf, language files, weapons.dat, research.dat...).
+ * Revolt (user.conf, language files...).
  *
  * Format:
  *   - one "key = value" pair per line;

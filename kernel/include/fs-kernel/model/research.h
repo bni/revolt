@@ -88,7 +88,17 @@ public:
     void suspend() { status_ = SUSPENDED; }
     int getProjectedHour() { return projectedHour_; }
     std::list<ProgressPoint> &getProgressList() { return progressList_; }
-    int updateProgression(short hour, int budget);
+    //! Accumulated research points (original model; completion at 2400)
+    int getPoints() { return points_; }
+    //! Points gained per full day at the current funding
+    int pointsPerDay();
+    /*!
+     * Advances the research by the given number of whole days, spending at
+     * most `budget`. Returns the money spent. Mirrors the original
+     * `DoResearch` (0x35e20): daily cost = minFunding * data_5b95c[coeff],
+     * daily progress = (coeff+1)*10 points, completion at 0x960 (2400).
+     */
+    int updateProgression(int days, int budget);
     //! Boost research with an existing weapon
     void improve(Weapon *pWeapon);
 
@@ -99,6 +109,7 @@ public:
 protected:
     void init(std::string name, int min);
     void updateProjection();
+    void addProgressPoint();
 
     /*! A counter to have unique IDs.*/
     static int researchCnt;
@@ -126,6 +137,10 @@ protected:
     short coeffInd_;
     /*! The projected duration in hour before the end of research.*/
     int projectedHour_;
+    /*! Accumulated research points (original DoResearch model).*/
+    int points_;
+    /*! Number of whole days the research has been running.*/
+    int elapsedDays_;
     std::list<ProgressPoint> progressList_;
 };
 

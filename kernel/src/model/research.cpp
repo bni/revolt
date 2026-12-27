@@ -30,10 +30,12 @@ int Research::researchCnt = 1;
  */
 const short g_CoeffsFund[] = {1, 2, 4, 6, 10, 15, 30, 50, 75 , 100};
 
-/*!
- * This is a list of coeff to compute the end projection.
- */
-const float g_CoeffsProg[] = {0.416f, 0.83f, 1.25f, 1.666f, 2.083f, 2.5f, 2.941f, 3.333f, 3.846f, 4.166f};
+namespace {
+//! Original `DoResearch` completion threshold (compared against 0x960).
+constexpr int kCompletionPoints = 0x960;
+//! Original `debrief` discovery bonus (0x258 points, i.e. 25% of 2400).
+constexpr int kDiscoveryBonus = 0x258;
+}
 
 Research::Research(Weapon::WeaponType wType, std::string name, int min, Weapon::WeaponType nextWeapon) {
     init(name, min);
@@ -59,7 +61,10 @@ void Research::init(std::string name, int min) {
     status_ = NOT_STARTED;
     currFunding_ = minFunding_;
     coeffInd_ = 0;
-    // with a coeff of 1, research lasts 10 days (so 240 hours)
+    // The original gains (coeff+1)*10 points a day and completes at 2400, so
+    // at coeff 0 the research lasts at most 240 days.
+    points_ = 0;
+    elapsedDays_ = 0;
     projectedHour_ = 240;
 
     // insert a first point in the progression list.
@@ -79,13 +84,46 @@ int Research::getCurrFunding() {
 }
 
 /*!
- * Computes the ending hour based on the current progression point and coefficient.
+ * Points gained per full day at the current funding coefficient.
+ * Mirrors `DoResearch`: delta = (data_55597 + 1) * 10.
+ */
+int Research::pointsPerDay() {
+    if (coeffInd_ < 0) {
+        return 0;
+    }
+    return (coeffInd_ + 1) * 10;
+}
+
+/*!
+ * Appends a progression point (x = elapsed days, y = completion percentage)
+ * for the HUD graph.
+ */
+void Research::addProgressPoint() {
+    ProgressPoint p;
+    p.hours = (short) elapsedDays_;
+    p.percentage = points_ * 100.0f / kCompletionPoints;
+    p.coeffId = coeffInd_;
+
+    // If the funding did not change, replace the last point so the segment
+    // stays straight (same behaviour as the old FreeSynd graph).
+    if (!progressList_.empty() && progressList_.back().coeffId == coeffInd_) {
+        progressList_.pop_back();
+    }
+    progressList_.push_back(p);
+}
+
+/*!
+ * Computes the projected completion day from the accumulated points.
  */
 void Research::updateProjection() {
     if (coeffInd_ != -1) {
-        float x = (100.0f - progressList_.back().percentage + g_CoeffsProg[coeffInd_] * progressList_.back().hours) / g_CoeffsProg[coeffInd_];
-
-        projectedHour_ = (int) x;
+        int remaining = kCompletionPoints - points_;
+        if (remaining < 0) {
+            remaining = 0;
+        }
+        int perDay = pointsPerDay();
+        int days = (perDay > 0) ? (remaining + perDay - 1) / perDay : 0;
+        projectedHour_ = elapsedDays_ + days;
     }
 }
 
@@ -110,54 +148,44 @@ bool Research::decrFunding() {
     if (coeffInd_ >= 0) {
         coeffInd_--;
         updateProjection();
-        currFunding_ = minFunding_ * g_CoeffsFund[coeffInd_];
+        // Below 0 the original `func_358f1` pins the coefficient to -1 (no
+        // funding), so there is no table entry to multiply.
+        currFunding_ = (coeffInd_ < 0) ? 0 : minFunding_ * g_CoeffsFund[coeffInd_];
         return true;
     }
 
     return false;
 }
 
-int Research::updateProgression(short hourElapsed, int budget) {
+int Research::updateProgression(int days, int budget) {
     int cost = 0;
-    if(coeffInd_ != -1 && status_==STARTED) {
-
-        ProgressPoint lastPt = progressList_.back();
-        ProgressPoint newPt;
-        newPt.coeffId = coeffInd_;
-
-        // hours elapsed cannot exceed projected hours
-        if (lastPt.hours + hourElapsed > projectedHour_) {
-            hourElapsed = projectedHour_ - lastPt.hours;
-        }
-
-        // check if we can afford progression
-        int fundPerHour = currFunding_ / 24;
-        int maxCost = fundPerHour * hourElapsed;
-        if (maxCost > budget) {
-            hourElapsed = budget / fundPerHour;
-        }
-
-        if (lastPt.hours + hourElapsed >= projectedHour_) {
-            // Nb of hour elapsed overcome the projectedHour
-            // so research is finished
-            newPt.percentage = 100.0f;
-            newPt.hours = projectedHour_;
-            status_ = FINISHED;
-            cost = (projectedHour_ - lastPt.hours) * fundPerHour;
-        } else {
-            newPt.hours = lastPt.hours + hourElapsed;
-            newPt.percentage = g_CoeffsProg[coeffInd_] * (newPt.hours - lastPt.hours) + lastPt.percentage;
-            cost = hourElapsed * fundPerHour;
-        }
-
-        if (coeffInd_ == lastPt.coeffId) {
-            // Progression rate is the same, update last point
-            // by removing the last one and adding a new one
-            progressList_.pop_back();
-        }
-        progressList_.push_back(newPt);
+    if (coeffInd_ == -1 || status_ != STARTED) {
+        return cost;
     }
 
+    int perDay = pointsPerDay();
+    for (int d = 0; d < days; d++) {
+        // `DoResearch` spends minFunding * data_5b95c[coeff] per day.
+        int dailyCost = getCurrFunding();
+        if (dailyCost > budget - cost) {
+            // Not enough money for another day: the original returns 3 and
+            // retries the following day.
+            break;
+        }
+        cost += dailyCost;
+
+        // `DoResearch` adds (coeff+1)*10 points and completes at 2400.
+        points_ += perDay;
+        elapsedDays_++;
+        addProgressPoint();
+
+        if (points_ >= kCompletionPoints) {
+            status_ = FINISHED;
+            break;
+        }
+    }
+
+    updateProjection();
     return cost;
 }
 
@@ -170,25 +198,16 @@ void Research::improve(Weapon *pWeapon) {
     if (type_ == EQUIPS) {
         name_.assign(pWeapon->getName());
 
-        ProgressPoint lastPt = progressList_.back();
-        ProgressPoint newPt;
-        // NOTE: in updateProgression if coeffInd_ == lastPt.coeffId
-        // this point will be substituted by new point with
-        // different percent and hours value,
-        // to avoid this we set it to -1
-        newPt.coeffId = -1;
-        newPt.hours = lastPt.hours;
-        // Adds a bonus to research
-        newPt.percentage = lastPt.percentage + 25.0f;
+        // The original `debrief` adds 0x258 (600) points to the current
+        // research when the searched weapon is discovered.
+        points_ += kDiscoveryBonus;
+        addProgressPoint();
 
-        // Add new point to the list
-        progressList_.push_back(newPt);
-
-        if (newPt.percentage < 100.0f) {
+        if (points_ >= kCompletionPoints) {
+            status_ = FINISHED;
+        } else {
             // research is not finished so update projected end
             updateProjection();
-        } else {
-            status_ = FINISHED;
         }
     }
 }
@@ -263,6 +282,15 @@ bool Research::loadFromFile(fs_utl::PortableFile &infile, EResType type, const f
         pt.hours = infile.read16();
         pt.coeffId = infile.read16();
         progressList_.push_back(pt);
+    }
+
+    // Rebuild the original point total from the last saved progression point.
+    if (!progressList_.empty()) {
+        elapsedDays_ = progressList_.back().hours;
+        points_ = (int) (progressList_.back().percentage * kCompletionPoints / 100.0f + 0.5f);
+    } else {
+        elapsedDays_ = 0;
+        points_ = 0;
     }
 
     // Compute projection

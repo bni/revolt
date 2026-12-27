@@ -22,12 +22,68 @@
 #include "fs-kernel/mgr/researchmanager.h"
 
 #include "fs-utils/log/log.h"
-#include "fs-utils/io/file.h"
-#include "fs-utils/io/configfile.h"
 #include "fs-engine/appcontext.h"
 #include "fs-engine/events/event.h"
 
 namespace fs_knl {
+
+namespace {
+/*!
+ * One weapon research entry. These values used to live in the FreeSynd
+ * `data/ref/research.dat` configuration file; they are now embedded here so
+ * the file is no longer shipped (same move as D6 for `weapons.dat`).
+ */
+struct WeaponResearchDefinition {
+    Weapon::WeaponType weapon;
+    const char *nameKey;
+    int minFund;
+    Weapon::WeaponType nextWeapon;
+};
+
+/*!
+ * Embedded original weapon research table. `minFund` is the per-day base
+ * funding (`weapons[idx]+0xd`) and `nextWeapon` the chain target
+ * (`weapons[idx]+0x1f3`). The port's FreeSynd values were 24x these because
+ * the old model charged per hour; `DoResearch` charges per day.
+ */
+const WeaponResearchDefinition kWeaponResearchDefinitions[] = {
+    {Weapon::Uzi,          "RESEARCH_AUTOMATIC",    4, Weapon::Minigun},
+    {Weapon::Minigun,      "RESEARCH_AUTOMATIC",   83, Weapon::Unknown},
+    {Weapon::Laser,        "RESEARCH_HEAVY",      333, Weapon::GaussGun},
+    {Weapon::GaussGun,     "RESEARCH_HEAVY",      625, Weapon::Unknown},
+    {Weapon::Flamer,       "RESEARCH_ASSAULT",     10, Weapon::LongRange},
+    {Weapon::LongRange,    "RESEARCH_ASSAULT",      6, Weapon::TimeBomb},
+    {Weapon::TimeBomb,     "RESEARCH_ASSAULT",    375, Weapon::Unknown},
+    {Weapon::AccessCard,   "RESEARCH_MISC",        83, Weapon::EnergyShield},
+    {Weapon::EnergyShield, "RESEARCH_MISC",       125, Weapon::Unknown},
+};
+
+/*!
+ * One mod research entry (embedded `res.mod.*` table).
+ */
+struct ModResearchDefinition {
+    Mod::EModType modType;
+    Mod::EModVersion version;
+    const char *nameKey;
+    int minFund;
+};
+
+//! Embedded original mod research table (`cybmods+6` per-day minFund).
+const ModResearchDefinition kModResearchDefinitions[] = {
+    {Mod::MOD_LEGS,  Mod::MOD_V2, "MOD_LEGS_V2",   185},
+    {Mod::MOD_LEGS,  Mod::MOD_V3, "MOD_LEGS_V3",   370},
+    {Mod::MOD_ARMS,  Mod::MOD_V2, "MOD_ARMS_V2",   185},
+    {Mod::MOD_ARMS,  Mod::MOD_V3, "MOD_ARMS_V3",   370},
+    {Mod::MOD_CHEST, Mod::MOD_V2, "MOD_CHEST_V2",  250},
+    {Mod::MOD_CHEST, Mod::MOD_V3, "MOD_CHEST_V3",  500},
+    {Mod::MOD_HEART, Mod::MOD_V2, "MOD_HEART_V2",  145},
+    {Mod::MOD_HEART, Mod::MOD_V3, "MOD_HEART_V3",  290},
+    {Mod::MOD_EYES,  Mod::MOD_V2, "MOD_EYES_V2",   145},
+    {Mod::MOD_EYES,  Mod::MOD_V3, "MOD_EYES_V3",   290},
+    {Mod::MOD_BRAIN, Mod::MOD_V2, "MOD_BRAIN_V2",  145},
+    {Mod::MOD_BRAIN, Mod::MOD_V3, "MOD_BRAIN_V3",  290},
+};
+}  // namespace
 
 ResearchManager::ResearchManager(WeaponManager *pWeaponManager, ModManager *pModManager) {
     pCurrResearch_ = nullptr;
@@ -59,100 +115,51 @@ void ResearchManager::destroy() {
 }
 
 /*!
- * Loads a research for the given weapon type from the configuration file.
+ * Builds a weapon research from the embedded definition table.
  * \param wt Weapon type to research
- * \return NULL if a problem has happened
+ * \return NULL if there is no research for that weapon
  */
 Research *ResearchManager::loadResearch(Weapon::WeaponType wt) {
-    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/research.dat"));
-    try {
-        // Loads configuration file
-        ConfigFile conf(filename);
-
-        try {
-            std::string name;
-            int fund;
-            int next;
-            Weapon::WeaponType nextWeap = Weapon::Unknown;
-            char tmp[25];
-            const char *pattern = "res.weap.%d.%s";
-
-            snprintf(tmp, sizeof(tmp), pattern, wt, "name");
-            conf.readInto(name, tmp);
-            g_Ctx.getMessage(name, name);
-            snprintf(tmp, sizeof(tmp), pattern, wt, "minFund");
-            conf.readInto(fund, tmp);
-            snprintf(tmp, sizeof(tmp), pattern, wt, "next");
-            conf.readInto(next, tmp);
-
-            // Convert file constants to game constants
-            if (next == 2) {
-                nextWeap = Weapon::GaussGun;
-            } else if (next == 4) {
-                nextWeap = Weapon::Uzi;
-            } else if (next == 5) {
-                nextWeap = Weapon::Minigun;
-            } else if (next == 6) {
-                nextWeap = Weapon::Laser;
-            } else if (next == 7) {
-                nextWeap = Weapon::Flamer;
-            } else if (next == 8) {
-                nextWeap = Weapon::LongRange;
-            } else if (next == 11) {
-                nextWeap = Weapon::TimeBomb;
-            } else if (next == 12) {
-                nextWeap = Weapon::AccessCard;
-            } else if (next == 13) {
-                nextWeap = Weapon::EnergyShield;
-            }
-
-            // Create new research
-            auto pRes = new Research(wt, name, fund, nextWeap);
-
-            // Check if searched weapon has already been discovered
-            Weapon *pW = pWeaponManager_->getWeapon(wt);
-            if (pW->wasSubmittedToSearch()) {
-                pRes->improve(pW);
-            }
-
-            return pRes;
-        } catch (...) {
-            FSERR(Log::k_FLG_GAME, "ResearchManager", "loadResearch", ("Cannot load weapon research %d", wt))
+    const WeaponResearchDefinition *pDef = nullptr;
+    for (const WeaponResearchDefinition &def : kWeaponResearchDefinitions) {
+        if (def.weapon == wt) {
+            pDef = &def;
+            break;
         }
-    } catch (...) {
-        FSERR(Log::k_FLG_IO, "ResearchManager", "loadResearch", ("File %s cannot be read", filename.c_str()))
     }
-    return nullptr;
+
+    if (pDef == nullptr) {
+        FSERR(Log::k_FLG_GAME, "ResearchManager", "loadResearch", ("No research defined for weapon %d", wt))
+        return nullptr;
+    }
+
+    // Create new research
+    auto pRes = new Research(wt, g_Ctx.getMessage(pDef->nameKey), pDef->minFund, pDef->nextWeapon);
+
+    // Check if searched weapon has already been discovered
+    Weapon *pW = pWeaponManager_->getWeapon(wt);
+    if (pW && pW->wasSubmittedToSearch()) {
+        pRes->improve(pW);
+    }
+
+    return pRes;
 }
 
 Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion version) {
-    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/research.dat"));
-    try {
-        // Loads configuration file
-        ConfigFile conf(filename);
-
-        std::string name;
-        int min;
-
-        char tmp[25];
-        const char *pattern = "res.mod.%d.%d.%s";
-
-        snprintf(tmp, sizeof(tmp), pattern, mt, version, "name");
-        conf.readInto(name, tmp);
-        g_Ctx.getMessage(name, name);
-        snprintf(tmp, sizeof(tmp), pattern, mt, version, "minFund");
-        conf.readInto(min, tmp, 0);
-
-        if (min == 0 || name.empty()) {
-            FSERR(Log::k_FLG_GAME, "ResearchManager", "loadResearch", ("Cannot load mod research %d, version %d", mt, version))
-            return nullptr;
+    const ModResearchDefinition *pDef = nullptr;
+    for (const ModResearchDefinition &def : kModResearchDefinitions) {
+        if (def.modType == mt && def.version == version) {
+            pDef = &def;
+            break;
         }
-        return new Research(mt, version, name, min);
+    }
 
-    } catch (...) {
-        FSERR(Log::k_FLG_IO, "ResearchManager", "loadResearch", ("File %s cannot be read", filename.c_str()))
+    if (pDef == nullptr) {
+        FSERR(Log::k_FLG_GAME, "ResearchManager", "loadResearch", ("No research defined for mod %d, version %d", mt, version))
         return nullptr;
     }
+
+    return new Research(mt, version, g_Ctx.getMessage(pDef->nameKey), pDef->minFund);
 }
 
 bool ResearchManager::reset() {
@@ -238,11 +245,11 @@ void ResearchManager::complete(Research *pResearch) {
  * Process all started research and returns the amount of money
  * corresponding those researches
  */
-int ResearchManager::process(int hourElapsed, int moneyLeft) {
+int ResearchManager::process(int days, int moneyLeft) {
     int amount = 0;
 
     if (pCurrResearch_ && pCurrResearch_->getStatus() == Research::STARTED) {
-            amount = pCurrResearch_->updateProgression(hourElapsed, moneyLeft);
+            amount = pCurrResearch_->updateProgression(days, moneyLeft);
 
             if (pCurrResearch_->getStatus() == Research::FINISHED) {
                 complete(pCurrResearch_);
@@ -287,21 +294,30 @@ bool ResearchManager::handleWeaponDiscovered(Weapon *pWeapon) {
     if (pWeapon && !pWeapon->wasSubmittedToSearch()) {
         // It's the first time the weapon is submitted
         pWeapon->submitToSearch();
-        // Find if there is a search already available for this weapon
-        for (unsigned int i=0; i<availableWeaponsSearch_.size(); i++) {
-            if (pWeapon->getType() == availableWeaponsSearch_.get(i)->getSearchWeapon()) {
-                // There is currently a research on that weapon
-                Research *pRes = availableWeaponsSearch_.get(i);
-                pRes->improve(pWeapon);
 
-                if (pRes->getStatus() == Research::FINISHED) {
-                    // Research is completed after bonus
-                    complete(pRes);
-                } else {
-                    // Replace with the same element to refresh listeners
-                    availableWeaponsSearch_.setAt(i, pRes);
+        // The original `debrief` (0x18ff0) makes a discovered weapon
+        // available immediately (it flips the research cost sign), whatever
+        // the research state is.
+        pWeaponManager_->enableWeapon(pWeapon->getType());
+
+        // Only the *active* research gets the 0x258-point discovery bonus
+        // (the original compares data_55596 with the weapon index).
+        if (pCurrResearch_ && pCurrResearch_->getType() == Research::EQUIPS
+                && pCurrResearch_->getSearchWeapon() == pWeapon->getType()) {
+            pCurrResearch_->improve(pWeapon);
+
+            // Find the element to refresh listeners or finalize the search.
+            for (unsigned int i=0; i<availableWeaponsSearch_.size(); i++) {
+                if (availableWeaponsSearch_.get(i) == pCurrResearch_) {
+                    if (pCurrResearch_->getStatus() == Research::FINISHED) {
+                        // Research is completed after bonus
+                        complete(pCurrResearch_);
+                    } else {
+                        // Replace with the same element to refresh listeners
+                        availableWeaponsSearch_.setAt(i, pCurrResearch_);
+                    }
+                    break;
                 }
-                break;
             }
         }
 
@@ -363,10 +379,10 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
         }
 
         Research *pRes = loadResearch(mt, mv);
-        pRes->loadFromFile(infile, Research::MODS, v);
         if (pRes == nullptr) {
             return false;
         }
+        pRes->loadFromFile(infile, Research::MODS, v);
         availableModsSearch_.add(pRes);
     }
 
@@ -423,10 +439,10 @@ bool ResearchManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::F
         }
 
         Research *pRes = loadResearch(wt);
-        pRes->loadFromFile(infile, Research::EQUIPS, v);
         if (pRes == nullptr) {
             return false;
         }
+        pRes->loadFromFile(infile, Research::EQUIPS, v);
         availableWeaponsSearch_.add(pRes);
     }
 

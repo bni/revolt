@@ -138,7 +138,7 @@ cmake --build build --target all -j 6
 
 ## TODO
 * version.h.in and related. Why does this exist?
-* Why do .lng files exists, this data can be read from inside game files? Same for cursors. research.dat
+* Why do .lng files exists, this data can be read from inside game files? Same for cursors.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 * The original unlocks neighbours on the world map, which this port does not yet model.

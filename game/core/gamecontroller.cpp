@@ -167,10 +167,11 @@ bool GameController::updateTime(uint32_t elapsed) {
     uint32_t daysElapsed = session_->currentTime().diffInDays(previousTime);
     for (uint32_t i=0; i < daysElapsed; i++) {
         session_->increaseMoney(session_->updateCountries());
-    }
 
-    // then update ongoing research
-    session_->decreaseMoney(session_->researchManager().process(hours, session_->getMoney()));
+        // Research runs once per day, after the day's revenue, exactly like
+        // the original `process_day` (0x18810) -> `DoResearch` (0x35e20).
+        session_->decreaseMoney(session_->researchManager().process(1, session_->getMoney()));
+    }
 
     return hours != 0;
 }

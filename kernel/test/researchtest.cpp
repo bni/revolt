@@ -1,0 +1,263 @@
+/*
+ *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
+ *
+ *   Copyright (C) 2026  Benoit Blancard <benblan@users.sourceforge.net>
+ *
+ *   This program is free software: you can redistribute it and/or
+ *  modify it under the terms of the GNU General Public License as 
+ *  published by the Free Software Foundation, either version 3 of the 
+ *  License, or (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of 
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *  See the GNU General Public License for more details.
+ *
+ *   You should have received a copy of the GNU General Public License
+ *  along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+#include <catch2/catch_test_macros.hpp>
+
+#include "fs-kernel/mgr/researchmanager.h"
+#include "fs-kernel/mgr/weaponmanager.h"
+#include "fs-kernel/mgr/modmanager.h"
+#include "fs-kernel/model/research.h"
+#include "fs-engine/appcontext.h"
+
+#include "testcase.h"
+
+using namespace fs_knl;
+
+/*
+ * Research follows the original `DoResearch` (0x35e20) model: per-day cost is
+ * `minFund * data_5b95c[coeff]`, per-day progress is `(coeff + 1) * 10` points,
+ * and the target completes at 0x960 (2400) points. `minFund` is the original
+ * per-day value (the old FreeSynd config used 24x, i.e. hourly, values).
+ */
+TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
+    fs_eng::AppContext appCtx;
+
+    Research res(Weapon::Uzi, "RESEARCH_AUTOMATIC", 4, Weapon::Minigun);
+    REQUIRE( res.getMinFunding() == 4 );
+    REQUIRE( res.getMaxFunding() == 400 );
+    REQUIRE( res.getPoints() == 0 );
+
+    SECTION( "at coeff 0 a day costs minFund and gives 10 points" ) {
+        res.start();
+        REQUIRE( res.getCurrFunding() == 4 );
+
+        int spent = res.updateProgression(10, 1000);
+        REQUIRE( spent == 40 );
+        REQUIRE( res.getPoints() == 100 );
+    }
+
+    SECTION( "funding coefficient scales cost and points" ) {
+        res.start();
+        for (int i = 0; i < 9; i++) {
+            REQUIRE( res.incrFunding() );
+        }
+        REQUIRE( res.getCurrFunding() == 400 );
+
+        int spent = res.updateProgression(1, 1000);
+        REQUIRE( spent == 400 );
+        REQUIRE( res.getPoints() == 100 );
+    }
+
+    SECTION( "an unaffordable day does not progress" ) {
+        res.start();
+        int spent = res.updateProgression(1, 3);
+        REQUIRE( spent == 0 );
+        REQUIRE( res.getPoints() == 0 );
+    }
+
+    SECTION( "funding can be turned off and back on" ) {
+        res.start();
+        REQUIRE( res.decrFunding() );
+        REQUIRE( res.getCurrFunding() == 0 );
+        REQUIRE( res.updateProgression(1, 1000) == 0 );
+        REQUIRE( res.incrFunding() );
+        REQUIRE( res.getCurrFunding() == 4 );
+    }
+
+    SECTION( "research completes at 2400 points" ) {
+        res.start();
+        for (int i = 0; i < 9; i++) {
+            res.incrFunding();
+        }
+        // 24 days * 100 points = 2400 points; 24 days * 400 = 9600 money.
+        int spent = res.updateProgression(24, 100000);
+        REQUIRE( spent == 9600 );
+        REQUIRE( res.getPoints() == 2400 );
+        REQUIRE( res.getStatus() == Research::FINISHED );
+    }
+
+    SECTION( "discovering the searched weapon adds 600 points" ) {
+        res.start();
+        Weapon uzi(Weapon::Uzi);
+        res.improve(&uzi);
+        REQUIRE( res.getPoints() == 600 );
+        REQUIRE( res.getStatus() != Research::FINISHED );
+
+        res.improve(&uzi);
+        REQUIRE( res.getPoints() == 1200 );
+    }
+}
+
+/*
+ * The embedded target tables replace the deleted `data/ref/research.dat` and
+ * carry the original per-day values.
+ */
+TEST_CASE( "Research definitions are embedded", "[kernel][research]" ) {
+    fs_eng::AppContext appCtx;
+    WeaponManager weaponMgr;
+    weaponMgr.reset();
+    ModManager modMgr;
+
+    ResearchManager researchMgr(&weaponMgr, &modMgr);
+    REQUIRE( researchMgr.reset() );
+
+    auto findWeaponResearch = [&](Weapon::WeaponType wt) -> Research * {
+        SequenceModel *pWeapons = researchMgr.getAvailableWeaponsSearch();
+        for (unsigned int i = 0; i < pWeapons->size(); i++) {
+            Research *pRes = static_cast<Research *>(pWeapons->getElement(i));
+            if (pRes->getSearchWeapon() == wt) {
+                return pRes;
+            }
+        }
+        return nullptr;
+    };
+
+    auto findModResearch = [&](Mod::EModType mt, Mod::EModVersion ver) -> Research * {
+        SequenceModel *pMods = researchMgr.getAvailableModsSearch();
+        for (unsigned int i = 0; i < pMods->size(); i++) {
+            Research *pRes = static_cast<Research *>(pMods->getElement(i));
+            if (pRes->getSearchModType() == mt && pRes->getSearchModVersion() == ver) {
+                return pRes;
+            }
+        }
+        return nullptr;
+    };
+
+    SECTION( "weapon field searches" ) {
+        SequenceModel *pWeapons = researchMgr.getAvailableWeaponsSearch();
+        REQUIRE( pWeapons->size() == 4 );
+
+        Research *pUzi = static_cast<Research *>(pWeapons->getElement(0));
+        REQUIRE( pUzi->getSearchWeapon() == Weapon::Uzi );
+        REQUIRE( pUzi->getMinFunding() == 4 );
+        REQUIRE( pUzi->getNextWeaponRes() == Weapon::Minigun );
+
+        Research *pLaser = static_cast<Research *>(pWeapons->getElement(1));
+        REQUIRE( pLaser->getSearchWeapon() == Weapon::Laser );
+        REQUIRE( pLaser->getMinFunding() == 333 );
+        REQUIRE( pLaser->getNextWeaponRes() == Weapon::GaussGun );
+
+        Research *pFlamer = static_cast<Research *>(pWeapons->getElement(2));
+        REQUIRE( pFlamer->getSearchWeapon() == Weapon::Flamer );
+        REQUIRE( pFlamer->getMinFunding() == 10 );
+        REQUIRE( pFlamer->getNextWeaponRes() == Weapon::LongRange );
+
+        Research *pCard = static_cast<Research *>(pWeapons->getElement(3));
+        REQUIRE( pCard->getSearchWeapon() == Weapon::AccessCard );
+        REQUIRE( pCard->getMinFunding() == 83 );
+        REQUIRE( pCard->getNextWeaponRes() == Weapon::EnergyShield );
+    }
+
+    SECTION( "mod field searches" ) {
+        SequenceModel *pMods = researchMgr.getAvailableModsSearch();
+        REQUIRE( pMods->size() == 6 );
+
+        const Mod::EModType expectedTypes[] = {Mod::MOD_LEGS, Mod::MOD_ARMS, Mod::MOD_CHEST,
+            Mod::MOD_HEART, Mod::MOD_EYES, Mod::MOD_BRAIN};
+        const int expectedFunds[] = {185, 185, 250, 145, 145, 145};
+
+        for (unsigned int i = 0; i < 6; i++) {
+            Research *pRes = static_cast<Research *>(pMods->getElement(i));
+            REQUIRE( pRes->getSearchModType() == expectedTypes[i] );
+            REQUIRE( pRes->getSearchModVersion() == Mod::MOD_V2 );
+            REQUIRE( pRes->getMinFunding() == expectedFunds[i] );
+        }
+    }
+
+    SECTION( "completing a research loads the next embedded weapon definition" ) {
+        struct Step { Weapon::WeaponType root; Weapon::WeaponType next; int nextFund; };
+        const Step steps[] = {
+            {Weapon::Uzi, Weapon::Minigun, 83},
+            {Weapon::Laser, Weapon::GaussGun, 625},
+            {Weapon::Flamer, Weapon::LongRange, 6},
+            {Weapon::AccessCard, Weapon::EnergyShield, 125},
+        };
+
+        for (const Step &step : steps) {
+            REQUIRE( researchMgr.reset() );
+            Research *pRoot = findWeaponResearch(step.root);
+            REQUIRE( pRoot != nullptr );
+
+            researchMgr.start(pRoot);
+            researchMgr.process(1000, 1000000);
+
+            // The completed field is replaced by its successor
+            REQUIRE( findWeaponResearch(step.root) == nullptr );
+            Research *pNext = findWeaponResearch(step.next);
+            REQUIRE( pNext != nullptr );
+            REQUIRE( pNext->getMinFunding() == step.nextFund );
+        }
+    }
+
+    SECTION( "weapon chains can be followed to the end" ) {
+        // Flamer -> LongRange -> TimeBomb (LongRange is only unlocked by the
+        // previous step, so it cannot be a reset() root).
+        REQUIRE( researchMgr.reset() );
+
+        Research *pFlamer = findWeaponResearch(Weapon::Flamer);
+        REQUIRE( pFlamer != nullptr );
+        researchMgr.start(pFlamer);
+        researchMgr.process(1000, 1000000);
+
+        Research *pLongRange = findWeaponResearch(Weapon::LongRange);
+        REQUIRE( pLongRange != nullptr );
+        REQUIRE( pLongRange->getNextWeaponRes() == Weapon::TimeBomb );
+
+        researchMgr.start(pLongRange);
+        researchMgr.process(1000, 1000000);
+
+        Research *pTimeBomb = findWeaponResearch(Weapon::TimeBomb);
+        REQUIRE( pTimeBomb != nullptr );
+        REQUIRE( pTimeBomb->getMinFunding() == 375 );
+        REQUIRE( pTimeBomb->getNextWeaponRes() == Weapon::Unknown );
+    }
+
+    SECTION( "discovering a weapon enables it and boosts the active research" ) {
+        // Gauss is not a starting weapon
+        REQUIRE( weaponMgr.getAvailable(Weapon::GaussGun) == nullptr );
+
+        Research *pUzi = findWeaponResearch(Weapon::Uzi);
+        REQUIRE( pUzi != nullptr );
+        researchMgr.start(pUzi);
+
+        Weapon gauss(Weapon::GaussGun);
+        REQUIRE( researchMgr.handleWeaponDiscovered(&gauss) );
+        REQUIRE( weaponMgr.getAvailable(Weapon::GaussGun) != nullptr );
+        // The active research is Uzi, so the Gauss discovery gets no bonus
+        REQUIRE( pUzi->getPoints() == 0 );
+
+        Weapon uzi(Weapon::Uzi);
+        REQUIRE( researchMgr.handleWeaponDiscovered(&uzi) );
+        REQUIRE( pUzi->getPoints() == 600 );
+    }
+
+    SECTION( "completing a mod research loads the V3 definition" ) {
+        Research *pV2 = findModResearch(Mod::MOD_LEGS, Mod::MOD_V2);
+        REQUIRE( pV2 != nullptr );
+        REQUIRE( pV2->getMinFunding() == 185 );
+
+        researchMgr.start(pV2);
+        researchMgr.process(1000, 1000000);
+
+        REQUIRE( findModResearch(Mod::MOD_LEGS, Mod::MOD_V2) == nullptr );
+        Research *pV3 = findModResearch(Mod::MOD_LEGS, Mod::MOD_V3);
+        REQUIRE( pV3 != nullptr );
+        REQUIRE( pV3->getMinFunding() == 370 );
+    }
+}
