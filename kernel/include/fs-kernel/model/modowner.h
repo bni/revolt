@@ -144,21 +144,6 @@ public:
         return kDivisors[getChestArmourLevel()];
     }
 
-    int getMaxWeight() {
-        Mod *pMod = slots_[Mod::MOD_ARMS];
-        if (pMod) {
-            switch(pMod->getVersion()) {
-                case Mod::MOD_V1:
-                    return 10;
-                case Mod::MOD_V2:
-                    return 20;
-                case Mod::MOD_V3:
-                    return 200;
-            }
-        }
-        return 5;
-    }
-
     void transferMods(ModOwner &modOwner) {
         for (int i = 0; i < 6; i++) {
             modOwner.addMod(slots_[i]);

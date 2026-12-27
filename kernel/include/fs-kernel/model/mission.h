@@ -381,16 +381,33 @@ public:
         bool setBlocker;
         //! Check blockers only for map elements not objects.
         bool checkTileOnly;
+        //! Use the original flying-shot tile sample (`sight_colide`, 0x12150)
+        //! instead of `checkBlockedByTile`. Slopes (0x01..0x04) and the light
+        //! handrail (0x0C) are transparent to a shot, while the movement solid
+        //! test blocks them. Set by the shot impact resolution (see C2 in
+        //! re/docs/12-fidelity-inventory.md).
+        bool useSightColide;
         //! maximum distance to check for blockers
         double maxr;
         //! The object that is at the origin of the shoot
         ShootableMapObject *pOrigin;
         //! Constructor
-        BlockerCriteria() : setBlocker(false), checkTileOnly(false), maxr(-1.0), pOrigin(nullptr) {}
+        BlockerCriteria() : setBlocker(false), checkTileOnly(false), useSightColide(false), maxr(-1.0), pOrigin(nullptr) {}
     };
 
     //! Check if a tile is blocking the line between originLoc and pTargetPosW
     uint8_t checkBlockedByTile(const WorldPoint & originLoc, WorldPoint *pTargetPosW, bool updateLoc, double distanceMax, double *pFinalDest = nullptr);
+    /*!
+     * @brief Check if a tile blocks a flying shot between originLoc and pTargetPosW.
+     *
+     * Like `checkBlockedByTile`, but the column test is the original `sight_colide`
+     * sample (0x12150) and the ray is marched in `range >> 7` steps along the
+     * `sin8/cos8` heading, matching the `move_effects` projectile step. Slopes are
+     * transparent (see `sightColide`). Used by the shot impact resolution.
+     * @return the same bitmask as `checkBlockedByTile`
+     */
+    uint8_t checkBlockedBySight(const WorldPoint & originLoc, WorldPoint *pTargetPosW,
+        double distanceMax, double *pFinalDest = nullptr);
     //! Check if an object is blocking the line between originLoc and pTargetPosW
     MapObject * checkBlockedByObject(WorldPoint * originLoc, WorldPoint * pTargetPosW,
         double *dist, const ShootableMapObject *pOrigin);

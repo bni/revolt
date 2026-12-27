@@ -53,7 +53,6 @@ const uint32_t PedInstance::kGuardGroupId = 3;
 const uint32_t PedInstance::kPoliceGroupId = 4;
 const uint32_t PedInstance::kCivilianGroupId = 5;
 const uint32_t PedInstance::kCriminalGroupId = 6;
-const int PedInstance::kAgentMaxSpeedWithOverweight = 64;
 
 PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, int maxSpeed) :
     ShootableMovableMapObject(anId, pMap, kNaturePed, maxSpeed),
@@ -2021,26 +2020,10 @@ void PedInstance::updateMaxSpeed() {
 }
 
 /*!
- * @brief Applies the inventory weight penalty to a speed.
- * @param speed The speed before the penalty
- * @return The speed halved when overloaded, a fixed speed when heavily overloaded
- */
-float PedInstance::applyLoadPenalty(float speed) {
-    int weight_max = getMaxWeight();
-    int weight_inv = getInventoryWeight();
-
-    if (weight_inv > weight_max) {
-        if (weight_inv / weight_max > 1)
-            return static_cast<float>(kAgentMaxSpeedWithOverweight);
-        return speed / 2;
-    }
-
-    return speed;
-}
-
-/*!
  * Movement speed calculated from the (already Legs adjusted) max speed,
- * further modified dynamically by panic, ipa, persuasion and inventory weight.
+ * further modified dynamically by panic, IPA and persuasion. The
+ * `weapons_in_weight` encumbrance is already applied by `get_person_speed`
+ * in `movementStep()` (the original has no separate load penalty).
  */
 int PedInstance::applySpeedModifier(int speed) {
     if (isInPanic()) {
@@ -2058,7 +2041,7 @@ int PedInstance::applySpeedModifier(int speed) {
         speed_new = owner_->applyIPA(speed_new, owner_->adrenaline_, true);
     }
 
-    return static_cast<int>(applyLoadPenalty(speed_new));
+    return speed_new;
 }
 
 /*!

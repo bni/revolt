@@ -37,7 +37,6 @@
 namespace fs_knl {
 
 #define Z_SHIFT_TO_AIR   4
-#define WEAPON_PROPERTY_PATTERN "weapon.{}.{}"
 
 uint16_t WeaponInstance::weaponIdCnt = 0;
 
@@ -53,7 +52,7 @@ const int Weapon::kTimeInUse[20] = {
     0, 0, 0, 0, 0, 0, 2, 2, 2
 };
 
-Weapon::Weapon(WeaponType w_type, ConfigFile &conf)
+Weapon::Weapon(WeaponType w_type)
 {
     type_ = w_type;
     submittedToSearch_ = false;
@@ -206,77 +205,88 @@ Weapon::Weapon(WeaponType w_type, ConfigFile &conf)
             break;
     }
 
-    // initialize other properties
-    initFromConfig(w_type, conf);
+    // initialize the numeric/presentation fields from the embedded table
+    initFromDefinition();
 }
 
-void Weapon::initFromConfig(WeaponType w_type, ConfigFile &conf) {
-    std::string propName;
-    int typeAsInt = static_cast<int>(w_type);
+namespace {
+/*!
+ * @brief Embedded weapon definition, replacing FreeSynd's `data/ref/weapons.dat`.
+ *
+ * The original weapon definition is the `weapons` table at 0x57bf4 in
+ * MAIN.EXE (name index, cost, ammo-1, ammo price, range) plus the per-type
+ * tables (`data_5a6c2`, `data_5a6ea`, `weapons_time_in_use`, `weapon_weights`).
+ * Since MAIN.EXE is not shipped, the values are embedded here. The fields the
+ * original table does not carry (FreeSynd combat tuning) are kept only where
+ * the port still consumes them and are marked as such; the dead FreeSynd
+ * fields (handling, shot accuracy, weight) have been removed.
+ *
+ * Fields: nameKey, smallIcon, bigIcon, cost, ammoCapacity, ammoCost, range
+ * (data_5a6c2), ammoPerShot, explosionDelayMs, reloadTimeMs, rangeDmg,
+ * shotAngle, shotSpeed, impactsPerAmmo, fireRateMs, anim, rank.
+ */
+struct WeaponDefinition {
+    const char *nameKey;
+    int smallIcon, bigIcon;
+    int cost;
+    int ammoCapacity;
+    int ammoCost;
+    int range;
+    int ammoPerShot;
+    int explosionDelay;
+    int reloadTime;
+    int rangeDmg;
+    double shotAngle;
+    int shotSpeed;
+    int impactsPerAmmo;
+    int fireRate;
+    int anim;
+    int rank;
+};
 
-    try {
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "name");
-        name_ = g_Ctx.getMessage(conf.read<std::string>(propName));
+// Index = Weapon::WeaponType. Cost/ammo/price/range are the original values
+// (Flamer fixed to the original 1500/512, D1). The `rank` field is FreeSynd
+// selection metadata (the original uses `choose_best_weapon` preference).
+const WeaponDefinition kWeaponDefinitions[] = {
+    /*Unknown*/        {nullptr,                    0,  0,     0,    0,   0,    0,  0,     0,    0,   0,   0.0,     0,  0,  0,   0, -1},
+    /*Pistol*/         {"WEAPON_PISTOL",          15, 65,     0,   13,   0, 1280,  1,     0,  600,   0,   5.0,     0,  1,  0, 368,  1},
+    /*GaussGun*/       {"WEAPON_GAUSS_GUN",       16, 66, 50000,    3,15000, 5120,  1,     0, 1500, 512,   5.0,  6000, 10,  0, 369,  0},
+    /*Shotgun*/        {"WEAPON_SHOTGUN",         17, 67,   250,   12,   2, 1024,  1,     0,  200,   0,  45.0,     0,  6,  0, 370,  2},
+    /*Uzi*/            {"WEAPON_UZI",             18, 68,   750,   50,   2, 1792,  1,     0,  100,   0,  20.0,     0,  1,250, 371,  5},
+    /*Minigun*/        {"WEAPON_MINI_GUN",        19, 69, 10000,  500,  10, 2816,  5,     0,   75,   0,  15.0,     0,  5,250, 372,  6},
+    /*Laser*/          {"WEAPON_LASER",           20, 70, 35000,    5,2000, 4096,  1,     0,  200, 512,   5.0,     0,  1,  0, 373,  7},
+    /*Flamer*/         {"WEAPON_FLAMER",          21, 71,  1500, 1000,   1,  512, 10,     0,   50,   0,   2.0,  1000,  1,150, 374,  4},
+    /*LongRange*/      {"WEAPON_LONG_RANGE",      22, 72,  1000,   30,   2, 6144,  1,     0,  400,   0,   1.0,     0,  1,  0, 375,  3},
+    /*Scanner*/        {"WEAPON_SCANNER",         23, 73,   500,    0,   0, 4096,  0,     0,    0,   0,   0.0,     0,  0,  0, 376, -1},
+    /*MediKit*/        {"WEAPON_MEDIKIT",         24, 74,   500,    1,   1,  256,  1,     0,    1,   0,   0.0,     0,  0,  0, 377, -1},
+    /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0, 15000,  800, 512,   0.0,     0,  0,  0, 378, -1},
+    /*AccessCard*/     {"WEAPON_ACCESS_CARD",     26, 76,  1000,    0,   0,  256,  0,     0,    1,   0,   0.0,     0,  0,  0, 379, -1},
+    /*EnergyShield*/   {"WEAPON_ENERGY_SHIELD",   28, 78,  8000,  200,  15,  768,  1,     0,    0,   0,   0.0,     0,  1, 75, 381, -1},
+    // FreeSynd value 100 (the original data_5a6c2[1] is 256); persuade range
+    // not yet re-verified against the original.
+    /*Persuadatron*/   {"WEAPON_PERSUADERTRON",   14, 64,  5000,    0,   0,  100,  0,     0,   25,   0,   0.0,     0,  0,  0, 367, -1},
+};
+}  // namespace
 
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "icon.small");
-        small_icon_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "icon.big");
-        big_icon_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "cost");
-        cost_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "ammo.nb");
-        ammoCapacity_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "ammo.price");
-        ammo_cost_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "range");
-        range_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "rank");
-        rank_ = conf.read<int>(propName, -1);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "anim");
-        anim_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "ammopershot");
-        ammo_per_shot_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "bomb.explosiondelay");
-        explosionDelay_ = conf.read<uint32_t>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "reloadtime");
-        reloadTime_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "damagerange");
-        range_dmg_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "shotangle");
-        shot_angle_ = conf.read<double>(propName, 0.0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "shotaccuracy");
-        shot_accuracy_ = conf.read<double>(propName, 0.0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "shotspeed");
-        shot_speed_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "dmg_per_shot");
-        dmg_per_shot_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "ammo.impactNb");
-        impactsPerAmmo_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "weight");
-        weight_ = conf.read<int>(propName);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "auto.fire_rate");
-        fireRate_ = conf.read<int>(propName, 0);
-        propName = std::format(WEAPON_PROPERTY_PATTERN, typeAsInt, "handling");
-        handlingClass_ = parseHandlingClass(conf.read<std::string>(propName, ""));
-        if (canShoot() && handlingClass_ == kHandlingNone) {
-            FSERR(Log::k_FLG_GAME, "Weapon", "initFromConfig", ("Shooting weapon %d has no handling class\n", w_type))
-        }
-    } catch (...) {
-        FSERR(Log::k_FLG_GAME, "Weapon", "initFromConfig", ("Cannot load weapon %d : %s\n", w_type, propName.c_str()))
-    }
-}
-
-Weapon::HandlingClass Weapon::parseHandlingClass(const std::string &value) {
-    if (value == "light") {
-        return kHandlingLight;
-    } else if (value == "medium") {
-        return kHandlingMedium;
-    } else if (value == "heavy") {
-        return kHandlingHeavy;
-    } else if (!value.empty()) {
-        FSERR(Log::k_FLG_GAME, "Weapon", "parseHandlingClass", ("Unknown handling class : %s\n", value.c_str()))
-    }
-    return kHandlingNone;
+void Weapon::initFromDefinition() {
+    const WeaponDefinition &d = kWeaponDefinitions[type_];
+    name_ = d.nameKey != nullptr ? g_Ctx.getMessage(d.nameKey) : "";
+    small_icon_ = d.smallIcon;
+    big_icon_ = d.bigIcon;
+    cost_ = d.cost;
+    ammoCapacity_ = d.ammoCapacity;
+    ammo_cost_ = d.ammoCost;
+    range_ = d.range;
+    ammo_per_shot_ = d.ammoPerShot;
+    explosionDelay_ = static_cast<uint32_t>(d.explosionDelay);
+    reloadTime_ = d.reloadTime;
+    range_dmg_ = d.rangeDmg;
+    shot_angle_ = d.shotAngle;
+    shot_speed_ = d.shotSpeed;
+    impactsPerAmmo_ = d.impactsPerAmmo;
+    fireRate_ = d.fireRate;
+    anim_ = d.anim;
+    rank_ = d.rank;
 }
 
 int Weapon::calculateReloadingCost(int remaingAmmo) {

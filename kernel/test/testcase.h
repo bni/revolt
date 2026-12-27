@@ -34,8 +34,6 @@
  #include "fs-kernel/model/ped.h"
  #include "fs-kernel/model/vehicle.h"
 
- void initWeaponConfigFile( ConfigFile &config );
-
 /*!
  * @brief Loads a tile map from a CSV file and initializes the Map via setTiles().
  *
@@ -113,8 +111,8 @@ private:
  * Peds are created and initialized by the PedManager as in a real mission, and
  * time advances through the same game loop as in a real mission. The game managers
  * that peds use during a mission (sound, animations, weapons, mods and the current
- * mission) are replaced by in-memory ones; only weapons are read from the game's
- * reference file data/ref/weapons.dat.
+ * mission) are replaced by in-memory ones. Weapons come from the embedded
+ * original definition table (`Weapon`), not from a reference file.
  * IPA levels are set with the ped's own methods (initAllLevelsForIPAType(), setIPAAmount()).
  * Only one scenario can exist at a time.
  */

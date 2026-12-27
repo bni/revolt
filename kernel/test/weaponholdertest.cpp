@@ -29,11 +29,9 @@
 TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
     fs_eng::AppContext appCtx;
     fs_knl::WeaponHolder holder;
-    ConfigFile config;
-    initWeaponConfigFile(config);
-    fs_knl::Weapon scannerClass(fs_knl::Weapon::Scanner, config);
-    fs_knl::Weapon energyClass(fs_knl::Weapon::EnergyShield, config);
-    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol, config);
+    fs_knl::Weapon scannerClass(fs_knl::Weapon::Scanner);
+    fs_knl::Weapon energyClass(fs_knl::Weapon::EnergyShield);
+    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol);
     fs_knl::WeaponInstance scanner(&scannerClass, 0, nullptr);
     fs_knl::WeaponInstance energy(&energyClass, 1, nullptr);
     fs_knl::WeaponInstance pistol1(&pistolClass, 2, nullptr);
@@ -159,21 +157,11 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
         }
     }
 
-    SECTION( "Get inventory weight") {
-        holder.addWeapon(&pistol1);
-        holder.addWeapon(&energy);
-        holder.addWeapon(&scanner);
-        holder.addWeapon(&pistol2);
-
-        REQUIRE ( holder.getInventoryWeight() == 11 );
-    }
-
     SECTION( "Should use the original choose_best_weapon ranking and ranges") {
-        // The test config only defines pistol, gauss, uzi, scanner, card and
-        // shield. The original choose_best_weapon ranks are Uzi (7) >
-        // Pistol (4) > Gauss (1), with pick ranges 1792 / 1280 / 5120.
-        fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun, config);
-        fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
+        // The original choose_best_weapon ranks are Uzi (7) > Pistol (4) >
+        // Gauss (1), with pick ranges 1792 / 1280 / 5120.
+        fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun);
+        fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
         fs_knl::WeaponInstance gauss(&gaussClass, 10, nullptr);
         fs_knl::WeaponInstance uzi(&uziClass, 11, nullptr);
 
@@ -185,5 +173,32 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
         REQUIRE( holder.selectBestShootingWeaponForDistance(1000) == &uzi );
         // Beyond the Uzi (1792) and pistol (1280), only the Gauss gun reaches.
         REQUIRE( holder.selectBestShootingWeaponForDistance(3000) == &gauss );
+    }
+
+    SECTION( "Detection range follows data_5a6c2") {
+        // The embedded original table carries data_5a6c2: the Minigun's
+        // detection/shot range is 0xb00 (2816), not the `weapons` table's
+        // display value 2304.
+        fs_knl::Weapon minigunClass(fs_knl::Weapon::Minigun);
+        fs_knl::WeaponInstance minigun(&minigunClass, 20, nullptr);
+        holder.addWeapon(&minigun);
+
+        REQUIRE( minigunClass.range() == 2816 );
+        REQUIRE( holder.bestShootingWeaponRange() == 2816 );
+
+        // The Minigun has the highest choose_best_weapon preference (8), so it
+        // stays the best weapon even next to a Uzi (7) and a Gauss (1).
+        fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
+        fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun);
+        fs_knl::WeaponInstance uzi(&uziClass, 21, nullptr);
+        fs_knl::WeaponInstance gauss(&gaussClass, 22, nullptr);
+        holder.addWeapon(&uzi);
+        holder.addWeapon(&gauss);
+        REQUIRE( holder.bestShootingWeaponRange() == 2816 );
+
+        // Without the Minigun, the Uzi's data_5a6c2 entry (0x700 = 1792) is the
+        // detection range.
+        holder.removeWeapon(&minigun);
+        REQUIRE( holder.bestShootingWeaponRange() == 1792 );
     }
 }

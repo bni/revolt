@@ -71,9 +71,7 @@ TEST_CASE( "Squad", "[kernel][squad]" ) {
 
     SECTION( "hasScanner") {
         fs_eng::AppContext appCtx;
-        ConfigFile config;
-        initWeaponConfigFile(config);
-        fs_knl::Weapon scannerClass(fs_knl::Weapon::Scanner, config);
+        fs_knl::Weapon scannerClass(fs_knl::Weapon::Scanner);
         fs_knl::WeaponInstance scanner(&scannerClass, 0, nullptr);
 
         cut.setMember(0, &agent1);

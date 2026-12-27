@@ -26,11 +26,9 @@
 
 TEST_CASE( "WeaponInstance", "[kernel][weapon]" ) {
     fs_eng::AppContext appCtx;
-    ConfigFile config;
-    initWeaponConfigFile(config);
-    fs_knl::Weapon energyClass(fs_knl::Weapon::EnergyShield, config);
+    fs_knl::Weapon energyClass(fs_knl::Weapon::EnergyShield);
 
-    // weapon.13.auto.fire_rate=75, weapon.13.ammopershot=1, weapon.13.ammo.nb=200
+    // Embedded original table: energy shield fireRate=75, ammoPerShot=1, ammo.nb=200
     REQUIRE( energyClass.fireRate() == 75 );
     REQUIRE( energyClass.ammoPerShot() == 1 );
 
@@ -81,9 +79,7 @@ TEST_CASE( "WeaponInstance", "[kernel][weapon]" ) {
 
 TEST_CASE( "WeaponInstance::handleHit", "[kernel][weapon]" ) {
     fs_eng::AppContext appCtx;
-    ConfigFile config;
-    initWeaponConfigFile(config);
-    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol, config);
+    fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol);
 
     SECTION( "combat damage destroys a weapon on the ground" ) {
         fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
@@ -111,33 +107,25 @@ TEST_CASE( "WeaponInstance::handleHit", "[kernel][weapon]" ) {
     }
 }
 
-TEST_CASE( "Weapon handling class", "[kernel][weapon]" ) {
+/*!
+ * @brief D5 / D1: the weapon definition is the embedded original table. The
+ * `range` field is the original data_5a6c2 (0x5a6c2, indexed by the original
+ * sub-type = port type + 1) used for shooting and detection; it is not the
+ * `weapons` table's display value (the Minigun's is 0x900 = 2304 there, while
+ * the functional range is 0xb00 = 2816).
+ */
+TEST_CASE( "Weapon range follows the original data_5a6c2 table", "[kernel][weapon]" ) {
     fs_eng::AppContext appCtx;
-    ConfigFile refConfig(TEST_REF_DIR "/weapons.dat");
 
-    SECTION( "Should read the handling class of each shooting weapon from the reference data" ) {
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Pistol, refConfig).handlingClass() == fs_knl::Weapon::kHandlingLight );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Uzi, refConfig).handlingClass() == fs_knl::Weapon::kHandlingLight );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Shotgun, refConfig).handlingClass() == fs_knl::Weapon::kHandlingMedium );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer, refConfig).handlingClass() == fs_knl::Weapon::kHandlingMedium );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::LongRange, refConfig).handlingClass() == fs_knl::Weapon::kHandlingMedium );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Minigun, refConfig).handlingClass() == fs_knl::Weapon::kHandlingHeavy );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Laser, refConfig).handlingClass() == fs_knl::Weapon::kHandlingHeavy );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::GaussGun, refConfig).handlingClass() == fs_knl::Weapon::kHandlingHeavy );
-    }
-
-    SECTION( "Should give no handling class to a weapon that does not shoot" ) {
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Scanner, refConfig).handlingClass() == fs_knl::Weapon::kHandlingNone );
-        REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Persuadatron, refConfig).handlingClass() == fs_knl::Weapon::kHandlingNone );
-    }
-
-    SECTION( "Should take the handling class from the weapon data, whatever the weapon type" ) {
-        ConfigFile config;
-        initWeaponConfigFile(config);
-        config.add("weapon.1.handling", "heavy");
-
-        fs_knl::Weapon pistol(fs_knl::Weapon::Pistol, config);
-
-        REQUIRE( pistol.handlingClass() == fs_knl::Weapon::kHandlingHeavy );
-    }
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Pistol).range() == 0x500 );      // 1280
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::GaussGun).range() == 0x1400 );   // 5120
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Shotgun).range() == 0x400 );     // 1024
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Uzi).range() == 0x700 );         // 1792
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Minigun).range() == 0xb00 );     // 2816 not 2304
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Laser).range() == 0x1000 );      // 4096
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::LongRange).range() == 0x1800 );  // 6144
+    // D1: the Flamer is now the original 0x200 (512) and cost 1500, not
+    // FreeSynd's 1152 / 1000.
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).range() == 512 );
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).cost() == 1500 );
 }

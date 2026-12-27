@@ -116,19 +116,6 @@ void WeaponHolder::transferWeapons(WeaponHolder &anotherHolder) {
     }
 }
 
-/*!
- * Return total weight of inventory
- * @return 0 if inventory is empty
- */
-int WeaponHolder::getInventoryWeight() {
-    int totalWeight = 0;
-    for (auto weapon : weapons_) {
-        totalWeight += weapon->getWeight();
-    }
-    
-    return totalWeight;
-}
-
 int WeaponHolder::weaponsInWeight() {
     // Original weapons_in_weight (0x39fb0).
     int totalWeight = 0;
@@ -369,6 +356,7 @@ int shootingWeaponRange(Weapon::WeaponType type) {
             return -1;
     }
 }
+
 }  // namespace
 
 WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) {
@@ -395,9 +383,11 @@ WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) 
 }
 
 int WeaponHolder::bestShootingWeaponRange() const {
-    // Original choose_best_weapon (0x3a390): pick the held shooting weapon with
-    // the highest preference, loaded and non-empty. Its range is the `v` the
-    // person_intel sensor feeds to get_person_perception.
+    // Original func_318fe (person_intel) / agent_check_arc_for_enemy (0x316d0):
+    // `choose_best_weapon` picks the held shooting weapon with the highest
+    // preference; the detection range is that weapon's original data_5a6c2
+    // value, embedded as `Weapon::range()` (minigun 2816, not the `weapons`
+    // table display value 2304).
     WeaponInstance *pBest = nullptr;
     int bestPreference = -1;
     for (WeaponInstance *pWeapon : weapons_) {

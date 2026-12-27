@@ -106,8 +106,6 @@ public:
     static const uint32_t kCivilianGroupId;
     //! Id of the group for the criminals
     static const uint32_t kCriminalGroupId;
-    //! Maximum speed an agent has when he carries too much weight
-    static const int kAgentMaxSpeedWithOverweight;
     //! No per-agent limit on tracked threats (the original scans every person).
     static constexpr int kUnlimitedThreatsTracked = 1000000;
     /*!
@@ -905,8 +903,6 @@ private:
 
     //! Recomputes the max speed as the speed baseline given by the Legs mod.
     void updateMaxSpeed();
-    //! Applies the inventory weight penalty to a speed.
-    float applyLoadPenalty(float speed);
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState();

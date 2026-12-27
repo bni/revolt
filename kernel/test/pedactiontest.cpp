@@ -175,8 +175,6 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;
     OneFrameAnimationManager animMgr;
-    ConfigFile config;
-    initWeaponConfigFile(config);
 
     MemoryTileManager tileMgr;
     fs_knl::Map map(&tileMgr, 1);
@@ -188,7 +186,7 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     mission.buildNavigationGraph();
     mission.handleTick(0, 0);
 
-    fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
+    fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
     fs_knl::WeaponInstance uzi(&uziClass, 0, &map);
     const int fullAmmo = uzi.ammoRemaining();
 

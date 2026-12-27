@@ -124,6 +124,7 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
         // Verify if shot hit something or was blocked by a tile
         Mission::BlockerCriteria crits;
         crits.setBlocker = true;
+        crits.useSightColide = true;
         crits.maxr = dmg_.pWeapon->range();
         crits.pOrigin = dmg_.d_owner;
         ShootableMapObject *pTargetHit = nullptr;
@@ -625,6 +626,9 @@ bool ProjectileShot::moveProjectile(uint32_t elapsed, Mission *pMission) {
 
     Mission::BlockerCriteria crits;
     crits.setBlocker = true;
+    // The original projectile flight samples `sight_colide` for tiles, which
+    // leaves slopes transparent (see C2 in 12-fidelity-inventory.md).
+    crits.useSightColide = true;
     // maxr here is set to maximum that projectile can fly from its
     // current position
     crits.maxr = distanceMax_ - currentDistance_;

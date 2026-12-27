@@ -25,96 +25,6 @@
 #include "fs-kernel/model/damage.h"
 #include "testcase.h"
 
-void initWeaponConfigFile( ConfigFile &config ) {
-    config.add("weapon.1.name", "WEAPON_PISTOL");
-    config.add("weapon.1.icon.small", 15);
-    config.add("weapon.1.icon.big", 65);
-    config.add("weapon.1.cost", 0);
-    config.add("weapon.1.ammo.nb", 13);
-    config.add("weapon.1.ammo.price", 0);
-    config.add("weapon.1.range", 1280);
-    config.add("weapon.1.rank", 1);
-    config.add("weapon.1.anim", 368);
-    config.add("weapon.1.ammopershot", 1);
-    config.add("weapon.1.reloadtime", 600);
-    config.add("weapon.1.damagerange", 0);
-    config.add("weapon.1.shotangle", 5.0);
-    config.add("weapon.1.shotaccuracy", 0.9);
-    config.add("weapon.1.shotspeed", 0);
-    config.add("weapon.1.dmg_per_shot", 2);
-    config.add("weapon.1.ammo.impactNb", 1);
-    config.add("weapon.1.weight", 1);
-
-    config.add("weapon.2.name", "GAUSS_GUN");
-    config.add("weapon.2.icon.small", 15);
-    config.add("weapon.2.icon.big", 65);
-    config.add("weapon.2.cost", 0);
-    config.add("weapon.2.ammo.nb", 13);
-    config.add("weapon.2.ammo.price", 0);
-    config.add("weapon.2.range", 1280);
-    config.add("weapon.2.rank", 1);
-    config.add("weapon.2.anim", 368);
-    config.add("weapon.2.ammopershot", 1);
-    config.add("weapon.2.reloadtime", 600);
-    config.add("weapon.2.damagerange", 0);
-    config.add("weapon.2.shotangle", 5.0);
-    config.add("weapon.2.shotaccuracy", 0.9);
-    config.add("weapon.2.shotspeed", 0);
-    config.add("weapon.2.dmg_per_shot", 2);
-    config.add("weapon.2.ammo.impactNb", 1);
-    config.add("weapon.2.weight", 15);
-
-    config.add("weapon.4.name", "WEAPON_UZI");
-    config.add("weapon.4.icon.small", 18);
-    config.add("weapon.4.icon.big", 68);
-    config.add("weapon.4.cost", 750);
-    config.add("weapon.4.ammo.nb", 50);
-    config.add("weapon.4.ammo.price", 2);
-    config.add("weapon.4.range", 1792);
-    config.add("weapon.4.rank", 2);
-    config.add("weapon.4.anim", 371);
-    config.add("weapon.4.ammopershot", 1);
-    config.add("weapon.4.reloadtime", 100);
-    config.add("weapon.4.damagerange", 0);
-    config.add("weapon.4.shotangle", 0.0);
-    config.add("weapon.4.shotaccuracy", 0.0);
-    config.add("weapon.4.shotspeed", 0);
-    config.add("weapon.4.dmg_per_shot", 2);
-    config.add("weapon.4.ammo.impactNb", 1);
-    config.add("weapon.4.auto.fire_rate", 50);
-    config.add("weapon.4.weight", 2);
-
-    config.add("weapon.12.name", "scanner");
-    config.add("weapon.12.icon.small", 26);
-    config.add("weapon.12.icon.big", 76);
-    config.add("weapon.12.cost", 1000);
-    config.add("weapon.12.range", 256);
-    config.add("weapon.12.anim", 379);
-    config.add("weapon.12.reloadtime", 1);
-    config.add("weapon.12.weight", 1);
-
-    config.add("weapon.9.name", "WEAPON_SCANNER");
-    config.add("weapon.9.icon.small", 23);
-    config.add("weapon.9.icon.big", 73);
-    config.add("weapon.9.cost", 500);
-    config.add("weapon.9.range", 4096);
-    config.add("weapon.9.anim", 376);
-    config.add("weapon.9.weight", 1);
-
-    config.add("weapon.13.name", "WEAPON_ENERGY_SHIELD");
-    config.add("weapon.13.icon.small", 28);
-    config.add("weapon.13.icon.big", 78);
-    config.add("weapon.13.cost", 8000);
-    config.add("weapon.13.ammo.nb", 200);
-    config.add("weapon.13.ammo.price", 15);
-    config.add("weapon.13.range", 768);
-    config.add("weapon.13.anim", 381);
-    config.add("weapon.13.ammopershot", 1);
-    config.add("weapon.13.auto.fire_rate", 75);
-    config.add("weapon.13.ammo.impactNb", 1);
-    config.add("weapon.13.weight", 8);
-}
-
 bool loadMapFromCsv(const std::string &filepath,
                     fs_eng::TileManager &tileMgr,
                     fs_knl::Map &map) {
@@ -224,7 +134,6 @@ OneFrameAnimationManager::OneFrameAnimationManager() {
 }
 
 MissionScenario::ScenarioWeaponManager::ScenarioWeaponManager() {
-    ConfigFile conf(TEST_REF_DIR "/weapons.dat");
     const fs_knl::Weapon::WeaponType types[] = {
         fs_knl::Weapon::Persuadatron, fs_knl::Weapon::Pistol, fs_knl::Weapon::Shotgun,
         fs_knl::Weapon::Uzi, fs_knl::Weapon::Scanner, fs_knl::Weapon::MediKit,
@@ -232,7 +141,7 @@ MissionScenario::ScenarioWeaponManager::ScenarioWeaponManager() {
         fs_knl::Weapon::EnergyShield, fs_knl::Weapon::Laser, fs_knl::Weapon::GaussGun,
         fs_knl::Weapon::AccessCard, fs_knl::Weapon::TimeBomb};
     for (fs_knl::Weapon::WeaponType type : types) {
-        all_game_weapons_.push_back(new fs_knl::Weapon(type, conf));
+        all_game_weapons_.push_back(new fs_knl::Weapon(type));
     }
 }
 

@@ -198,16 +198,9 @@ Weapon * WeaponManager::loadWeapon(Weapon::WeaponType wt) {
        weapon here but it got scrapped early on and they used the large
        icon space to implement the all button.
      */
-    std::string filename(fs_utl::File::getRevoltDataFullPath("ref/weapons.dat"));
-    try {
-        // Loads configuration file
-        ConfigFile conf(filename);
-        // TODO:calibrate weapon time for shot and reload, angle, accuracy
-        return new Weapon(wt, conf);
-    } catch (...) {
-        FSERR(Log::k_FLG_IO, "WeaponManager", "loadWeapon", ("File %s cannot be read", filename.c_str()))
-        return nullptr;
-    }
+    // The weapon definition is embedded (kWeaponDefinitions in weapon.cpp);
+    // the original `weapons` table lives in MAIN.EXE, which is not shipped.
+    return new Weapon(wt);
 }
 
 bool WeaponManager::saveToFile(fs_utl::PortableFile &file) {

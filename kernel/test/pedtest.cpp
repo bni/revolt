@@ -100,8 +100,6 @@ static int accuracyDeviation(fs_knl::PedInstance &ped) {
 
 TEST_CASE( "Ped", "[kernel][ped]" ) {
     fs_eng::AppContext appCtx;
-    ConfigFile config;
-    initWeaponConfigFile(config);
 
     fs_knl::PedInstance cut(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
     cut.setStartHealth(10, true);
@@ -134,7 +132,7 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         // original data files: 0 -> 0, 128 -> 50, 192 -> 75.
 
         // Weapon used to check the time between shots
-        fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol, config);
+        fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
 
         SECTION ("IPA intensity depends on the gap between amount and dependency") {
@@ -345,7 +343,7 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         }
 
         SECTION ("Detection range is the perception-scaled range of the best held weapon") {
-            fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi, config);
+            fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
             fs_knl::WeaponInstance uzi(&uziClass, 1, nullptr);
             cut.addWeapon(&pistol);
             cut.addWeapon(&uzi);
@@ -506,21 +504,22 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.speed() == 50 );
         }
 
-        SECTION ("Speed should be modified with no mods and overload") {
-            fs_knl::Weapon shieldClass(fs_knl::Weapon::EnergyShield, config);
-            fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun, config);
+        SECTION ("Speed is not affected by load (the original encumbrance is applied in movementStep)") {
+            fs_knl::Weapon shieldClass(fs_knl::Weapon::EnergyShield);
+            fs_knl::Weapon gaussClass(fs_knl::Weapon::GaussGun);
             fs_knl::WeaponInstance energyShield(&shieldClass, 0, nullptr);
             fs_knl::WeaponInstance gauss(&gaussClass, 1, nullptr);
 
-            // inventory is only above max weight
+            // The FreeSynd `applyLoadPenalty` is gone: the original
+            // `get_person_speed` already folds `weapons_in_weight` into the
+            // movement step, so the max speed is unchanged by the load.
             cut.addWeapon(&energyShield);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == (50 / 2) );
+            REQUIRE( cut.speed() == 50 );
 
-            // Inventory is now more than double max weight
             cut.addWeapon(&gauss);
             cut.setSpeedToMax();
-            REQUIRE( cut.speed() == fs_knl::PedInstance::kAgentMaxSpeedWithOverweight );
+            REQUIRE( cut.speed() == 50 );
         }
 
         SECTION ("Speed should be higher with Leg Mod and no load") {

@@ -18,6 +18,7 @@
  *
  */
 #include <algorithm>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -1997,4 +1998,60 @@ TEST_CASE( "sight_colide uses the original data_5a510 column table", "[kernel][s
 
     // z at/above 0x600 is off the top of the map -> no block.
     REQUIRE_FALSE( mission.sightColide(wx, wy, 0x600) );
+}
+
+/*!
+ * @brief The flying-shot tile test (`checkBlockedBySight`) samples the original
+ * `sight_colide`, so a slope crossed by a shot is transparent while the
+ * movement-solid test would block it. Directly exercises
+ * `checkIfBlockersInShootingLine` with `BlockerCriteria::useSightColide`, which
+ * is what `InstantImpactShot` and `ProjectileShot` now use.
+ */
+TEST_CASE( "instant shot tile test follows sight_colide", "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    const int ztile = MissionScenario::kWalkLevel + 1;
+    const int wx = 5 * 256 + 128;
+    const int wy = 5 * 256 + 128;
+    const int wz = ztile * 128 + 64;
+
+    fs_knl::WorldPoint origin;
+    origin.x = wx;
+    origin.y = wy;
+    origin.z = wz;
+    fs_knl::WorldPoint target;
+    target.x = 12 * 256 + 128;
+    target.y = wy;
+    target.z = wz;
+
+    // Returns true when the shot is stopped before reaching the aim point.
+    auto shotMask = [&]() {
+        fs_knl::Mission::BlockerCriteria crits;
+        crits.setBlocker = true;
+        crits.useSightColide = true;
+        crits.maxr = 4096;
+        fs_knl::ShootableMapObject *pTarget = nullptr;
+        fs_knl::WorldPoint impact = target;
+        uint8_t mask = mission.checkIfBlockersInShootingLine(origin, crits, &pTarget, &impact);
+        return std::make_tuple(mask, impact.x);
+    };
+    auto shotBlocked = [&]() {
+        auto r = shotMask();
+        return std::get<0>(r) != 1 || std::get<1>(r) != target.x;
+    };
+
+    // Empty column along the whole line -> the shot reaches the aim point.
+    REQUIRE_FALSE( shotBlocked() );
+
+    // A slope on the line is transparent to a shot (sight_colide type 1..4).
+    scenario.patchTile(8, 5, ztile, MemoryTileManager::kTileIdSlopeSN);
+    mission.buildNavigationGraph();
+    REQUIRE_FALSE( shotBlocked() );
+
+    // A wall on the line stops the shot; the impact is the blocking sample.
+    scenario.patchTile(8, 5, ztile, MemoryTileManager::kTileIdWall);
+    mission.buildNavigationGraph();
+    REQUIRE( mission.sightColide(8 * 256 + 128, wy, wz) );
+    REQUIRE( shotBlocked() );
 }

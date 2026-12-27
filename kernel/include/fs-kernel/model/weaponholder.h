@@ -103,25 +103,25 @@ public:
     WeaponInstance *selectBestShootingWeaponForDistance(int distance);
 
     /*!
-     * @brief Returns the range of the best shooting weapon held, using the
-     * original `choose_best_weapon` (0x3a390) preference, without changing the
-     * current selection.
+     * @brief Returns the detection range of the best shooting weapon held,
+     * using the original `choose_best_weapon` (0x3a390) preference, without
+     * changing the current selection.
      *
-     * The original `person_intel` sensor (func_318fe) uses this weapon's range
-     * (not the selected one) as the `v` argument of `get_person_perception`.
-     * @return The weapon range in distance units, or 0 if no loaded shooting
+     * The original `person_intel` sensor (func_318fe) and the GUARD_AREA arc
+     * use this weapon's `data_5a6c2` entry (0x5a6c2), not its configured shot
+     * range, as the `v` argument of `get_person_perception`. The two differ for
+     * the Minigun (2816 vs 2304).
+     * @return The detection range in distance units, or 0 if no loaded shooting
      *     weapon is held
      */
     int bestShootingWeaponRange() const;
 
     void transferWeapons(WeaponHolder &anotherHolder);
 
-    //! Return the weight of the whole inventory
-    int getInventoryWeight();
     /*!
      * @brief Original `weapons_in_weight` (0x39fb0): the sum of
      * `weapon_weights[type]` over the held weapons. It is the weight input of
-     * `get_person_speed`, distinct from the port's encumbrance `getInventoryWeight`.
+     * `get_person_speed`; the FreeSynd encumbrance penalty has been removed.
      */
     int weaponsInWeight();
 

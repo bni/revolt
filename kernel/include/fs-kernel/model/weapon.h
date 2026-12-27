@@ -91,22 +91,7 @@ public:
         int rd_anim;
     };
 
-    /*!
-     * @brief Handling class of a shooting weapon.
-     * It is unrelated to the weapon's weight and lengthens the aiming delay of an autonomous shot.
-     */
-    enum HandlingClass {
-        //! The weapon does not shoot
-        kHandlingNone,
-        //! Pistol, Uzi: aiming factor x1
-        kHandlingLight,
-        //! Shotgun, flamethrower, long-range rifle: aiming factor x1.5
-        kHandlingMedium,
-        //! Minigun, laser, Gauss gun: aiming factor x2
-        kHandlingHeavy
-    };
-
-    Weapon(WeaponType w_type, ConfigFile &conf);
+    Weapon(WeaponType w_type);
 
     WeaponType getType() { return type_; }
 
@@ -128,17 +113,15 @@ public:
     int reloadTime() { return reloadTime_; }
     int rangeDmg() { return range_dmg_; }
     double shotAngle() { return shot_angle_; }
-    double shotAcurracy() { return shot_accuracy_; }
     int shotSpeed() { return shot_speed_; }
     int impactsPerAmmo() { return impactsPerAmmo_; }
     //! Returns the fire rate expressed in time between two shots
     int fireRate() { return fireRate_; }
     int rank() { return rank_; }
-    int weight() {return weight_; }
     /*!
      * @brief The original `weapon_weights[type]` used by `weapons_in_weight`
-     * (0x39fb0) and `get_person_speed`. Indexed by the raw weapon type; it is
-     * unrelated to the port's encumbrance `weight_`.
+     * (0x39fb0) and `get_person_speed`. This is the faithful weight; the
+     * FreeSynd encumbrance `weight()` and `applyLoadPenalty()` are removed.
      */
     int originalWeight() { return kOriginalWeights[type_]; }
     /*!
@@ -147,11 +130,6 @@ public:
      * (2 ticks, 3 for the LongRange rifle).
      */
     int timeInUse() { return kTimeInUse[type_]; }
-    /*!
-     * @brief Return the handling class of the weapon, read from the weapon data.
-     * @return kHandlingNone if the weapon does not shoot
-     */
-    HandlingClass handlingClass() { return handlingClass_; }
 
     fs_eng::InGameSample getSound() { return sample_; }
 
@@ -257,10 +235,8 @@ public:
     //! Return the cost of reloading the weapon
     int calculateReloadingCost(int remaingAmmo);
 protected:
-    //! Init weapon from given config file
-    void initFromConfig(WeaponType w_type, ConfigFile &conf);
-    //! Return the handling class named by the given weapon data value
-    static HandlingClass parseHandlingClass(const std::string &value);
+    //! Init the definition fields from the embedded original weapon table.
+    void initFromDefinition();
 
 
     std::string name_;
@@ -291,20 +267,14 @@ protected:
     int range_dmg_;
     //! some weapons have wider shot
     double shot_angle_;
-    //! agent accuracy will be applied to this, later to shot_angle_
-    double shot_accuracy_;
     //! only projectiles have this set (gauss, flamer)
     int shot_speed_;
     //! When shooting one ammo, how much impacts are caused
     int impactsPerAmmo_;
-    //! The weight of a weapon influences the agent's speed
-    int weight_;
     //! Original `weapon_weights` table (re/out/tables/weapon_weights.json)
     static const int kOriginalWeights[20];
     //! Original `weapons_time_in_use` table (2 ticks, 3 for LongRange)
     static const int kTimeInUse[20];
-    //! Lengthens the aiming delay. Unrelated to the weight
-    HandlingClass handlingClass_ = kHandlingNone;
     //! The fire rate expressed by time between two shots. Only for automatic weapons
     int fireRate_;
     //!
@@ -349,7 +319,6 @@ public:
     int range() const { return pWeaponClass_->range(); }
     int ammoCapacity() { return pWeaponClass_->ammoCapacity(); }
     int rank() { return pWeaponClass_->rank(); }
-    int getWeight() { return pWeaponClass_->weight(); }
     uint32_t shotProperty() { return pWeaponClass_->shotProperty(); }
     Weapon::WeaponAnimIndex index() { return pWeaponClass_->index(); }
 

@@ -2860,6 +2860,89 @@ uint8_t Mission::checkBlockedByTile(const WorldPoint & originPosW, WorldPoint *p
 }
 
 /*!
+ * @brief Check if a tile blocks a flying shot between originLoc and pTargetPosW.
+ *
+ * Port of the `move_effects` projectile tile test: the ammo effect is marched
+ * in `range >> 7` steps of one 0x80 unit along the `sin8/cos8` heading and
+ * `sight_colide` (0x12150) is sampled at each step. Unlike `checkBlockedByTile`
+ * (the movement solid test), slopes (0x01..0x04) and the light handrail (0x0C)
+ * are transparent to a shot (see `sightColide`).
+ *
+ * The returned bitmask has the same meaning as `checkBlockedByTile`'s and
+ * `pTargetPosW` is updated to the blocking sample when a tile blocks.
+ */
+uint8_t Mission::checkBlockedBySight(const WorldPoint &originLoc, WorldPoint *pTargetPosW,
+                                  double distanceMax, double *pInitialDistance) {
+    assert(distanceMax >= 0);
+
+    int cx = originLoc.x;
+    int cy = originLoc.y;
+    int cz = originLoc.z;
+
+    WorldPoint tmpTargetWLoc = *pTargetPosW;
+
+    double dx = (double)(tmpTargetWLoc.x - cx);
+    double dy = (double)(tmpTargetWLoc.y - cy);
+    double dz = (double)(tmpTargetWLoc.z - cz);
+    double distanceToTarget = sqrt(dx * dx + dy * dy + dz * dz);
+
+    uint8_t block_mask = kBMaskBlockerTargetInRange;
+    if (pInitialDistance)
+        *pInitialDistance = distanceToTarget;
+    if (distanceToTarget == 0)
+        return block_mask;
+
+    if (distanceToTarget >= distanceMax) {
+        // Clip the target to the maximum distance we are allowed to cross.
+        double dist_k = distanceMax / distanceToTarget;
+        tmpTargetWLoc.x = cx + (int)(dx * dist_k);
+        tmpTargetWLoc.y = cy + (int)(dy * dist_k);
+        tmpTargetWLoc.z = cz + (int)(dz * dist_k);
+        block_mask = 8;
+        *pTargetPosW = tmpTargetWLoc;
+        distanceToTarget = distanceMax;
+    }
+
+    // The original projectile step: one 0x80 unit along the 8.8 heading
+    // (goto_zangle(..., 0x80)), verified for the LoS sample in 13-oracle.md.
+    const uint8_t heading = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dx), static_cast<int16_t>(dy)));
+    const int rdist = movement::getRDist((int)dx, (int)dy);
+    const uint8_t pitch = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dz), static_cast<int16_t>(rdist)));
+    const int stepX = (trig::sin8(heading) << 7) >> 8;
+    const int stepY = (trig::cos8(heading) << 7) >> 8;
+    const int stepZ = (trig::sin8(pitch) << 7) >> 8;
+
+    const int steps = static_cast<int>(distanceToTarget) >> 7;
+    int px = cx;
+    int py = cy;
+    int pz = cz;
+    for (int i = 0; i < steps; ++i) {
+        px += stepX;
+        py += stepY;
+        pz += stepZ;
+        if (sightColide(px, py, pz)) {
+            pTargetPosW->x = px;
+            pTargetPosW->y = py;
+            pTargetPosW->z = pz;
+            double bdx = px - cx;
+            double bdy = py - cy;
+            double bdz = pz - cz;
+            if (pInitialDistance)
+                *pInitialDistance = sqrt(bdx * bdx + bdy * bdy + bdz * bdz);
+            if (block_mask == kBMaskBlockerTargetInRange)
+                block_mask = kBMaskBlockerBlockedByTile;
+            else
+                block_mask |= kBMaskBlockerBlockedByTile;
+            return block_mask;
+        }
+    }
+
+    return block_mask;
+}
+
+/*!
  * \param originLoc
  * \param pTarget
  * \param pTargetPosW
@@ -2886,7 +2969,9 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc,  co
         tmpPosW = *pTargetPosW;
     }
 
-    uint8_t bfBlockerFound = checkBlockedByTile(originLoc, &tmpPosW, true, crits.maxr, distTo);
+    uint8_t bfBlockerFound = crits.useSightColide
+        ? checkBlockedBySight(originLoc, &tmpPosW, crits.maxr, distTo)
+        : checkBlockedByTile(originLoc, &tmpPosW, true, crits.maxr, distTo);
     if (bfBlockerFound == kBMaskBlockerTargetOutOfMap) {
         // coords are out of map limits
         return bfBlockerFound;
