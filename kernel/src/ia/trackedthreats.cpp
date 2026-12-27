@@ -117,6 +117,11 @@ void TrackedThreats::scan(Mission *pMission, PedInstance *pObserver) {
     if (pObserver->type() == PedInstance::kPedTypeAgent) {
         detectionRange = std::min(detectionRange, kIntelCandidateRange);
     }
+    // The candidate rule is the port's `isThreat`, which encodes `person_danger`
+    // (0x31df0)'s class filter plus `func_318fe`'s per-observer rule. The port
+    // keeps a live scan (rather than consuming the global `data_60674` list built
+    // by `Mission::buildDangerList`) so a ped that just became a threat is seen
+    // on the same tick; the list is modelled for C12 (see 12-fidelity-inventory).
     for (size_t i = 0; i < pMission->numPeds(); i++) {
         PedInstance *pPed = pMission->ped(i);
         if (pPed != pObserver && pObserver->isThreat(pPed) && pObserver->isCloseTo(pPed, detectionRange)

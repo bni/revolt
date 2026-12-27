@@ -209,3 +209,73 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
         REQUIRE_FALSE( pEnemyAgent->isThreat(pPersuadedCivilian) );
     }
 }
+
+/*!
+ * Pins the global dangerous-ped list, the port of `person_danger` (0x31df0)
+ * that `person_intel` (0x31830) / `func_318fe` consume (inventory C3).
+ * `flags` is the original `data_60676` word; the port does not model
+ * `person[0x46]` (the fire aim gate), so bit 3 is always clear.
+ */
+TEST_CASE( "person_danger builds the global dangerous-ped list", "[kernel][scenario][threat]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+    PedInstance *pUnarmedGuard = scenario.addPed(PedInstance::kPedTypeGuard, 6, 5);
+    PedInstance *pArmedGuard = scenario.addPed(PedInstance::kPedTypeGuard, 7, 5);
+    scenario.giveWeapon(pArmedGuard, fs_knl::Weapon::Pistol);
+    PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 8, 5);
+    PedInstance *pCivilian = scenario.addPed(PedInstance::kPedTypeCivilian, 9, 5);
+    PedInstance *pCriminal = scenario.addPed(PedInstance::kPedTypeCriminal, 10, 5);
+
+    mission.buildDangerList();
+
+    auto flagsOf = [&mission](PedInstance *pPed) -> int {
+        for (size_t i = 0; i < mission.numDangerousPeds(); i++) {
+            if (mission.dangerEntry(i).pPed == pPed) {
+                return mission.dangerEntry(i).flags;
+            }
+        }
+        return -1;
+    };
+
+    // Agents are always candidates (person[0x1c] & 0x2 -> bit 4), armed or not.
+    REQUIRE( flagsOf(pAgent) == fs_knl::Mission::kDangerFlagAgent );
+    REQUIRE( flagsOf(pEnemyAgent) == fs_knl::Mission::kDangerFlagAgent );
+
+    // Guards are candidates only while they carry a lethal weapon (bit 0).
+    REQUIRE( flagsOf(pUnarmedGuard) == -1 );
+    REQUIRE( flagsOf(pArmedGuard) == fs_knl::Mission::kDangerFlagLethalWeapon );
+
+    // Civilians and criminals are not candidate classes (person[0x1c] & 0xe).
+    REQUIRE( flagsOf(pCivilian) == -1 );
+    REQUIRE( flagsOf(pCriminal) == -1 );
+
+    // The armed-ped view is the bit-0 subset (guards/police with fatal_weapon).
+    REQUIRE( mission.numArmedPeds() == 1 );
+    REQUIRE( mission.armedPedAtIndex(0) == pArmedGuard );
+
+    SECTION( "a CP-controlled agent is flagged with bit 5, not bit 4" ) {
+        // Original InitAComputerPlayer (0x15660): person[0x1d] |= 0x10.
+        pEnemyAgent->setCPControlled(true);
+        mission.buildDangerList();
+        REQUIRE( flagsOf(pEnemyAgent) == fs_knl::Mission::kDangerFlagCP );
+    }
+
+    SECTION( "a persuaded ped leaves the list (person[0x20] != 0)" ) {
+        PedInstance *pPersuadedGuard = scenario.addPersuadedPed(PedInstance::kPedTypeGuard, 11, 5, pAgent);
+        mission.buildDangerList();
+
+        REQUIRE( flagsOf(pPersuadedGuard) == -1 );
+        // A persuaded armed guard is not in the armed view either.
+        scenario.giveWeapon(pPersuadedGuard, fs_knl::Weapon::Uzi);
+        mission.buildDangerList();
+        REQUIRE( flagsOf(pPersuadedGuard) == -1 );
+    }
+
+    SECTION( "a dead ped leaves the list (person[0xb] & 1)" ) {
+        pArmedGuard->setHealth(0);
+        mission.buildDangerList();
+        REQUIRE( flagsOf(pArmedGuard) == -1 );
+    }
+}

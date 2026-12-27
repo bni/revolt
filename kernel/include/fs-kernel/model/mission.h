@@ -49,6 +49,20 @@ class ProjectileShot;
 class GaussGunShot;
 
 /*!
+ * One entry of the global dangerous-ped list, the port's `data_60674`/
+ * `data_60676` pair built by `person_danger` (0x31df0). `flags` is the
+ * `data_60676` word: bit 0 `fatal_weapon` non-zero, bit 3 `person[0x46]`
+ * (aim gate) non-zero, bit 4 non-CP agent (`person[0x1c] & 0x2`), bit 5
+ * CP-controlled (`person[0x1d] & 0x10`). A ped with no bit set is not added.
+ */
+struct DangerEntry {
+    //! The dangerous ped (`data_60674` + `level__things_base`).
+    PedInstance *pPed;
+    //! The `data_60676` flags word.
+    uint8_t flags;
+};
+
+/*!
  * A player order packet. The original builds it every frame in
  * `process_players_turn`/`make_packet` and `single_play` (0x25560) executes it
  * through `process_action` (0x25a10) and the `jpt_25A67` handlers. `type` uses
@@ -356,17 +370,36 @@ public:
         armedPedsVec_.push_back(pPed);
     }
     /*!
-     * Rebuilds the list of dangerous peds, a faithful port of the
+     * Rebuilds the global dangerous-ped list, a faithful port of the
      * `person_danger` pass of `move_people` (0x34110, 0x31df0). Once per tick
-     * it scans every ped and keeps the alive, non-persuaded agent/guard/police
-     * peds whose weapon in hand has a non-zero `fatal_weapon` rating
-     * (`data_5a686`, `Weapon::dangerRating`). The original builds the list at
-     * the end of the people pass and `person_intel` (the sensor/panic trigger)
-     * consumes it on the following tick, so the port calls this at the end of
-     * `handleTick`; consumers (`PanicComponent`, the police reaction) read the
-     * previous tick's list, matching the original's one-tick lag.
+     * it scans every ped, skips the dead (`person[0xb] & 1`), the non
+     * agent/police/guard classes (`person[0x1c] & 0xe == 0`) and the persuaded
+     * (`person[0x20] != 0`), then records the `data_60676` flags: bit 0
+     * `fatal_weapon` (`Weapon::dangerRating`), bit 3 `person[0x46]` (aim gate,
+     * not modelled), bit 4 non-CP agent, bit 5 CP-controlled. A ped with
+     * `flags == 0` is not appended. The original builds the list at the end of
+     * the people pass and `person_intel` (the sensor/panic trigger) consumes it
+     * on the following tick, so the port calls this at the end of `handleTick`;
+     * consumers (`PanicComponent`, the police reaction) read the previous tick's
+     * list, matching the original's one-tick lag. `armedPedsVec_` is the bit-0
+     * subset.
      */
     void buildDangerList();
+    //! `data_60676` bit 0: the ped's `fatal_weapon` rating is non-zero.
+    static constexpr uint8_t kDangerFlagLethalWeapon = 0x01;
+    //! `data_60676` bit 3: `person[0x46]` (aim gate) is non-zero.
+    static constexpr uint8_t kDangerFlagWeaponInUse = 0x08;
+    //! `data_60676` bit 4: a non-CP agent (`person[0x1c] & 0x2`).
+    static constexpr uint8_t kDangerFlagAgent = 0x10;
+    //! `data_60676` bit 5: CP-controlled (`person[0x1d] & 0x10`).
+    static constexpr uint8_t kDangerFlagCP = 0x20;
+    /*!
+     * Returns the number of entries in the global dangerous-ped list
+     * (`data_60674`), rebuilt each tick by `buildDangerList()`.
+     */
+    size_t numDangerousPeds() const { return dangerList_.size(); }
+    //! Returns the dangerous-ped entry at the given index (`data_60674[i]`).
+    const DangerEntry &dangerEntry(size_t i) const { return dangerList_[i]; }
     /*!
      * Returns the number of currently armed peds.
      */
@@ -623,6 +656,9 @@ protected:
      * It's used for performance reasons.
      */
     std::vector<PedInstance *> armedPedsVec_;
+    //! Global dangerous-ped list (`data_60674`/`data_60676`), rebuilt by
+    //! `buildDangerList()` at the end of each tick.
+    std::vector<DangerEntry> dangerList_;
 
     /*!
      * Spatial grids for checkBlockedByObject() optimisation.

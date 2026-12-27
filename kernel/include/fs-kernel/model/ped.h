@@ -266,6 +266,9 @@ public:
     //! Original person[0x24]: the thing the ped is moving into / linked to.
     uint16_t linkedThingId() const { return linkedThingId_; }
     void setLinkedThingId(uint16_t id) { linkedThingId_ = id; }
+    //! Original person[0x1d] bit 4: true when the CP AI drives this ped.
+    bool isCPControlled() const { return cpControlled_; }
+    void setCPControlled(bool value) { cpControlled_ = value; }
     //! Original person[0x2a]: the linked target/flee-from person.
     PedInstance *targetPerson() const { return targetPerson_; }
     void setTargetPerson(PedInstance *pPed) { targetPerson_ = pPed; }
@@ -972,6 +975,9 @@ protected:
     uint8_t roadDirection_ = 0;
     //! Original person[0xa]: the shared thing flag word.
     uint16_t flagsA_ = 0;
+    //! Original person[0x1d] bit 4: the ped is driven by the CP AI
+    //! (`InitAComputerPlayer` 0x15660 sets it; `func_318fe` skips CP peds).
+    bool cpControlled_ = false;
     //! Original person[0x24]: the thing the ped is moving into / linked to.
     uint16_t linkedThingId_ = 0;
     //! Original person[0xb] bit 4: the ped walks by default (wander state).

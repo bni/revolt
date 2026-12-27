@@ -337,6 +337,8 @@ void Mission::start(WeaponManager& weaponMgr) {
         if (pPed->type() == PedInstance::kPedTypeAgent && !pPed->isOurAgent()) {
             CPAgent agent;
             agent.pPed = pPed;
+            // Original InitAComputerPlayer (0x15660): person[0x1d] |= 0x10.
+            pPed->setCPControlled(true);
             agent.flags = cp_manager_.flags();
             agent.team = static_cast<uint8_t>(agentIndex / teamSize);
             agent.status = 0x02;
@@ -451,22 +453,43 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
  * `PanicComponent` and the police reaction consume.
  */
 void Mission::buildDangerList() {
+    dangerList_.clear();
     armedPedsVec_.clear();
     for (PedInstance *pPed : peds_) {
+        // person[0xb] & 1: dead peds are skipped.
         if (pPed->isDead()) {
             continue;
         }
-        // person[0x1c] & 0xe: only agent / police / guard are armed classes.
+        // person[0x1c] & 0xe: only agent / police / guard are candidate classes.
         if ((pPed->type() & 0xe) == 0) {
             continue;
         }
+        // person[0x20] != 0: persuaded peds are skipped.
         if (pPed->isPersuaded()) {
             continue;
         }
-        if (pPed->fatalWeaponRating() == 0) {
+        uint8_t flags = 0;
+        // fatal_weapon: any ped carrying a lethal weapon.
+        if (pPed->fatalWeaponRating() != 0) {
+            flags |= kDangerFlagLethalWeapon;
+        }
+        // person[0x46] (the fire aim gate) is not modelled by the port, so
+        // kDangerFlagWeaponInUse stays clear.
+        // CP-controlled peds get bit 5, non-CP agents bit 4 (mutually
+        // exclusive, as in the original).
+        if (pPed->isCPControlled()) {
+            flags |= kDangerFlagCP;
+        } else if (pPed->type() == PedInstance::kPedTypeAgent) {
+            flags |= kDangerFlagAgent;
+        }
+        // `data_60676 != 0` gates the append.
+        if (flags == 0) {
             continue;
         }
-        armedPedsVec_.push_back(pPed);
+        dangerList_.push_back({pPed, flags});
+        if ((flags & kDangerFlagLethalWeapon) != 0) {
+            armedPedsVec_.push_back(pPed);
+        }
     }
 }
 
