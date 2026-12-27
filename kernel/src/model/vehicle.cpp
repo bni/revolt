@@ -67,7 +67,14 @@ void Vehicle::draw(const Point2D &screenPos)
     // vehicle sub-type (2, 4 or 8 isometric directions). The port used to
     // double the 4-direction offset, which picked burning/burnt frames for
     // regular directions (e.g. the train head drew a flaming locomotive).
-    uint16_t offsetAnim = directionIndexForOrientation(direction(), directionCount_);
+    // The burning/burnt states always use 4 directions (2 for the train), so
+    // they must not reuse the regular 8-direction index.
+    const uint8_t dirCount =
+        (animationPlayer_->isCurrentAnimation(burningAnimation_) ||
+         animationPlayer_->isCurrentAnimation(burntAnimation_))
+            ? burningDirectionCount()
+            : directionCount_;
+    uint16_t offsetAnim = directionIndexForOrientation(direction(), dirCount);
     animationPlayer_->draw(posWithOffs, offsetAnim);
 }
 
@@ -182,6 +189,10 @@ uint16_t Vehicle::burningAnimationOffset() const {
         default:
             return 8;
     }
+}
+
+uint8_t Vehicle::burningDirectionCount() const {
+    return directionCount_ > 4 ? 4 : directionCount_;
 }
 
 uint16_t Vehicle::burntAnimationOffset() const {

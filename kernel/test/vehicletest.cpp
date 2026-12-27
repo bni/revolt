@@ -55,6 +55,40 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
         REQUIRE( pTrainBody.burntAnimationOffset() == 4 );
     }
 
+    SECTION( "Direction counts follow the sub-type and the state (move_vehicles 0x39890)") {
+        // Moving states use the vehicle's full direction count, fire states 4.
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x01) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x0d) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x11) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x1c) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x24) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x28) == 8 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x05) == 4 );
+        REQUIRE( fs_knl::Vehicle::directionCountForType(0x09) == 2 );
+
+        // The 8-direction formula yields the even 0..7 indices; the fire
+        // formula yields the 0..3 indices.
+        REQUIRE( fs_knl::Vehicle::directionIndexForOrientation(0x00, 8) == 0 );
+        REQUIRE( fs_knl::Vehicle::directionIndexForOrientation(0x40, 8) == 2 );
+        REQUIRE( fs_knl::Vehicle::directionIndexForOrientation(0x00, 4) == 0 );
+        REQUIRE( fs_knl::Vehicle::directionIndexForOrientation(0x40, 4) == 1 );
+
+        // 8-direction cars burn with 4 directions, not 8.
+        cut.setAnimations(2, 8);
+        REQUIRE( cut.burningDirectionCount() == 4 );
+
+        // 4-direction train head burns with 4; 2-direction body with 2.
+        fs_knl::TrainHead pTrainHead(3, fs_knl::Vehicle::kVehicleTypeTrainHead,
+                                     nullptr, 100, false, 4);
+        pTrainHead.setAnimations(2, 4);
+        REQUIRE( pTrainHead.burningDirectionCount() == 4 );
+
+        fs_knl::TrainBody pTrainBody(4, fs_knl::Vehicle::kVehicleTypeTrainBody,
+                                     nullptr, 100, false);
+        pTrainBody.setAnimations(2, 2);
+        REQUIRE( pTrainBody.burningDirectionCount() == 2 );
+    }
+
     SECTION( "Bullets and lasers do not damage a vehicle, fire does") {
         cut.setStartHealth(100, true);
 

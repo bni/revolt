@@ -111,6 +111,17 @@ public:
     uint16_t burningAnimationOffset() const;
 
     /*!
+     * Number of isometric directions used by the burning/burnt animations.
+     * Original `move_vehicles` (0x39890) / `vtable_397d8`: the moving states
+     * (`func_39948`, `func_39bfe`, ...) use the vehicle's full direction count
+     * (8 for the cars/police/medics, 4 for the armoured), but every fire state
+     * (`func_39976`, `func_399a7`, ...) computes its index with a fixed
+     * `(orientation + 0x20) >> 6 & 3`, i.e. 4 directions (2 for the train,
+     * whose moving states already use 2).
+     */
+    uint8_t burningDirectionCount() const;
+
+    /*!
      * Frame offset of the burnt animation, from the direction-0 regular base.
      * Original `move_vehicles` (0x39890) / `vtable_397d8`: 12 for the cars, 8
      * for the train head and 4 for the train body.
