@@ -20,6 +20,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "fs-kernel/model/time.h"
+#include "fs-kernel/model/mission.h"
 
 TEST_CASE( "GameTime", "[kernel][gametime]" ) {
     fs_knl::GameTime cut;
@@ -38,26 +39,18 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
     }
 
     SECTION( "Should update time with default hour duration") {
+        // One hour is 4074 ms (42 original frames at the fixed tick).
         REQUIRE( cut.updateTime(2000) == 0 );
+        REQUIRE( cut.currentHour() == 0 );
 
-        REQUIRE( cut.updateTime(3500) == 1 ); // remains 1500
+        // 2000 + 3000 = 5000 ms -> one hour, 926 ms carried.
+        REQUIRE( cut.updateTime(3000) == 1 );
         REQUIRE( cut.currentHour() == 1 );
-        REQUIRE( cut.currentDay() == 1 );
-        REQUIRE( cut.currentYear() == 85 );
 
-        REQUIRE( cut.updateTime(2500) == 1 ); // remains 0
+        // 926 + 3148 = 4074 ms -> another hour, nothing carried.
+        REQUIRE( cut.updateTime(3148) == 1 );
         REQUIRE( cut.currentHour() == 2 );
         REQUIRE( cut.currentDay() == 1 );
-        REQUIRE( cut.currentYear() == 85 );
-
-        REQUIRE( cut.updateTime(87000) == 21 ); // remains 3000
-        REQUIRE( cut.currentHour() == 23 );
-        REQUIRE( cut.currentDay() == 1 );
-        REQUIRE( cut.currentYear() == 85 );
-
-        REQUIRE( cut.updateTime(1500) == 1 ); // remains 500
-        REQUIRE( cut.currentHour() == 0 );
-        REQUIRE( cut.currentDay() == 2 );
         REQUIRE( cut.currentYear() == 85 );
     }
 
@@ -76,7 +69,8 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
 
     SECTION( "Should return the number of days and hours for elapsed") {
         uint32_t days, hours;
-        cut.getDayHourFromPeriod(308000, days, hours);
+        // 77 hours = 3 days + 5 hours, expressed in original frames.
+        cut.getDayHourFromPeriod(fs_knl::GameTime::kDefaultHourDurationInMs * 77, days, hours);
         REQUIRE( days == 3 );
         REQUIRE( hours == 5 );
     }
@@ -107,4 +101,31 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
             REQUIRE( cut.diffInDays(previousTime) == 372 );
         }
     }
+}
+
+/*!
+ * The day clock must follow the original `process_day` (0x18810): it is called
+ * once per main-loop frame with the 0x3f0 = 1008 frames-per-day budget, the
+ * hour is 1008 / 24 = 42 frames, and one frame is the fixed simulation tick.
+ */
+TEST_CASE( "GameTime day clock follows process_day", "[kernel][gametime]" ) {
+    fs_knl::GameTime cut;
+    const uint32_t tick = fs_knl::GameTime::kFrameDurationMs;
+
+    REQUIRE( fs_knl::GameTime::kFramesPerHour == 42 );
+    REQUIRE( fs_knl::GameTime::kFramesPerDay == 1008 );
+    REQUIRE( fs_knl::GameTime::kDefaultHourDurationInMs == 42 * tick );
+    // One frame is the fixed mission simulation tick.
+    REQUIRE( tick == fs_knl::Mission::kSimulationTickMs );
+
+    // An hour is exactly `kFramesPerHour` frames.
+    REQUIRE( cut.updateTime(42 * tick) == 1 );
+    REQUIRE( cut.currentHour() == 1 );
+    REQUIRE( cut.currentDay() == 1 );
+
+    // A day is `kFramesPerDay` frames: 24 hours later the day rolls over.
+    REQUIRE( cut.updateTime(1008 * tick) == 24 );
+    REQUIRE( cut.currentHour() == 1 );
+    REQUIRE( cut.currentDay() == 2 );
+    REQUIRE( cut.currentYear() == 85 );
 }

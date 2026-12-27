@@ -311,7 +311,6 @@ void MissionScenario::hit(fs_knl::PedInstance *pTarget, fs_knl::PedInstance *pSh
     fs_knl::DamageToInflict dmg;
     dmg.pWeapon = pWeapon;
     dmg.dtype = pWeapon->getClass()->dmgType();
-    dmg.dvalue = pWeapon->getClass()->damagePerShot();
     dmg.range = pWeapon->getClass()->range();
     dmg.ddir = -1;
     dmg.d_owner = pShooter;

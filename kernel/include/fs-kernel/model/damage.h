@@ -54,8 +54,6 @@ namespace fs_knl {
         DamageType dtype;
         //! Range of damage
         double range;
-        //! The value of the damage
-        int dvalue;
         /*!
          * Number of times this damage is applied. For bullets this is the
          * number of projectiles that hit the target in one shot (e.g. 5 for a

@@ -64,7 +64,7 @@ public:
     //! Starts research and suspends current search
     void start(Research *pResearch);
     //! Advances the active research by the given days (original DoResearch)
-    int process(int days, int moneyLeft);
+    int process(int hours, int moneyLeft);
 
     //! Save instance to file
     bool saveToFile(fs_utl::PortableFile &file);

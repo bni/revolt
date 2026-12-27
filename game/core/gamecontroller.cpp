@@ -162,14 +162,27 @@ void GameController::change_user_infos(const char *company_name, const char *pla
 bool GameController::updateTime(uint32_t elapsed) {
     fs_knl::GameTime previousTime = session_->currentTime();
     uint32_t hours = session_->addElapsedTime(elapsed);
-
-    // first update countries to collect money
     uint32_t daysElapsed = session_->currentTime().diffInDays(previousTime);
-    for (uint32_t i=0; i < daysElapsed; i++) {
-        session_->increaseMoney(session_->updateCountries());
 
-        // Research runs once per day, after the day's revenue, exactly like
-        // the original `process_day` (0x18810) -> `DoResearch` (0x35e20).
+    // `process_day` (0x18810) runs `DoResearch` (0x35e20) on every game hour
+    // (the `data_5e4a0 / 42` counter changes 24x a day), while the country
+    // economy runs on the day boundary. Advance them in the original order:
+    // each day's hours of research, then that day's country update.
+    uint32_t remainingHours = hours;
+    for (uint32_t i = 0; i < daysElapsed; i++) {
+        uint32_t dayHours = (remainingHours < static_cast<uint32_t>(fs_knl::GameTime::kNbHourInDay))
+                                ? remainingHours
+                                : static_cast<uint32_t>(fs_knl::GameTime::kNbHourInDay);
+        for (uint32_t h = 0; h < dayHours; h++) {
+            session_->decreaseMoney(session_->researchManager().process(1, session_->getMoney()));
+        }
+        remainingHours -= dayHours;
+
+        // Country economy: revenue, happiness, population, ComputerPlaysMap.
+        session_->increaseMoney(session_->updateCountries());
+    }
+    // Whole hours of the current, not-yet-complete day.
+    for (uint32_t h = 0; h < remainingHours; h++) {
         session_->decreaseMoney(session_->researchManager().process(1, session_->getMoney()));
     }
 
@@ -192,10 +205,9 @@ bool GameController::loadSelectedMission() {
 }
 
 void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
-    uint32_t elapsed = p_mission->stats()->missionDuration();
-    updateTime(elapsed);
-
-    // synch ped agents with agent from cryo chamber
+    // The day clock is already up to date: GameplayMenu advances it once per
+    // simulation tick (`process_day` runs every main-loop frame), so it is not
+    // advanced again here from the mission duration.
     transferAgentToCryoChamber(p_mission);
 
     if (p_mission->completed()) {

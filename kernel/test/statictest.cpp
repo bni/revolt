@@ -307,8 +307,7 @@ TEST_CASE( "Persuaded ped ignores owned, empty and other-level weapons",
 /*!
  * @brief B3: the fixed `affect_object` (0x2b6f0) damage table. In the port
  * destructible statics are 1 HP, so the amounts do not change the outcome, but
- * the per-flag values are the original ones and the weapon's own `dvalue` is
- * ignored.
+ * the per-flag values are the original ones.
  */
 TEST_CASE( "Static damage uses the affect_object table", "[kernel][static][damage]" ) {
     REQUIRE( fs_knl::objectHitDamage(fs_knl::kDmgTypeBurn) == 5 );
@@ -327,7 +326,6 @@ TEST_CASE( "Static damage uses the affect_object table", "[kernel][static][damag
         REQUIRE( pStatic != nullptr );
         fs_knl::DamageToInflict d;
         d.dtype = fs_knl::kDmgTypeBullet;
-        d.dvalue = 999;  // ignored: affect_object applies the fixed 20
         pStatic->handleHit(d);
         REQUIRE( pStatic->isDead() );
     }
@@ -338,7 +336,6 @@ TEST_CASE( "Static damage uses the affect_object table", "[kernel][static][damag
         REQUIRE( pStatic != nullptr );
         fs_knl::DamageToInflict d;
         d.dtype = fs_knl::kDmgTypeLaser;
-        d.dvalue = 999;
         pStatic->handleHit(d);
         REQUIRE( pStatic->isAlive() );
         // A fire hit applies the fixed 5 and kills the 1 HP tree.

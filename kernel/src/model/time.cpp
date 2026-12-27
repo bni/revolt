@@ -20,14 +20,16 @@
  */
 
 #include "fs-kernel/model/time.h"
+#include "fs-kernel/model/mission.h"
 
 #include <format>
 
 namespace fs_knl {
 
-const int GameTime::kDefaultHourDurationInMs = 4000;
-const int GameTime::kNbHourInDay = 24;
-const int GameTime::kNbDaysInYear = 365;
+// The day clock advances one frame per fixed simulation step; keep the two in
+// sync so an hour is exactly `kFramesPerHour` mission ticks.
+static_assert(GameTime::kFrameDurationMs == Mission::kSimulationTickMs,
+              "GameTime frame duration must equal Mission::kSimulationTickMs");
 
 GameTime::GameTime() : hourDurationInMs_(kDefaultHourDurationInMs) {
     reset();

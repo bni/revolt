@@ -90,15 +90,17 @@ public:
     std::list<ProgressPoint> &getProgressList() { return progressList_; }
     //! Accumulated research points (original model; completion at 2400)
     int getPoints() { return points_; }
-    //! Points gained per full day at the current funding
-    int pointsPerDay();
+    //! Points gained per full game hour at the current funding
+    int pointsPerHour();
     /*!
-     * Advances the research by the given number of whole days, spending at
-     * most `budget`. Returns the money spent. Mirrors the original
-     * `DoResearch` (0x35e20): daily cost = minFunding * data_5b95c[coeff],
-     * daily progress = (coeff+1)*10 points, completion at 0x960 (2400).
+     * Advances the research by the given number of whole game hours, spending
+     * at most `budget`. Returns the money spent. Mirrors the original
+     * `DoResearch` (0x35e20), which `process_day` calls once per game hour
+     * (the `data_5e4a0 / 42` counter): hourly cost = minFunding *
+     * data_5b95c[coeff], hourly progress = (coeff+1)*10 points, completion at
+     * 0x960 (2400).
      */
-    int updateProgression(int days, int budget);
+    int updateProgression(int hours, int budget);
     //! Boost research with an existing weapon
     void improve(Weapon *pWeapon);
 
@@ -139,8 +141,8 @@ protected:
     int projectedHour_;
     /*! Accumulated research points (original DoResearch model).*/
     int points_;
-    /*! Number of whole days the research has been running.*/
-    int elapsedDays_;
+    /*! Number of whole game hours the research has been running.*/
+    int elapsedHours_;
     std::list<ProgressPoint> progressList_;
 };
 

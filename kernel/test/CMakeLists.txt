@@ -39,7 +39,8 @@ add_executable(test-kernel
     windtest.cpp
     dangertest.cpp
     statictest.cpp
-    researchtest.cpp)
+    researchtest.cpp
+    leveldatatest.cpp)
 
 target_link_libraries(test-kernel PRIVATE Catch2::Catch2WithMain Revolt::Kernel Revolt::Utils Revolt::Engine)
 

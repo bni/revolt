@@ -64,7 +64,14 @@ enum InGameSample {
     DOOR,
     TIMEBOMB,
     DOOR_2,
-    PUTDOWN_WEAPON,
+    /*!
+     * Original sample 0x1c: the police GIVE_WARNING alarm (`person_intel`
+     * 0x31830 -> `play_distance_sample(person, 0x1c)`). FreeSynd named it
+     * PUTDOWN_WEAPON; the port only uses it for the alarm, played by
+     * GameplayMenu when Mission::requestPoliceAlarm fires
+     * PoliceWarningEmittedEvent.
+     */
+    POLICE_ALARM,
     MENU_UP = 20,
     MENU_CHANGE,
     FIREWORKS,

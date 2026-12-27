@@ -217,12 +217,6 @@ y += 12;
         getMenuFont(FontManager::SIZE_1)->drawText(x, y, tmp, false);
         y += 12;
     }
-
-    if (pSelectedWeapon_->damagePerShot() >= 0 && pSelectedWeapon_->ammoCapacity() >= 0) {
-        snprintf(tmp, sizeof(tmp), "SHOT   :%d", pSelectedWeapon_->damagePerShot());
-        getMenuFont(FontManager::SIZE_1)->drawText(x, y, tmp, false);
-        y += 12;
-    }
 }
 
 void ResearchMenu::drawSelectedModInfos(int x, int y)

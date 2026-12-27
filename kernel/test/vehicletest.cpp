@@ -61,8 +61,6 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
         fs_knl::DamageToInflict dmg;
         dmg.d_owner = nullptr;
         dmg.pWeapon = nullptr;
-        // The weapon damage value is ignored for vehicles.
-        dmg.dvalue = 999;
 
         dmg.dtype = fs_knl::kDmgTypeBullet;
         cut.handleHit(dmg);

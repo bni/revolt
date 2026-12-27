@@ -297,6 +297,12 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         mission_->handleTick(tickMs, tickMs);
         if (mission_->isRunning()) {
             mission_->stats()->incrMissionDuration(tickMs);
+            // Original `process_day` (0x18810) runs every main-loop frame,
+            // including during a mission, so the strategic day clock advances
+            // with the simulation instead of only at mission end. This is the
+            // single place mission time is fed to the clock; the end-of-mission
+            // handler must not advance it again.
+            g_gameCtrl.updateTime(tickMs);
         }
         sim_elapsed_ -= tickMs;
         if (++simSteps >= kMaxSimStepsPerFrame) {
@@ -1305,8 +1311,9 @@ void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex, bool ctrl) {
  */
 void GameplayMenu::onPoliceWarningEmittedEvent([[maybe_unused]] fs_knl::PoliceWarningEmittedEvent *pEvt) {
     if (canPlayPoliceWarnSound_) {
-        // warn
-        g_SoundMgr.play(fs_eng::PUTDOWN_WEAPON);
+        // Original `person_intel` (0x31830): the distance-attenuated alarm
+        // sample 0x1c, gated by the `data_55302` cooldown on Mission.
+        g_SoundMgr.play(fs_eng::POLICE_ALARM);
         canPlayPoliceWarnSound_ = false;
     }
 }

@@ -41,10 +41,10 @@ struct WeaponResearchDefinition {
 };
 
 /*!
- * Embedded original weapon research table. `minFund` is the per-day base
+ * Embedded original weapon research table. `minFund` is the per-hour base
  * funding (`weapons[idx]+0xd`) and `nextWeapon` the chain target
- * (`weapons[idx]+0x1f3`). The port's FreeSynd values were 24x these because
- * the old model charged per hour; `DoResearch` charges per day.
+ * (`weapons[idx]+0x1f3`). `process_day` calls `DoResearch` once per game hour,
+ * which charges `minFund * data_5b95c[coeff]` per hour.
  */
 const WeaponResearchDefinition kWeaponResearchDefinitions[] = {
     {Weapon::Uzi,          "RESEARCH_AUTOMATIC",    4, Weapon::Minigun},
@@ -68,7 +68,7 @@ struct ModResearchDefinition {
     int minFund;
 };
 
-//! Embedded original mod research table (`cybmods+6` per-day minFund).
+//! Embedded original mod research table (`cybmods+6` per-hour minFund).
 const ModResearchDefinition kModResearchDefinitions[] = {
     {Mod::MOD_LEGS,  Mod::MOD_V2, "MOD_LEGS_V2",   185},
     {Mod::MOD_LEGS,  Mod::MOD_V3, "MOD_LEGS_V3",   370},
@@ -245,11 +245,11 @@ void ResearchManager::complete(Research *pResearch) {
  * Process all started research and returns the amount of money
  * corresponding those researches
  */
-int ResearchManager::process(int days, int moneyLeft) {
+int ResearchManager::process(int hours, int moneyLeft) {
     int amount = 0;
 
     if (pCurrResearch_ && pCurrResearch_->getStatus() == Research::STARTED) {
-            amount = pCurrResearch_->updateProgression(days, moneyLeft);
+            amount = pCurrResearch_->updateProgression(hours, moneyLeft);
 
             if (pCurrResearch_->getStatus() == Research::FINISHED) {
                 complete(pCurrResearch_);

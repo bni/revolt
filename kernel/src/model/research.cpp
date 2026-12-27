@@ -61,10 +61,10 @@ void Research::init(std::string name, int min) {
     status_ = NOT_STARTED;
     currFunding_ = minFunding_;
     coeffInd_ = 0;
-    // The original gains (coeff+1)*10 points a day and completes at 2400, so
-    // at coeff 0 the research lasts at most 240 days.
+    // The original gains (coeff+1)*10 points an hour and completes at 2400, so
+    // at coeff 0 the research lasts at most 240 hours.
     points_ = 0;
-    elapsedDays_ = 0;
+    elapsedHours_ = 0;
     projectedHour_ = 240;
 
     // insert a first point in the progression list.
@@ -84,10 +84,10 @@ int Research::getCurrFunding() {
 }
 
 /*!
- * Points gained per full day at the current funding coefficient.
+ * Points gained per full game hour at the current funding coefficient.
  * Mirrors `DoResearch`: delta = (data_55597 + 1) * 10.
  */
-int Research::pointsPerDay() {
+int Research::pointsPerHour() {
     if (coeffInd_ < 0) {
         return 0;
     }
@@ -95,12 +95,12 @@ int Research::pointsPerDay() {
 }
 
 /*!
- * Appends a progression point (x = elapsed days, y = completion percentage)
+ * Appends a progression point (x = elapsed hours, y = completion percentage)
  * for the HUD graph.
  */
 void Research::addProgressPoint() {
     ProgressPoint p;
-    p.hours = (short) elapsedDays_;
+    p.hours = (short) elapsedHours_;
     p.percentage = points_ * 100.0f / kCompletionPoints;
     p.coeffId = coeffInd_;
 
@@ -113,7 +113,7 @@ void Research::addProgressPoint() {
 }
 
 /*!
- * Computes the projected completion day from the accumulated points.
+ * Computes the projected completion hour from the accumulated points.
  */
 void Research::updateProjection() {
     if (coeffInd_ != -1) {
@@ -121,9 +121,9 @@ void Research::updateProjection() {
         if (remaining < 0) {
             remaining = 0;
         }
-        int perDay = pointsPerDay();
-        int days = (perDay > 0) ? (remaining + perDay - 1) / perDay : 0;
-        projectedHour_ = elapsedDays_ + days;
+        int perHour = pointsPerHour();
+        int hours = (perHour > 0) ? (remaining + perHour - 1) / perHour : 0;
+        projectedHour_ = elapsedHours_ + hours;
     }
 }
 
@@ -157,26 +157,26 @@ bool Research::decrFunding() {
     return false;
 }
 
-int Research::updateProgression(int days, int budget) {
+int Research::updateProgression(int hours, int budget) {
     int cost = 0;
     if (coeffInd_ == -1 || status_ != STARTED) {
         return cost;
     }
 
-    int perDay = pointsPerDay();
-    for (int d = 0; d < days; d++) {
-        // `DoResearch` spends minFunding * data_5b95c[coeff] per day.
-        int dailyCost = getCurrFunding();
-        if (dailyCost > budget - cost) {
-            // Not enough money for another day: the original returns 3 and
-            // retries the following day.
+    int perHour = pointsPerHour();
+    for (int h = 0; h < hours; h++) {
+        // `DoResearch` spends minFunding * data_5b95c[coeff] per game hour.
+        int hourlyCost = getCurrFunding();
+        if (hourlyCost > budget - cost) {
+            // Not enough money for another hour: the original returns 3 and
+            // retries the following hour.
             break;
         }
-        cost += dailyCost;
+        cost += hourlyCost;
 
         // `DoResearch` adds (coeff+1)*10 points and completes at 2400.
-        points_ += perDay;
-        elapsedDays_++;
+        points_ += perHour;
+        elapsedHours_++;
         addProgressPoint();
 
         if (points_ >= kCompletionPoints) {
@@ -286,10 +286,10 @@ bool Research::loadFromFile(fs_utl::PortableFile &infile, EResType type, const f
 
     // Rebuild the original point total from the last saved progression point.
     if (!progressList_.empty()) {
-        elapsedDays_ = progressList_.back().hours;
+        elapsedHours_ = progressList_.back().hours;
         points_ = (int) (progressList_.back().percentage * kCompletionPoints / 100.0f + 0.5f);
     } else {
-        elapsedDays_ = 0;
+        elapsedHours_ = 0;
         points_ = 0;
     }
 

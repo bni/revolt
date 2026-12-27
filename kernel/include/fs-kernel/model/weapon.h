@@ -111,9 +111,11 @@ public:
     int cost() { return cost_; }
     //! Return the maximum ammo that the weapon can hold
     int ammoCapacity() { return ammoCapacity_; }
+    //! Original `weapon_max_ammo` (0x5a73a) value for this weapon, i.e.
+    //! `ammoCapacity() - 1` for the ammo-using weapons (D4).
+    int originalMaxAmmo() { return kWeaponMaxAmmo[type_]; }
     int ammoCost() { return ammo_cost_; }
     int range() const { return range_; }
-    int damagePerShot() { return dmg_per_shot_; }
     int ammoPerShot() { return ammo_per_shot_; }
     //! Time before a TimeBomb explodes, in milliseconds. Only meaningful for TimeBomb.
     uint32_t explosionDelay() { return explosionDelay_; }
@@ -262,7 +264,7 @@ protected:
      * Weapons that don't use ammo have a zero capacity
      */
     int ammoCapacity_;
-    int range_, dmg_per_shot_;
+    int range_;
     /*!Rank is used to order shooting weapons by value.*/
     int rank_;
     WeaponType type_;
@@ -287,6 +289,9 @@ protected:
     static const int kOriginalWeights[20];
     //! Original `weapons_time_in_use` table (2 ticks, 3 for LongRange)
     static const int kTimeInUse[20];
+    //! Original `weapon_max_ammo` table (re/out/tables/weapon_max_ammo.json),
+    //! index = port WeaponType (ammo capacity - 1).
+    static const int kWeaponMaxAmmo[15];
     //! Original `fatal_weapon` danger ratings (re/out/tables/data_5a686.json)
     static const int kDangerRatings[15];
     //!

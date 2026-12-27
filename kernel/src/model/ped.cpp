@@ -31,6 +31,7 @@
 #include "fs-utils/misc/random.h"
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-engine/events/event.h"
+#include "fs-engine/sound/soundmanager.h"
 #include "fs-engine/system/system.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/squad.h"
@@ -721,9 +722,10 @@ void PedInstance::policeFollowAndShootTarget(Mission *pMission, PedInstance *pAr
     setNextStatePerson(kPersonStateGiveWarning);
     // Original person_intel (0x31830) GIVE_WARNING entry: the alarm sample is
     // played and `data_55302` rearmed to 0xc8 only when the cooldown is zero.
-    // The port has no alarm sample (audio out of scope) but keeps the gate.
-    if (pMission != nullptr) {
-        pMission->requestPoliceAlarm();
+    // The kernel cannot play audio, so it emits the warning event the menu
+    // turns into the alarm sample.
+    if (pMission != nullptr && pMission->requestPoliceAlarm()) {
+        EventManager::fire<PoliceWarningEmittedEvent>(0);
     }
     // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
     setStateTimer(getWarningDelayTicks());
@@ -1059,14 +1061,12 @@ int PedInstance::getTimeBetweenAutonomousShots([[maybe_unused]] WeaponInstance *
 void PedInstance::commitSuicide() {
     if (hasMinimumVersionOfMod(Mod::MOD_CHEST, Mod::MOD_V2)) {
         // Having a chest v2 makes agent explode
-        Explosion::createExplosion(g_missionCtrl.mission(), this, 512.0, 16);
+        Explosion::createExplosion(g_missionCtrl.mission(), this, 512.0);
     } else {
         // else he just shoot himself
         DamageToInflict dit;
         dit.dtype = kDmgTypeBullet;
         dit.d_owner = this;
-        // force damage value to agent health so he's killed at once
-        dit.dvalue = kAgentMaxHealth;
 
         handleHit(dit);
     }
@@ -1604,6 +1604,9 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
                 dropAllWeapons();
             } else {
                 playDeadBurnAnimation();
+                // Original: the burning-death animation frames carry the
+                // `FLAMING_DEATH` sample (`frames[..].+4` = original sample 6).
+                g_SoundMgr.play(fs_eng::FLAMING_DEATH);
             }
             break;
         case kDmgTypeCollision:

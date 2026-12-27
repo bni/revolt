@@ -56,6 +56,26 @@ const int Weapon::kTimeInUse[20] = {
     0, 0, 0, 0, 0, 0, 2, 2, 2
 };
 
+// Extracted original weapon_max_ammo (0x5a73a), index = port WeaponType. This
+// is the `weapons` table `ammo - 1`, i.e. the capacity minus one (D4).
+const int Weapon::kWeaponMaxAmmo[15] = {
+    0,    // Unknown
+    12,   // Pistol
+    2,    // GaussGun
+    11,   // Shotgun
+    49,   // Uzi
+    499,  // Minigun
+    4,    // Laser
+    999,  // Flamer
+    29,   // LongRange
+    19,   // Scanner
+    0,    // MediKit
+    199,  // TimeBomb
+    0,    // AccessCard
+    199,  // EnergyShield
+    50,   // Persuadatron
+};
+
 // Extracted original fatal_weapon ratings (0x5a686), index = port WeaponType.
 // The original table is indexed by raw weapon type, which is the port type + 1.
 const int Weapon::kDangerRatings[15] = {
@@ -265,7 +285,10 @@ namespace {
  * Since MAIN.EXE is not shipped, the values are embedded here. The fields the
  * original table does not carry (FreeSynd combat tuning) are kept only where
  * the port still consumes them and are marked as such; the dead FreeSynd
- * fields (handling, shot accuracy, weight) have been removed.
+ * fields (handling, shot accuracy, weight and the unused `dmg_per_shot`) have
+ * been removed. `shotAngle` and `impactsPerAmmo` are port-side encodings of the
+ * original per-type `move_weapons` handlers (the number of projectiles and the
+ * non-ped spread) and are tracked under inventory C10.
  *
  * Fields: nameKey, smallIcon, bigIcon, cost, ammoCapacity, ammoCost, range
  * (data_5a6c2), ammoPerShot, explosionDelayMs, reloadTimeMs, rangeDmg,
@@ -282,8 +305,12 @@ struct WeaponDefinition {
     int explosionDelay;
     int reloadTime;
     int rangeDmg;
+    //! Port-side spread (degrees) used only for non-ped shooters; the original
+    //! ped path uses the shooter's `get_person_perception` deviation (C10).
     double shotAngle;
     int shotSpeed;
+    //! Port-side projectiles per shot, encoding the original per-type
+    //! `move_weapons`/`create_ammo_effect` counts (shotgun 6, minigun 5, ...).
     int impactsPerAmmo;
     int anim;
     int rank;
@@ -506,8 +533,7 @@ void WeaponInstance::fire(Mission *pMission, DamageToInflict &dmg, uint32_t elap
         setDrawable(false);
         health_ = 0;
         deactivate();
-        Explosion::createExplosion(pMission, this,
-            pWeaponClass_->rangeDmg(), pWeaponClass_->damagePerShot());
+        Explosion::createExplosion(pMission, this, pWeaponClass_->rangeDmg());
     } else {
         // For other weapons, damage are done immediatly because projectile speed
         // is too high to draw them

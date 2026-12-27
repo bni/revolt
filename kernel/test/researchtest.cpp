@@ -23,6 +23,7 @@
 #include "fs-kernel/mgr/weaponmanager.h"
 #include "fs-kernel/mgr/modmanager.h"
 #include "fs-kernel/model/research.h"
+#include "fs-kernel/model/time.h"
 #include "fs-engine/appcontext.h"
 
 #include "testcase.h"
@@ -30,10 +31,11 @@
 using namespace fs_knl;
 
 /*
- * Research follows the original `DoResearch` (0x35e20) model: per-day cost is
- * `minFund * data_5b95c[coeff]`, per-day progress is `(coeff + 1) * 10` points,
- * and the target completes at 0x960 (2400) points. `minFund` is the original
- * per-day value (the old FreeSynd config used 24x, i.e. hourly, values).
+ * Research follows the original `DoResearch` (0x35e20) model: the hourly cost
+ * is `minFund * data_5b95c[coeff]`, the hourly progress is `(coeff + 1) * 10`
+ * points, and the target completes at 0x960 (2400) points. `process_day`
+ * (0x18810) calls it once per game hour, so `minFund` is the original hourly
+ * value.
  */
 TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
     fs_eng::AppContext appCtx;
@@ -43,7 +45,7 @@ TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
     REQUIRE( res.getMaxFunding() == 400 );
     REQUIRE( res.getPoints() == 0 );
 
-    SECTION( "at coeff 0 a day costs minFund and gives 10 points" ) {
+    SECTION( "at coeff 0 an hour costs minFund and gives 10 points" ) {
         res.start();
         REQUIRE( res.getCurrFunding() == 4 );
 
@@ -64,7 +66,7 @@ TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
         REQUIRE( res.getPoints() == 100 );
     }
 
-    SECTION( "an unaffordable day does not progress" ) {
+    SECTION( "an unaffordable hour does not progress" ) {
         res.start();
         int spent = res.updateProgression(1, 3);
         REQUIRE( spent == 0 );
@@ -85,11 +87,24 @@ TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
         for (int i = 0; i < 9; i++) {
             res.incrFunding();
         }
-        // 24 days * 100 points = 2400 points; 24 days * 400 = 9600 money.
+        // 24 hours * 100 points = 2400 points; 24 hours * 400 = 9600 money.
         int spent = res.updateProgression(24, 100000);
         REQUIRE( spent == 9600 );
         REQUIRE( res.getPoints() == 2400 );
         REQUIRE( res.getStatus() == Research::FINISHED );
+    }
+
+    SECTION( "one day of research is GameTime::kNbHourInDay hourly steps" ) {
+        // `process_day` (0x18810) calls `DoResearch` on every game hour, so a
+        // day is 24 hourly steps, not one daily step.
+        res.start();
+        for (int i = 0; i < 9; i++) {
+            res.incrFunding();
+        }
+        int spent = res.updateProgression(GameTime::kNbHourInDay, 100000);
+        REQUIRE( spent == 400 * GameTime::kNbHourInDay );
+        REQUIRE( res.getPoints() == 100 * GameTime::kNbHourInDay );
+        REQUIRE( res.getPoints() == 2400 );
     }
 
     SECTION( "discovering the searched weapon adds 600 points" ) {
@@ -106,7 +121,7 @@ TEST_CASE( "Research point and cost model", "[kernel][research]" ) {
 
 /*
  * The embedded target tables replace the deleted `data/ref/research.dat` and
- * carry the original per-day values.
+ * carry the original hourly values.
  */
 TEST_CASE( "Research definitions are embedded", "[kernel][research]" ) {
     fs_eng::AppContext appCtx;

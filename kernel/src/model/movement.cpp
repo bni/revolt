@@ -1004,7 +1004,6 @@ void runOverPeds(Mission *pMission, MapObject *pBody) {
         d.dtype = kDmgTypeCollision;
         d.d_owner = static_cast<ShootableMapObject *>(pBody);
         d.pWeapon = nullptr;
-        d.dvalue = 1024;
         d.ddir = -1;
         d.originLocW = WorldPoint(pBody->position());
         d.aimedLocW = WorldPoint(pPed->position());

@@ -145,7 +145,6 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     // finally distribute damage
     std::map<ShootableMapObject *, int>::iterator it;
     for (it = hitsByObject.begin(); it != hitsByObject.end(); ++it) {
-        dmg_.dvalue = (*it).second * dmg_.pWeapon->getClass()->damagePerShot();
         // One hit per projectile: the target model applies the per-projectile
         // rules (e.g. a bullet costs one health point per penetrating projectile).
         dmg_.hitCount = (*it).second;
@@ -322,16 +321,15 @@ void InstantImpactShot::createImpactAnimation(Mission *pMission, ShootableMapObj
  * Convenient method to create explosions.
  * \param pMission Mission data
  * \param pOwner What's at the origin of the explosion
- * \param The range for damage
- * \param The value of the damage
+ * \param range The range for damage
  */
-void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, double range, int dmgValue) {
+void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, double range) {
     WorldPoint location(pOwner->position());
 
-    createExplosion(pMission, pOwner, location, range, dmgValue);
+    createExplosion(pMission, pOwner, location, range);
 }
 
-void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, const WorldPoint &location, double range, int dmgValue) {
+void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, const WorldPoint &location, double range) {
     DamageToInflict dmg;
     if (pOwner && pOwner->is(MapObject::kNatureWeapon)) {
         // Explosion is coming from a Bomb or a GaussGun
@@ -344,7 +342,6 @@ void Explosion::createExplosion(Mission *pMission, ShootableMapObject *pOwner, c
     dmg.d_owner = pOwner;
     dmg.dtype = kDmgTypeExplosion;
     dmg.range = range;
-    dmg.dvalue =  dmgValue;
     dmg.originLocW = location;
     dmg.originLocW.z += 8;
 
@@ -680,7 +677,7 @@ void GaussGunShot::inflictDamage(Mission *pMission) {
 
     if (drawImpact_) {
         int dmgRange = dmg_.pWeapon->getClass()->rangeDmg();
-        Explosion::createExplosion(pMission, dmg_.pWeapon, curPosW_, dmgRange, dmg_.dvalue);
+        Explosion::createExplosion(pMission, dmg_.pWeapon, curPosW_, dmgRange);
     }
 }
 

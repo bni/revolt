@@ -544,7 +544,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             cut.setStartHealth(200, true);
 
             fs_knl::DamageToInflict damage;
-            damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
 
@@ -578,7 +577,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             cut.clearSlots();
             cut.resetHealth();
             damage.dtype = fs_knl::kDmgTypePersuasion;
-            damage.dvalue = 40;
             cut.takeDamage(damage);
             REQUIRE( cut.health() == 200 );
         }
@@ -589,7 +587,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             fs_knl::DamageToInflict damage;
             damage.dtype = fs_knl::kDmgTypeBullet;
             // The bullet damage value is ignored: one bullet is always one point.
-            damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
 
@@ -671,7 +668,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             fs_knl::DamageToInflict damage;
             damage.dtype = fs_knl::kDmgTypeExplosion;
             // The explosion damage value is ignored.
-            damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
 
@@ -706,7 +702,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
 
             fs_knl::DamageToInflict damage;
             damage.dtype = fs_knl::kDmgTypeBurn;
-            damage.dvalue = 40;
             damage.d_owner = nullptr;
             damage.pWeapon = nullptr;
 

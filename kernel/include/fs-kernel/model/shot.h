@@ -116,11 +116,10 @@ class Explosion : public Shot {
  public:
     //! Creates an explosion at the location of owner
     static void createExplosion(Mission *pMission, ShootableMapObject *pOwner,
-                                double range, int dmgValue = 16);
+                                double range);
     //! Creates an explosion at the given location
     static void createExplosion(Mission *pMission, ShootableMapObject *pOwner,
-                                const WorldPoint &location, double range,
-                                int dmgValue);
+                                const WorldPoint &location, double range);
 
     explicit Explosion(const DamageToInflict &dmg);
 

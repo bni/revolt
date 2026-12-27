@@ -364,6 +364,18 @@ namespace LevelData {
         /* 114058 */ Unkn11 u11;
     };
 
+    /*!
+     * The original seeds its 16-bit RNG (`level__Seed`, 0x80108) from the first
+     * little-endian word of the decompressed `gameNN.dat`: the loader does
+     * `LbFileReadRNC(file, level__Seed)` and `level__Seed == LevelDataAll+0`,
+     * so the seed is `u01.unkn10[0] | u01.unkn10[1] << 8`. The port calls this
+     * from `MissionManager::loadMission` (`fs_utl::Random::seed`).
+     */
+    inline uint16_t rngSeed(const LevelDataAll &data) {
+        return static_cast<uint16_t>(data.u01.unkn10[0]) |
+               static_cast<uint16_t>(static_cast<uint16_t>(data.u01.unkn10[1]) << 8);
+    }
+
     /*! Constant for field People::location : Ped is on the map.*/
     constexpr int kPeopleLocOnMap = 0x04;
     /*! Constant for field People::location : Ped is in a vehicle.*/

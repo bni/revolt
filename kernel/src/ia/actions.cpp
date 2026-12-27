@@ -1035,10 +1035,9 @@ bool WaitBeforeShootingAction::doExecute(uint32_t elapsed, [[maybe_unused]] Miss
     pPed->setDirectionTowardObject(*pTarget_);
 
     if (waitTimer_.update(elapsed)) {
-        if (pPed->type() == PedInstance::kPedTypeAgent && pTarget_->isOurAgent()) {
-            // Warn only for player agents
-            EventManager::fire<PoliceWarningEmittedEvent>(0);
-        }
+        // The alarm sample itself is emitted by
+        // PedInstance::policeFollowAndShootTarget when the faithful
+        // `data_55302` gate opens, not from this FreeSynd delay action.
         setSucceeded();
         return true;
     }
@@ -1156,7 +1155,6 @@ HitAction::HitAction(DamageToInflict &d) :
         MovementAction(kActTypeHit) {
     damage_.aimedLocW = d.aimedLocW;
     damage_.dtype = d.dtype;
-    damage_.dvalue = d.dvalue;
     damage_.hitCount = d.hitCount;
     damage_.penetratingHits = d.penetratingHits;
     damage_.d_owner = d.d_owner;
@@ -1439,7 +1437,6 @@ void ShootAction::fillDamageDesc(PedInstance *pShooter,
                                     DamageToInflict &dmg) {
     dmg.pWeapon = pWeapon;
     dmg.dtype = pWeapon->getClass()->dmgType();
-    dmg.dvalue =  pWeapon->getClass()->damagePerShot();
     dmg.range = pWeapon->getClass()->range();
     dmg.d_owner = pShooter;
     dmg.aimedLocW = aimedAt_;

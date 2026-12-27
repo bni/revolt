@@ -83,7 +83,6 @@ TEST_CASE("B1: a projectile drifts with the level wind", "[wind]") {
     DamageToInflict dmg;
     dmg.dtype = kDmgTypeBullet;
     dmg.range = gauss->getClass()->range();
-    dmg.dvalue = gauss->getClass()->damagePerShot();
     dmg.ddir = 0;
     dmg.pWeapon = gauss;
     dmg.d_owner = agent;

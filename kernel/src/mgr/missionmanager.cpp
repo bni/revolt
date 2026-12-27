@@ -143,9 +143,7 @@ Mission *MissionManager::loadMission(int missionId, int paletteId)
     if (load_level_data(missionId, level_data)) {
         // The original reads the 16-bit RNG seed from the level file: it is the
         // first word of the decompressed file (level__Seed == LevelDataAll+0).
-        uint16_t seed = static_cast<uint16_t>(level_data.u01.unkn10[0])
-            | (static_cast<uint16_t>(level_data.u01.unkn10[1]) << 8);
-        fs_utl::Random::seed(seed);
+        fs_utl::Random::seed(LevelData::rngSeed(level_data));
 
         pMission_ = create_mission(level_data);
 

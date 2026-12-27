@@ -128,3 +128,33 @@ TEST_CASE( "Weapon range follows the original data_5a6c2 table", "[kernel][weapo
     REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).range() == 512 );
     REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).cost() == 1500 );
 }
+
+/*!
+ * @brief D4: the port's ammo capacity is the original `weapons` table
+ * (0x57bf4) `ammo` field, and `weapon_max_ammo` (0x5a73a, 20 words, indexed by
+ * the runtime type) is the same value minus one. For every ammo-using weapon
+ * `ammoCapacity() == originalMaxAmmo() + 1`.
+ */
+TEST_CASE( "Weapon ammo capacity follows the original tables", "[kernel][weapon]" ) {
+    fs_eng::AppContext appCtx;
+
+    struct Expected { fs_knl::Weapon::WeaponType type; int capacity; int maxAmmo; };
+    const Expected expected[] = {
+        {fs_knl::Weapon::Pistol,       13,   12},
+        {fs_knl::Weapon::GaussGun,      3,    2},
+        {fs_knl::Weapon::Shotgun,      12,   11},
+        {fs_knl::Weapon::Uzi,          50,   49},
+        {fs_knl::Weapon::Minigun,     500,  499},
+        {fs_knl::Weapon::Laser,         5,    4},
+        {fs_knl::Weapon::Flamer,     1000,  999},
+        {fs_knl::Weapon::LongRange,    30,   29},
+        {fs_knl::Weapon::EnergyShield, 200, 199},
+    };
+
+    for (const Expected &e : expected) {
+        fs_knl::Weapon w(e.type);
+        REQUIRE( w.ammoCapacity() == e.capacity );
+        REQUIRE( w.originalMaxAmmo() == e.maxAmmo );
+        REQUIRE( w.ammoCapacity() == w.originalMaxAmmo() + 1 );
+    }
+}
