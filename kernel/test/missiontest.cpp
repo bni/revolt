@@ -217,6 +217,9 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
 
         REQUIRE( cut.stats()->nbAgentCaptured() == 1 );
         REQUIRE( cut.stats()->convinced() == 2 );
+        // The two persuaded civilians pay 50 each at mission end
+        // (original `transfer_people_into_player`, 0x246d0).
+        REQUIRE( cut.stats()->convincedReward() == 100 );
     }
 
     SECTION( "findObjectWithNatureAtPos") {

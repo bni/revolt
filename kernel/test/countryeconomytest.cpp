@@ -112,4 +112,14 @@ TEST_CASE("CountryEconomy", "[kernel][economy]") {
         REQUIRE( CountryEconomy::takeoverHappiness(255, true) == 0xaa );
         REQUIRE( CountryEconomy::takeoverHappiness(20, true) == 0 );
     }
+
+    // Original `transfer_people_into_player` (0x246d0): persuaded non-agents pay
+    // money at mission end, by the `person[0x1c]` type bits.
+    SECTION("persuasion reward") {
+        REQUIRE( CountryEconomy::persuasionReward(0x01) == 50 );   // civilian
+        REQUIRE( CountryEconomy::persuasionReward(0x08) == 150 );  // guard
+        REQUIRE( CountryEconomy::persuasionReward(0x04) == 150 );  // police
+        REQUIRE( CountryEconomy::persuasionReward(0x10) == 300 );  // criminal
+        REQUIRE( CountryEconomy::persuasionReward(0x02) == 0 );    // agent: recruited
+    }
 }

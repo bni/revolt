@@ -506,6 +506,7 @@ ProjectileShot::ProjectileShot(const DamageToInflict &dmg) : Shot(dmg) {
     lifeOver_ = false;
     drawImpact_ = false;
     pShootableHit_ = nullptr;
+    windOffsetW_.reset();
 
     speed_ = dmg.pWeapon->getClass()->shotSpeed();
     // distance from origin of shoot to target on each axis
@@ -622,6 +623,16 @@ bool ProjectileShot::moveProjectile(uint32_t elapsed, Mission *pMission) {
             nextPosW.y = dmg_.originLocW.y + (int)(incY_ * nextDist);
         }
     }
+
+    // Level wind drifts the projectile one step per simulation tick (original
+    // `affect_by_wind` 0x29330, called from `move_effects` 0x1eb80). The
+    // original adds `level__Worlds`/`data_9bc72` to the effect position on top
+    // of its `goto_angle` ballistic step, so the port keeps the same drift in
+    // a separate offset and adds it to the ballistic point used for collision.
+    windOffsetW_.x += pMission->windDx();
+    windOffsetW_.y += pMission->windDy();
+    nextPosW.x += windOffsetW_.x;
+    nextPosW.y += windOffsetW_.y;
 
 
     Mission::BlockerCriteria crits;

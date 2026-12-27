@@ -78,6 +78,12 @@ public:
     int policeKilled() { return policeKilled_;}
     int guardKilled() { return guardKilled_;}
     int convinced() { return convinced_;}
+    /*!
+     * Money the persuaded peds pay at mission end (original
+     * `transfer_people_into_player`, 0x246d0), summed with
+     * `CountryEconomy::persuasionReward`.
+     */
+    int convincedReward() { return convincedReward_; }
     uint32_t missionDuration() { return missionDuration_; }
     size_t nbAgents() { return nbAgents_; }
     size_t nbAgentCaptured() { return nbAgentCaptured_; }
@@ -97,6 +103,8 @@ public:
     void incrAgentCaptured() { nbAgentCaptured_++; }
     //!
     void incrConvinced() { convinced_++; }
+    //! Adds the mission-end reward paid by a persuaded ped.
+    void incrConvincedReward(int reward) { convincedReward_ += reward; }
     //!
     void incrMissionDuration(uint32_t elapsed) { missionDuration_ += elapsed; }
 private:
@@ -118,6 +126,8 @@ private:
     int guardKilled_;
     /*! How many people where convinced.*/
     int convinced_;
+    /*! Money paid by the persuaded peds at mission end.*/
+    int convincedReward_;
     /*! How many times did agents shoot.*/
     int nbOfShots_;
     /*! How many times did agents hit.*/
@@ -218,6 +228,22 @@ public:
     //! Update mission state
     void handleTick(uint32_t elapsed, uint32_t diff);
 
+    /*!
+     * Advances the level wind (original `move_worlds`, 0x292d0): once per
+     * simulation tick the wind direction wanders by `random(9) - 2` angle
+     * units and the vector is recomputed from the 8.8 sine/cosine tables at
+     * the fixed magnitude `data_9bc77` (0x10). It is called at the start of
+     * the movement phase, before projectiles/effects are advanced, matching
+     * `move_it` (0x29250).
+     */
+    void moveWorlds();
+    //! Current wind X drift per tick (original `level__Worlds`, 0x9bc70).
+    int windDx() const { return windDx_; }
+    //! Current wind Y drift per tick (original `data_9bc72`).
+    int windDy() const { return windDy_; }
+    //! Current wind direction index (original `data_9bc78`), for tests.
+    uint8_t windAngle() const { return windAngle_; }
+
     //! Returns true if mission status is failed
     bool failed() { return status_ == kMissionStatusFailed; }
     //! Returns true if mission status is completed
@@ -298,6 +324,18 @@ public:
     void addArmedPed(PedInstance *pPed) {
         armedPedsVec_.push_back(pPed);
     }
+    /*!
+     * Rebuilds the list of dangerous peds, a faithful port of the
+     * `person_danger` pass of `move_people` (0x34110, 0x31df0). Once per tick
+     * it scans every ped and keeps the alive, non-persuaded agent/guard/police
+     * peds whose weapon in hand has a non-zero `fatal_weapon` rating
+     * (`data_5a686`, `Weapon::dangerRating`). The original builds the list at
+     * the end of the people pass and `person_intel` (the sensor/panic trigger)
+     * consumes it on the following tick, so the port calls this at the end of
+     * `handleTick`; consumers (`PanicComponent`, the police reaction) read the
+     * previous tick's list, matching the original's one-tick lag.
+     */
+    void buildDangerList();
     /*!
      * Returns the number of currently armed peds.
      */
@@ -468,6 +506,11 @@ public:
     int mmax_x_, mmax_y_, mmax_z_;
     // initialized in buildNavigationGraph, used for in-class calculations
     int mmax_m_xy;
+    //! Level wind vector and its wandering direction/magnitude, matching
+    //! the original globals `level__Worlds`/`data_9bc72` (vector) and
+    //! `data_9bc77`/`data_9bc78` (magnitude/direction index).
+    int windDx_, windDy_;
+    uint8_t windAngle_, windMagnitude_;
 
 protected:
     void buildSurfaces();

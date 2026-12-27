@@ -179,4 +179,20 @@ int CountryEconomy::takeoverHappiness(int happiness, bool playerOwned) {
     return 0;
 }
 
+int CountryEconomy::persuasionReward(int personTypeBits) {
+    if (personTypeBits & 0x1) {
+        return 50;   // civilian
+    }
+    if (personTypeBits & 0x8) {
+        return 150;  // guard
+    }
+    if (personTypeBits & 0x4) {
+        return 150;  // police
+    }
+    if (personTypeBits & 0x10) {
+        return 300;  // criminal
+    }
+    return 0;        // agent: recruited, no money
+}
+
 }  // namespace fs_knl

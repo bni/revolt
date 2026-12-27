@@ -204,6 +204,11 @@ void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
                          pStats->civilKilled() + pStats->guardKilled() + pStats->policeKilled();
         g_Session.decreasePopulation(g_Session.getSelectedBlockId(), kills * 100);
 
+        // Original `transfer_people_into_player` (0x246d0): every persuaded
+        // non-agent ped pays the player at mission end (civilian 50, guard and
+        // police 150, criminal 300; a persuaded agent is recruited instead).
+        g_Session.increaseMoney(pStats->convincedReward());
+
         g_Session.mark_selected_block_completed();
 
         // Make the next missions available

@@ -36,6 +36,7 @@
 #include "fs-engine/events/event.h"
 #include "fs-engine/gfx/tile.h"
 #include "fs-kernel/model/shot.h"
+#include "fs-kernel/model/countryeconomy.h"
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/movement.h"
@@ -64,6 +65,7 @@ void MissionStats::init(size_t nbAgents) {
     policeKilled_ = 0;
     guardKilled_ = 0;
     convinced_ = 0;
+    convincedReward_ = 0;
     nbOfShots_ = 0;
     nbOfHits_ = 0;
 }
@@ -142,6 +144,14 @@ bool Mission::init(Map *pMap) {
     p_map_ = pMap;
     p_map_->mapDimensions(&mmax_x_, &mmax_y_, &mmax_z_);
     mmax_m_xy = mmax_x_ * mmax_y_;
+
+    // Original level setup (near 0x252a0): the wind direction index starts at
+    // 0x14 and the magnitude at 0x10. `moveWorlds` refreshes the vector before
+    // the first projectile can be advanced.
+    windAngle_ = 0x14;
+    windMagnitude_ = 0x10;
+    windDx_ = 0;
+    windDy_ = 0;
 
     if (p_minimap_) {
         delete p_minimap_;
@@ -355,6 +365,12 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
     // Advance the computer-player teams (original process_computer_players).
     cp_manager_.process();
 
+    // Level wind wanders once per tick, at the head of the movement phase
+    // (original `move_it` 0x29250 -> `move_worlds` 0x292d0). It must run
+    // before the projectile/effect pass so this tick's drift is the one the
+    // original `affect_by_wind` (0x29330) applied.
+    moveWorlds();
+
     for (auto it = sfx_objects_.begin(); it != sfx_objects_.end(); ) {
         auto& sfx = *it;
 
@@ -413,6 +429,58 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
             ++it;
         }
     }
+
+    // Original `move_people` (0x34110): after the per-ped state pass,
+    // `person_danger` (0x31df0) rebuilds the danger list that the next tick's
+    // `person_intel` sensor (and the panic/police reactions) will read.
+    buildDangerList();
+}
+
+/*!
+ * Rebuilds the list of dangerous peds, the port of the `person_danger` pass of
+ * `move_people` (0x34110, 0x31df0). For each ped, the original skips dead peds
+ * (`person[0xb] & 1`), non-agent classes (`person[0x1c] & 0xe == 0`,
+ * i.e. civilians and criminals) and persuaded peds (`person[0x20] != 0`), then
+ * marks the ped dangerous when `fatal_weapon` (`Weapon::dangerRating`) is
+ * non-zero. The port keeps the same list (`armedPedsVec_`) that
+ * `PanicComponent` and the police reaction consume.
+ */
+void Mission::buildDangerList() {
+    armedPedsVec_.clear();
+    for (PedInstance *pPed : peds_) {
+        if (pPed->isDead()) {
+            continue;
+        }
+        // person[0x1c] & 0xe: only agent / police / guard are armed classes.
+        if ((pPed->type() & 0xe) == 0) {
+            continue;
+        }
+        if (pPed->isPersuaded()) {
+            continue;
+        }
+        if (pPed->fatalWeaponRating() == 0) {
+            continue;
+        }
+        armedPedsVec_.push_back(pPed);
+    }
+}
+
+/*!
+ * Advances the level wind, a faithful port of `move_worlds` (0x292d0):
+ *
+ *     angle = (uint8_t)(angle + random(9) - 2);
+ *     level__Worlds = (sin8(angle) * magnitude) >> 8;
+ *     data_9bc72    = (cos8(angle) * magnitude) >> 8;
+ *
+ * `random(9)` is the original signed LCG remainder, so the direction index
+ * wanders slowly and erratically instead of jumping all over the circle. The
+ * magnitude is the constant 0x10 set at level load, so the drift is at most
+ * +/-16 world units per tick on each axis.
+ */
+void Mission::moveWorlds() {
+    windAngle_ = static_cast<uint8_t>(windAngle_ + fs_utl::Random::next(9) - 2);
+    windDx_ = (trig::sin8(windAngle_) * windMagnitude_) >> 8;
+    windDy_ = (trig::cos8(windAngle_) * windMagnitude_) >> 8;
 }
 
 /*!
@@ -664,9 +732,6 @@ void Mission::updateStats() {
     LOG(Log::k_FLG_GAME, "Mission", "updateStats()", ("calculate statistics for mission"));
     for (size_t i = squad_->size(); i < peds_.size(); i++) {
         PedInstance *p = peds_[i];
-        // TODO: influence country happiness with number of killed overall
-        // civilians+police, more killed less happy
-        // TODO: add money per every persuaded non-agent ped
         if (p->isDead()) {
             switch (p->type()) {
                 case PedInstance::kPedTypeAgent:
@@ -690,6 +755,10 @@ void Mission::updateStats() {
                 stats_.incrAgentCaptured();
             } else {
                 stats_.incrConvinced();
+                // Original `transfer_people_into_player` (0x246d0): a persuaded
+                // non-agent pays the player at mission end, by type.
+                stats_.incrConvincedReward(
+                    CountryEconomy::persuasionReward(static_cast<int>(p->type())));
             }
         }
     }

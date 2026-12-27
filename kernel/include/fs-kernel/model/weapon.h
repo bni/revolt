@@ -131,6 +131,13 @@ public:
      */
     int timeInUse() { return kTimeInUse[type_]; }
 
+    /*!
+     * @brief The original `fatal_weapon` danger rating (`data_5a686`, via
+     * 0x3a0d0): the AI "this weapon is lethal" rating, 0 for non-lethal items
+     * (Persuadatron, Scanner, MediKit, AccessCard, TimeBomb, EnergyShield).
+     */
+    int dangerRating() { return kDangerRatings[type_]; }
+
     fs_eng::InGameSample getSound() { return sample_; }
 
     int selector() {
@@ -275,6 +282,8 @@ protected:
     static const int kOriginalWeights[20];
     //! Original `weapons_time_in_use` table (2 ticks, 3 for LongRange)
     static const int kTimeInUse[20];
+    //! Original `fatal_weapon` danger ratings (re/out/tables/data_5a686.json)
+    static const int kDangerRatings[15];
     //! The fire rate expressed by time between two shots. Only for automatic weapons
     int fireRate_;
     //!

@@ -152,6 +152,9 @@ class ProjectileShot: public Shot {
     //! Returns true if shot can be destroyed
     bool isLifeOver() { return lifeOver_; }
 
+    //! Current world position of the projectile (with wind drift applied).
+    const WorldPoint & position() const { return curPosW_; }
+
  protected:
     //! Update projectile position
     virtual bool moveProjectile(uint32_t elapsed, Mission *pMission);
@@ -165,6 +168,13 @@ class ProjectileShot: public Shot {
 
     /*! Current position of projectile.*/
     WorldPoint curPosW_;
+    /*!
+     * Accumulated level-wind drift (original `affect_by_wind`, 0x29330).
+     * The original adds `level__Worlds`/`data_9bc72` to the effect position
+     * once per simulation tick; the port keeps the same per-tick drift as a
+     * separate offset added on top of the straight-line ballistic position.
+     */
+    WorldPoint windOffsetW_;
     /*! Position of the target.*/
     WorldPoint targetLocW_;
 

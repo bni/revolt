@@ -793,6 +793,18 @@ public:
 
     bool isArmed() { return selectedWeapon() != nullptr; }
 
+    /*!
+     * Danger rating of the weapon in hand (original `fatal_weapon`, 0x3a0d0):
+     * `data_5a686[weapon type]`, 0 when no weapon is selected or the weapon is
+     * not lethal (Persuadatron, Scanner, MediKit, AccessCard, TimeBomb,
+     * EnergyShield). `person_danger` (0x31df0) uses a non-zero rating to mark
+     * the ped as dangerous.
+     */
+    int fatalWeaponRating() {
+        WeaponInstance *pWeapon = selectedWeapon();
+        return pWeapon != nullptr ? pWeapon->getClass()->dangerRating() : 0;
+    }
+
 protected:
     //! Called before a weapon is selected to check if weapon can be selected.
     bool canSelectWeapon(WeaponInstance *pNewWeapon) override;

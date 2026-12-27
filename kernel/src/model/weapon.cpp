@@ -52,6 +52,26 @@ const int Weapon::kTimeInUse[20] = {
     0, 0, 0, 0, 0, 0, 2, 2, 2
 };
 
+// Extracted original fatal_weapon ratings (0x5a686), index = port WeaponType.
+// The original table is indexed by raw weapon type, which is the port type + 1.
+const int Weapon::kDangerRatings[15] = {
+    0,  // Unknown
+    1,  // Pistol
+    9,  // GaussGun
+    2,  // Shotgun
+    3,  // Uzi
+    8,  // Minigun
+    1,  // Laser
+    7,  // Flamer
+    5,  // LongRange
+    0,  // Scanner
+    0,  // MediKit
+    0,  // TimeBomb
+    0,  // AccessCard
+    0,  // EnergyShield
+    0,  // Persuadatron
+};
+
 Weapon::Weapon(WeaponType w_type)
 {
     type_ = w_type;

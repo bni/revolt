@@ -112,6 +112,20 @@ public:
      * \return The new happiness.
      */
     static int takeoverHappiness(int happiness, bool playerOwned);
+
+    /*!
+     * Original `transfer_people_into_player` (0x246d0) mission-end payout for a
+     * persuaded ped, keyed by the original person type bits (`person[0x1c]`,
+     * the same values as `PedInstance::PedType`):
+     *  - civilian (0x1) pays 50;
+     *  - guard (0x8) and police (0x4) pay 150;
+     *  - criminal (0x10) pays 300;
+     *  - agent (0x2) pays nothing (it is recruited into the team instead).
+     * The bit tests are evaluated in the original order (1, 8, 4, 0x10, 2).
+     * \param personTypeBits The `person[0x1c]` type bits
+     * \return The money added to the player, 0 for an agent
+     */
+    static int persuasionReward(int personTypeBits);
 };
 
 }  // namespace fs_knl
