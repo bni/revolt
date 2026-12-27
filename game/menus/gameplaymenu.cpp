@@ -294,7 +294,6 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
     sim_elapsed_ += elapsed;
     uint32_t simSteps = 0;
     while (sim_elapsed_ >= tickMs) {
-        updateIPALevelMeters(tickMs);
         mission_->handleTick(tickMs, tickMs);
         if (mission_->isRunning()) {
             mission_->stats()->incrMissionDuration(tickMs);
@@ -602,12 +601,6 @@ void GameplayMenu::applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8
         }
     } else {
         setIPAForAgent(slot, ipa_type, percentage);
-    }
-}
-
-void GameplayMenu::updateIPALevelMeters(uint32_t elapsed) {
-    for (auto it = mission_->getSquad()->alive_begin(); it != mission_->getSquad()->alive_end(); ++it) {
-        (*it)->updateAllIPA(elapsed);
     }
 }
 

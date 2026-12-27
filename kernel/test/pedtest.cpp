@@ -24,6 +24,7 @@
 
 #include "fs-kernel/model/movement.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-utils/misc/random.h"
 #include "fs-kernel/model/shot.h"
 #include "testcase.h"
 #include "fs-engine/appcontext.h"
@@ -459,6 +460,44 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.perception().amount() == 50 );
             REQUIRE( cut.intelligence().amount() == 50 );
         }
+
+        SECTION ("a non-zero hold flag pins the bar (adjust_bar 0x2f990)") {
+            // The 4th IPA byte from the level file (People::unkn11/12/13) is
+            // the hold flag (person[0x4a]). While it is non-zero, adjust_bar
+            // pins effect = holdFlag + 0x80 and dependency = holdFlag and
+            // skips the normal drift. The level's NPCs use it to freeze their
+            // designed drug levels.
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 50, 178, 50);
+            REQUIRE( cut.adrenaline().holdFlag() == 50 );
+
+            // Even though the amount would normally chase the effect, the bar
+            // stays pinned for many ticks.
+            elapseIPATime(cut, 400 * MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().effect256() == 178 );
+            REQUIRE( cut.adrenaline().dependency256() == 50 );
+
+            // When the level's effect does not already match, the first tick
+            // normalises it to holdFlag + 0x80.
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128, 110);
+            elapseIPATime(cut, MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().effect256() == 238 );
+            REQUIRE( cut.adrenaline().dependency256() == 110 );
+        }
+
+        SECTION ("vehicle ejection forces the IPA effect and hold bytes to 0xff") {
+            // Original escape_passengers_and_wander (0x39592): effect and hold
+            // are set to 0xff for all three bars; the dependency is untouched.
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 50, 178, 0);
+            cut.forceIPAEscape();
+            REQUIRE( cut.adrenaline().effect256() == 0xff );
+            REQUIRE( cut.adrenaline().holdFlag() == 0xff );
+            REQUIRE( cut.adrenaline().dependency256() == 50 );
+
+            // The next adjust_bar tick pins effect to holdFlag + 0x80 = 0x7f.
+            elapseIPATime(cut, MissionScenario::kTickDuration);
+            REQUIRE( cut.adrenaline().effect256() == 0x7f );
+            REQUIRE( cut.adrenaline().dependency256() == 0xff );
+        }
     }
 
     SECTION("Mods") {
@@ -578,6 +617,53 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             cut.takeDamage(damage);
             REQUIRE( cut.health() >= healthBefore - 1 );
             REQUIRE( cut.health() <= healthBefore );
+        }
+
+        SECTION ("An absorbed bullet triggers no reaction (func_13bdb)") {
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::DamageToInflict damage;
+            damage.dtype = fs_knl::kDmgTypeBullet;
+            damage.hitCount = 1;
+
+            // Chest V3 gives a 1/6 penetration probability: find one seed that
+            // absorbs the bullet (`nextU(6) != 0`) and one that penetrates.
+            uint16_t absorbSeed = 0;
+            uint16_t penetrateSeed = 0;
+            for (uint16_t s = 1; s < 1000 && (absorbSeed == 0 || penetrateSeed == 0); s++) {
+                fs_utl::Random::seed(s);
+                if (fs_utl::Random::nextU(6) != 0) {
+                    if (absorbSeed == 0) absorbSeed = s;
+                } else if (penetrateSeed == 0) {
+                    penetrateSeed = s;
+                }
+            }
+            REQUIRE( absorbSeed != 0 );
+            REQUIRE( penetrateSeed != 0 );
+
+            // Absorbed: no health loss and no reaction inserted.
+            fs_knl::PedInstance absorbed(30, nullptr, fs_knl::PedInstance::kPedTypeCivilian, false, 50);
+            absorbed.setStartHealth(10, true);
+            absorbed.addMod(&chestV3);
+            fs_utl::Random::seed(absorbSeed);
+            absorbed.handleHit(damage);
+            REQUIRE( absorbed.health() == 10 );
+            REQUIRE_FALSE( absorbed.isCurrentActionOfType(fs_knl::Action::kActTypeHit) );
+
+            // Penetrating: the recoil reaction is queued (it applies the one
+            // point of damage when it runs).
+            fs_knl::PedInstance penetrated(31, nullptr, fs_knl::PedInstance::kPedTypeCivilian, false, 50);
+            penetrated.setStartHealth(10, true);
+            penetrated.addMod(&chestV3);
+            fs_utl::Random::seed(penetrateSeed);
+            penetrated.handleHit(damage);
+            REQUIRE( penetrated.isCurrentActionOfType(fs_knl::Action::kActTypeHit) );
+
+            // A resolved roll is applied directly by takeDamage (no re-roll).
+            damage.penetratingHits = 2;
+            damage.hitCount = 5;
+            const int before = penetrated.health();
+            penetrated.takeDamage(damage);
+            REQUIRE( penetrated.health() == before - 2 );
         }
 
         SECTION ("An explosion is lethal unless chest armour absorbs it") {
@@ -860,4 +946,31 @@ TEST_CASE( "Police GIVE_WARNING uses the original person[0x2c] timer",
         police.decrStateTimer();
     }
     REQUIRE( police.stateTimer() == 0 );
+}
+
+TEST_CASE( "Mission ticks the IPA of every agent (move_people 0x34110)",
+        "[kernel][ped]" ) {
+    MissionScenario scenario;
+
+    // An enemy agent is not in the player's squad but is still an agent
+    // (person[0x1c] & 0x2), so its bar must evolve every tick.
+    fs_knl::PedInstance *pEnemy = scenario.addPed(
+        fs_knl::PedInstance::kPedTypeAgent, 5, 5);
+    // addPed gives enemy agents all V3 mods; clear them so the bar uses the V0
+    // amount period (4 ticks) and the test is quick.
+    pEnemy->clearSlots();
+    pEnemy->initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+    pEnemy->setIPAAmount(IPAStim::Adrenaline, 100);  // effect = 255
+
+    // The amount chases the effect on the V0 amount period (4 ticks).
+    scenario.advance(8 * MissionScenario::kTickDuration);
+    REQUIRE( static_cast<int>(pEnemy->adrenaline().amount256()) == 130 );
+
+    // A guard is not an agent, so move_people leaves its bar untouched.
+    fs_knl::PedInstance *pGuard = scenario.addPed(
+        fs_knl::PedInstance::kPedTypeGuard, 6, 6);
+    pGuard->initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+    pGuard->setIPAAmount(IPAStim::Adrenaline, 100);  // effect = 255
+    scenario.advance(8 * MissionScenario::kTickDuration);
+    REQUIRE( static_cast<int>(pGuard->adrenaline().amount256()) == 128 );
 }

@@ -62,6 +62,14 @@ namespace fs_knl {
          * minigun, 6 for a shotgun, 1 otherwise).
          */
         int hitCount = 1;
+        /*!
+         * Number of bullet projectiles that penetrated the chest armour, when
+         * the roll has already been made by `PedInstance::handleHit` (original
+         * `func_13bdb` rolls once per projectile and sets the pending damage
+         * flag from that same roll). -1 means the roll has not been made yet
+         * and `PedInstance::takeDamage` must make it.
+         */
+        int penetratingHits = -1;
         //! direction damage comes from, should be angle 256 degree based
         int ddir;
         //! Location of aimed point

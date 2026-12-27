@@ -580,6 +580,12 @@ public:
     void commitSuicide();
     //! Take the damage inflicted
     bool takeDamage(DamageToInflict &d);
+    /*!
+     * Rolls chest-armour penetration for `projectiles` bullets (original
+     * `func_13bdb`: one `random(divisor) == 0` roll per projectile).
+     * @return the number of projectiles that penetrated
+     */
+    int rollBulletPenetration(int projectiles) const;
     //! Method called when object is hit by a weapon shot.
     void handleHit(DamageToInflict &d) override;
     //! Method when a Ped is dead
@@ -659,7 +665,16 @@ public:
      */
     ///@{
     //! Initiate the amount, depend and effect level for a given type of IPA.
-    void initAllLevelsForIPAType(IPAStim::IPAType type, uint8_t amount, uint8_t depend, uint8_t effect);
+    //! `hold` is the level-file hold flag (person[0x4a], People::unkn11).
+    void initAllLevelsForIPAType(IPAStim::IPAType type, uint8_t amount, uint8_t depend,
+        uint8_t effect, uint8_t hold = 0);
+
+    /*!
+     * @brief Original `escape_passengers_and_wander` (0x39530): a passenger
+     * ejected from a destroyed vehicle gets all three IPA effect bytes and
+     * hold flags set to 0xff (the dependency bytes are left untouched).
+     */
+    void forceIPAEscape();
 
     //! Set the amount for the given IPA Type
     void setIPAAmount(IPAStim::IPAType type, uint8_t amount);

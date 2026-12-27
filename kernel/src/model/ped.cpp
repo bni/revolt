@@ -1436,14 +1436,13 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
     if (damage.dtype == kDmgTypeBullet) {
         // Each projectile costs one health point, and chest armour gives a
         // chance to absorb it entirely (penetration probability 1/2, 1/4 or
-        // 1/6 for mod versions V1, V2 and V3).
-        int divisor = getBulletArmourDivisor();
-        int projectiles = damage.hitCount > 0 ? damage.hitCount : 1;
-        for (int i = 0; i < projectiles; i++) {
-            if (fs_utl::Random::nextU(static_cast<uint32_t>(divisor)) == 0) {
-                decreaseHealth(1);
-            }
-        }
+        // 1/6 for mod versions V1, V2 and V3). The roll is usually made by
+        // handleHit so that an absorbed bullet does not trigger a reaction;
+        // direct callers still get the roll here.
+        int penetrations = damage.penetratingHits >= 0
+                ? damage.penetratingHits
+                : rollBulletPenetration(damage.hitCount);
+        decreaseHealth(penetrations);
         return isDead();
     }
 
@@ -1487,15 +1486,29 @@ bool PedInstance::takeDamage(DamageToInflict &damage) {
  * \param d Damage description
  */
 void PedInstance::handleHit(DamageToInflict &d) {
+    // Original func_13bdb: the chest-armour penetration is rolled once per
+    // projectile and the pending damage flag is set from that same roll. A
+    // fully absorbed bullet therefore sets no flag and must trigger no
+    // reaction: resolve the roll here and return without any effect when
+    // nothing penetrated. The number is carried in the damage record so the
+    // reaction applies exactly the projectiles that landed.
+    DamageToInflict hit = d;
+    if (d.dtype == kDmgTypeBullet) {
+        hit.penetratingHits = rollBulletPenetration(d.hitCount);
+        if (hit.penetratingHits == 0) {
+            return;
+        }
+    }
+
     if (canTakeAction(Action::kActTypeHit)) {
-        insertHitAction(d);
+        insertHitAction(hit);
 
         // Alert behaviour
-        if (hasHostileCombat() && d.d_owner != nullptr
-                && d.d_owner->nature() == kNaturePed) {
-            hostileHitBy(static_cast<PedInstance *>(d.d_owner));
+        if (hasHostileCombat() && hit.d_owner != nullptr
+                && hit.d_owner->nature() == kNaturePed) {
+            hostileHitBy(static_cast<PedInstance *>(hit.d_owner));
         }
-        behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, d.d_owner);
+        behaviour_.handleBehaviourEvent(Behaviour::kBehvEvtHit, hit.d_owner);
         return;
     }
 
@@ -1503,9 +1516,23 @@ void PedInstance::handleHit(DamageToInflict &d) {
     // the damage still applies: in the original every projectile reduces health
     // regardless of the current animation, otherwise a burst would be absorbed
     // by the flinch.
-    if (isAlive() && takeDamage(d)) {
-        handleDeath(d);
+    if (isAlive() && takeDamage(hit)) {
+        handleDeath(hit);
     }
+}
+
+int PedInstance::rollBulletPenetration(int projectiles) const {
+    int divisor = getBulletArmourDivisor();
+    if (projectiles < 1) {
+        projectiles = 1;
+    }
+    int penetrations = 0;
+    for (int i = 0; i < projectiles; i++) {
+        if (fs_utl::Random::nextU(static_cast<uint32_t>(divisor)) == 0) {
+            penetrations++;
+        }
+    }
+    return penetrations;
 }
 
 
@@ -1577,21 +1604,37 @@ bool PedInstance::isHitByBullet() {
  * @param depend The depend level
  * @param effect The effect level
  */
-void PedInstance::initAllLevelsForIPAType(IPAStim::IPAType type, uint8_t amount, uint8_t depend, uint8_t effect) {
+void PedInstance::initAllLevelsForIPAType(IPAStim::IPAType type, uint8_t amount, uint8_t depend,
+        uint8_t effect, uint8_t hold) {
     switch (type)
     {
     case IPAStim::IPAType::Adrenaline:
         adrenaline_.setLevels256(amount, depend, effect);
+        adrenaline_.setHoldFlag(hold);
         break;
     case IPAStim::IPAType::Perception:
         perception_.setLevels256(amount, depend, effect);
+        perception_.setHoldFlag(hold);
         break;
     case IPAStim::IPAType::Intelligence:
         intelligence_.setLevels256(amount, depend, effect);
+        intelligence_.setHoldFlag(hold);
         break;
     default:
         break;
     }
+}
+
+void PedInstance::forceIPAEscape() {
+    // Original escape_passengers_and_wander (0x39592): person[0x49]/[0x4a],
+    // [0x4d]/[0x4e] and [0x51]/[0x52] are all set to 0xff. The dependency bytes
+    // are not touched; the next adjust_bar tick pins effect to holdFlag + 0x80.
+    adrenaline_.setEffect256(0xff);
+    adrenaline_.setHoldFlag(0xff);
+    intelligence_.setEffect256(0xff);
+    intelligence_.setHoldFlag(0xff);
+    perception_.setEffect256(0xff);
+    perception_.setHoldFlag(0xff);
 }
 
 

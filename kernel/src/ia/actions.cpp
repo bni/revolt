@@ -1150,6 +1150,7 @@ HitAction::HitAction(DamageToInflict &d) :
     damage_.dtype = d.dtype;
     damage_.dvalue = d.dvalue;
     damage_.hitCount = d.hitCount;
+    damage_.penetratingHits = d.penetratingHits;
     damage_.d_owner = d.d_owner;
     damage_.originLocW = d.originLocW;
     damage_.pWeapon = d.pWeapon;

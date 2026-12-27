@@ -401,17 +401,40 @@ public:
      * @brief Tells whether the observer has a clear line of sight to the target
      * within the given range.
      *
-     * A solid tile or an object (other than the target, or the vehicle
-     * carrying it) between the two blocks the sight. Floors are ignored, like
-     * the original `sight_colide`: the check only looks along the straight
-     * line and never treats a z-level change as a blocker by itself.
-     * This is the port's `i_can_see_and_shoot_person` visibility test.
+     * Port of `i_can_see_and_shoot_person` (0x30eb0). It rejects at
+     * `getrdist(p, target) >= range`, then marches the ray in `range >> 7`
+     * steps, sampling `sight_colide` at `z + 0x80` (one z-level above the
+     * feet). The object part (`bullet_try_colide`) is approximated by the
+     * port's `checkBlockedByObject`.
      * @param pObserver The observing object
      * @param pTarget The observed object
      * @param range Maximum distance to check
      * @return true if the line is clear
      */
     bool isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int range);
+    /*!
+     * @brief Port of the original `sight_colide` (0x12150).
+     *
+     * Samples the map column type at world point (x, y, z) and returns true
+     * when the type is in the `data_5a510` sight-blocking set (verified at
+     * runtime by the DOSBox-X oracle, see `re/docs/13-oracle.md`). Slopes
+     * (0x01..0x04) and the light handrail (0x0C) are transparent.
+     * @return true if the point's column blocks sight
+     */
+    bool sightColide(int x, int y, int z) const;
+    /*!
+     * @brief Port of the original `bullet_try_colide` (0x14620).
+     *
+     * Tests the sample box `[x ± rx/2] × [y ± ry/2] × [z, z + rz]` against
+     * every object on the map. Each thing is tested with a per-type half-extent
+     * in x/y (person `0x20`, static `0x40`, vehicle `0x80`) and a z height of
+     * `0x100`; the observer, the observer's vehicle and dead peds are skipped.
+     * The caller passes `(0x80, 0x80, 0x100)`, so the sample box is
+     * `x ± 0x40, y ± 0x40, z .. z + 0x100`.
+     * @return the first overlapping object, or nullptr
+     */
+    MapObject * bulletTryColide(const ShootableMapObject *pObserver,
+        int x, int y, int z, int rx, int ry, int rz);
     //! Returns the distance between a ped and a object if a path exists between the two
     uint8_t getPathLengthBetween(PedInstance *pPed, ShootableMapObject* objectToReach, double distanceMax, double *length);
     //! Returns all dynamic objects present at tile this tick.

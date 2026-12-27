@@ -370,10 +370,8 @@ fs_knl::WeaponInstance *MissionScenario::giveWeapon(fs_knl::PedInstance *pPed,
 
 void MissionScenario::advance(uint32_t duration) {
     for (uint32_t elapsed = 0; elapsed < duration; elapsed += kTickDuration) {
-        fs_knl::Squad *pSquad = mission_.getSquad();
-        for (auto it = pSquad->alive_begin(); it != pSquad->alive_end(); ++it) {
-            (*it)->updateAllIPA(kTickDuration);
-        }
+        // Mission::handleTick now runs the IPA tick for every agent
+        // (original move_people), so the test helper no longer drives it.
         mission_.handleTick(kTickDuration, kTickDuration);
     }
 }

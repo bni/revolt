@@ -92,9 +92,6 @@ protected:
      * @name State update
      */
     ///@{
-    //! Update the target value for adrenaline etc for an agent
-    void updateIPALevelMeters(uint32_t elapsed);
-
     void updateMarkersPosition();
     //! Get the current hint and manage animation
     void updateMissionHint(uint32_t elapsed);

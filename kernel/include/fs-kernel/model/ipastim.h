@@ -28,11 +28,13 @@
  * Stores the raw 0..255 amount/dependency/effect levels of one IPA bar
  * (Intelligence, Perception or Adrenaline).
  *
- * The original stores these as three bytes in the person struct (amount
- * `+0x47`, dependency `+0x48`, effect `+0x49` for Adrenaline) and evolves them
- * once per tick in `adjust_bar` (`re/docs/03-constants.md` §7). The UI
- * percentages are derived from the raw bytes so the on-screen bar matches the
- * original.
+ * The original stores these as four bytes in the person struct (amount `+0x47`,
+ * dependency `+0x48`, effect `+0x49` and hold flag `+0x4a` for Adrenaline) and
+ * evolves them once per tick in `adjust_bar` (`re/docs/03-constants.md` §7). The
+ * hold flag comes from the level file (`People::unkn11/12/13`) and, when
+ * non-zero, pins the bar instead of letting it drift; it is set to 0xff when a
+ * passenger is ejected from a destroyed vehicle. The UI percentages are derived
+ * from the raw bytes so the on-screen bar matches the original.
  */
 class IPAStim
 {
@@ -46,7 +48,8 @@ public:
     //! Highest value of an IPA amount, in percent
     static constexpr uint8_t kMaxAmount = 100;
 
-    IPAStim(IPAType ipa_type, uint8_t amount = 128, uint8_t dependency = 128);
+    IPAStim(IPAType ipa_type, uint8_t amount = 128, uint8_t dependency = 128,
+        uint8_t holdFlag = 0);
 
     IPAType type()   const { return ipa_type_; }
 
@@ -63,9 +66,15 @@ public:
     uint8_t dependency256() const { return dependency_; }
     //! The original raw effect level (person[0x49]/[0x4d]/[0x51])
     uint8_t effect256()     const { return effect_; }
+    //! The original hold flag (person[0x4a]/[0x4e]/[0x52]): non-zero pins the bar
+    uint8_t holdFlag()      const { return holdFlag_; }
 
     //! Sets the amount from a percentage (as the player's drug slider does)
     void setAmount(uint8_t percentage) { effect_ = toRaw(percentage); }
+    //! Sets the raw effect byte (used by the vehicle-ejection pin)
+    void setEffect256(uint8_t effect) { effect_ = effect; }
+    //! Sets the hold flag (person[0x4a]; 0xff on vehicle ejection)
+    void setHoldFlag(uint8_t holdFlag) { holdFlag_ = holdFlag; }
 
     /*!
      * @brief Returns the signed strength with which this IPA level acts on its
@@ -86,11 +95,13 @@ public:
     }
 
     /*!
-     * @brief One tick of the original `adjust_bar` (0x2f990), without the
-     * equip-screen hold flag (`person[0x4a]`), which the port does not model.
+     * @brief One tick of the original `adjust_bar` (0x2f990).
      *
-     * The bar rate depends on the linked mod version: the dependency moves every
-     * 20/28/40/128 ticks and the amount every 4/8/16/40 ticks for V0/V1/V2/V3.
+     * When the hold flag (`person[0x4a]`) is non-zero the original pins the bar
+     * (`effect = holdFlag + 0x80`, `dependency = holdFlag`) and skips the drift.
+     * Otherwise the bar rate depends on the linked mod version: the dependency
+     * moves every 20/28/40/128 ticks and the amount every 4/8/16/40 ticks for
+     * V0/V1/V2/V3.
      * @param counter The ped's shared `person[0x53]` tick counter
      * @param modVersion The linked mod version (0 = none, 1..3 = V1..V3)
      */
@@ -117,6 +128,8 @@ private:
     uint8_t dependency_;
     //! Raw effect level, 0..255
     uint8_t effect_;
+    //! Hold flag (person[0x4a]), 0 = free-running, non-zero = pinned
+    uint8_t holdFlag_;
 };
 
 #endif

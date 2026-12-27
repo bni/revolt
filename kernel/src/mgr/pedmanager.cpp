@@ -104,12 +104,19 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
                         z, gamdata.mapposx[0],
                         gamdata.mapposy[0], oz);
 
+    // The 4th IPA byte of each triple (People::unkn11/12/13) is the hold flag
+    // (person[0x4a]/[0x4e]/[0x52]): the original `adjust_bar` pins the bar while
+    // it is non-zero. It is 0 for agents and set for the level's NPCs, and is
+    // forced to 0xff when a passenger is ejected from a destroyed vehicle.
     newped->initAllLevelsForIPAType(IPAStim::Adrenaline,
-        gamdata.adrena_amount, gamdata.adrena_dependency, gamdata.adrena_effect);
+        gamdata.adrena_amount, gamdata.adrena_dependency, gamdata.adrena_effect,
+        gamdata.unkn11);
     newped->initAllLevelsForIPAType(IPAStim::Intelligence,
-        gamdata.inteli_amount, gamdata.inteli_dependency, gamdata.inteli_effect);
+        gamdata.inteli_amount, gamdata.inteli_dependency, gamdata.inteli_effect,
+        gamdata.unkn12);
     newped->initAllLevelsForIPAType(IPAStim::Perception,
-        gamdata.percep_amount, gamdata.percep_dependency, gamdata.percep_effect);
+        gamdata.percep_amount, gamdata.percep_dependency, gamdata.percep_effect,
+        gamdata.unkn13);
 
     // Our agents embody an agent of the squad
     Agent *pAg = isOurAgent ? g_agentMgr.squadMember(ped_idx) : nullptr;

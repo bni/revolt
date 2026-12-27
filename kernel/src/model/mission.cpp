@@ -39,6 +39,7 @@
 #include "fs-kernel/model/objectivedesc.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/movement.h"
+#include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/squad.h"
 
 namespace fs_knl {
@@ -367,6 +368,12 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
     }
 
     for (PedInstance *pPed : peds_) {
+        // Original move_people (0x34110): adjust_bar_levels runs once per tick
+        // for every agent (`person[0x1c] & 0x2`, i.e. type_ped == agent),
+        // player and enemy alike, not only the player's squad.
+        if (pPed->type() == PedInstance::kPedTypeAgent) {
+            pPed->updateAllIPA(diff);
+        }
         pPed->animate(diff);
     }
 
@@ -2543,6 +2550,35 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
     return pBlocker;
 }
 
+bool Mission::sightColide(int x, int y, int z) const {
+    // Original sight_colide (0x12150). The point is reduced to a map cell and
+    // the cell's column type is looked up in data_5a510; a non-zero entry
+    // blocks sight. z is compared as a signed 16-bit value and anything at or
+    // above 0x600 is off the top of the map. Verified against the running
+    // original: re/docs/13-oracle.md.
+    if (static_cast<int16_t>(z) >= 0x600) {
+        return false;
+    }
+    const int xtile = x >> 8;
+    const int ytile = (y % 0x6000) >> 8;
+    const int ztile = z >> 7;
+    if (xtile < 0 || ytile < 0 || ztile < 0
+            || xtile >= mmax_x_ || ytile >= mmax_y_ || ztile >= mmax_z_) {
+        return false;
+    }
+
+    // Original data_5a510: column type -> blocks sight. Slopes (0x01..0x04)
+    // and the light handrail (0x0C) are transparent; floors, roads, roofs,
+    // train platforms, walls and the remaining types block.
+    static const uint8_t kSightBlocked[24] = {
+        0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
+        0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0
+    };
+    const uint8_t type = static_cast<uint8_t>(
+        mtsurfaces_[xtile + ytile * mmax_x_ + ztile * mmax_m_xy]);
+    return type < 24 && kSightBlocked[type] != 0;
+}
+
 bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int range) {
     if (pObserver == nullptr || pTarget == nullptr) {
         return false;
@@ -2552,38 +2588,129 @@ bool Mission::isLineOfSightClear(MapObject *pObserver, MapObject *pTarget, int r
         return false;
     }
 
+    // Port of i_can_see_and_shoot_person (0x30eb0). The original rejects at
+    // the horizontal distance, then walks the ray in range>>7 steps sampling
+    // sight_colide at z + 0x80 (one z-level above the feet).
     WorldPoint origin(pObserver->position());
-    origin.z += pObserver->sizeZ() >> 1;
     WorldPoint target(pTarget->position());
 
-    // A solid tile blocks sight. Floors are ignored: only tiles that the
-    // straight line actually crosses count, never a z-level change by itself.
-    WorldPoint tileTarget = target;
-    uint8_t tileMask = checkBlockedByTile(origin, &tileTarget, false, range, nullptr);
-    if (tileMask & (kBMaskBlockerBlockedByTile | kBMaskBlockerTargetOutOfMap)) {
+    const int dx = target.x - origin.x;
+    const int dy = target.y - origin.y;
+    const int dz = target.z - origin.z;
+    const int rdist = movement::getRDist(dx, dy);
+    if (rdist >= range) {
+        return false;
+    }
+    const int steps = range >> 7;
+    if (steps < 1) {
         return false;
     }
 
-    // An object between the two blocks sight, unless it is the target itself or
-    // the vehicle carrying the target.
-    int dx = target.x - origin.x;
-    int dy = target.y - origin.y;
-    int dz = target.z - origin.z;
-    double dist = sqrt((double)(dx * dx + dy * dy + dz * dz));
-    if (dist == 0.0) {
+    // The original interleaves bullet_try_colide (objects) and sight_colide
+    // (tiles) at each sample step, in range>>7 steps.
+    const uint8_t heading = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dx), static_cast<int16_t>(dy)));
+    const uint8_t pitch = static_cast<uint8_t>(
+        trig::arctan(static_cast<int16_t>(dz), static_cast<int16_t>(rdist)));
+    const int stepX = (trig::sin8(heading) << 7) >> 8;
+    const int stepY = (trig::cos8(heading) << 7) >> 8;
+    const int stepZ = (trig::sin8(pitch) << 7) >> 8;
+    int cx = origin.x;
+    int cy = origin.y;
+    int cz = origin.z;
+    for (int i = 0; i < steps; ++i) {
+        if (sightColide(cx, cy, cz + 0x80)) {
+            return false;
+        }
+        MapObject *pObj = bulletTryColide(pShootableObserver, cx, cy, cz,
+            0x80, 0x80, 0x100);
+        if (pObj != nullptr && pObj != pTarget && pObj != pObserver) {
+            // The vehicle carrying the target is not a blocker.
+            bool isTargetVehicle = false;
+            if (auto pPed = dynamic_cast<PedInstance *>(pTarget)) {
+                isTargetVehicle = (pPed->inVehicle() == pObj);
+            }
+            if (!isTargetVehicle) {
+                return false;
+            }
+        }
+        cx += stepX;
+        cy += stepY;
+        cz += stepZ;
+        // Stop at the target: the original never samples the columns behind it.
+        if (movement::getRDist(cx - origin.x, cy - origin.y) >= rdist) {
+            break;
+        }
+    }
+    return true;
+}
+
+MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,
+        int x, int y, int z, int rx, int ry, int rz) {
+    // Original bullet_try_colide (0x14620). The sample is a box; each map thing
+    // is tested with a per-type half-extent in x/y and a fixed z height of
+    // 0x100 (see re/docs/13-oracle.md).
+    const int xLo = x - (rx >> 1);
+    const int xHi = x + (rx >> 1);
+    const int yLo = y - (ry >> 1);
+    const int yHi = y + (ry >> 1);
+    const int zLo = z - 0x100;
+    const int zHi = z + rz;
+
+    Vehicle *pObserverVehicle = nullptr;
+    if (pObserver != nullptr && pObserver->is(MapObject::kNaturePed)) {
+        pObserverVehicle = static_cast<const PedInstance *>(pObserver)->inVehicle();
+    }
+
+    auto overlaps = [&](MapObject *pObj) -> bool {
+        if (pObj == pObserver || pObj == pObserverVehicle) {
+            return false;
+        }
+        if (pObj->is(MapObject::kNaturePed)
+                && static_cast<PedInstance *>(pObj)->isDead()) {
+            return false;
+        }
+        int half;
+        switch (pObj->nature()) {
+            case MapObject::kNaturePed:     half = 0x20; break;
+            case MapObject::kNatureVehicle: half = 0x80; break;
+            case MapObject::kNatureStatic:  half = 0x40; break;
+            default:                        half = 0x40; break;
+        }
+        const WorldPoint p(pObj->position());
+        if (p.x + half < xLo || p.x - half > xHi) return false;
+        if (p.y + half < yLo || p.y - half > yHi) return false;
+        if (p.z < zLo || p.z > zHi) return false;
         return true;
+    };
+
+    // Objects are bucketed by tile; scan the tiles the sample box (expanded by
+    // the largest half-extent) can reach.
+    const int maxHalf = 0x80;
+    const int txLo = std::max(0, (xLo - maxHalf) >> 8);
+    const int txHi = std::min(mmax_x_ - 1, (xHi + maxHalf) >> 8);
+    const int tyLo = std::max(0, (yLo - maxHalf) >> 8);
+    const int tyHi = std::min(mmax_y_ - 1, (yHi + maxHalf) >> 8);
+    const int tzLo = std::max(0, zLo >> 7);
+    const int tzHi = std::min(mmax_z_ - 1, zHi >> 7);
+    for (int tz = tzLo; tz <= tzHi; ++tz) {
+        for (int ty = tyLo; ty <= tyHi; ++ty) {
+            for (int tx = txLo; tx <= txHi; ++tx) {
+                const int idx = tx + ty * mmax_x_ + tz * mmax_m_xy;
+                if (static_cast<size_t>(idx) < staticSpatialGrid_.size()) {
+                    for (MapObject *pObj : staticSpatialGrid_[idx]) {
+                        if (overlaps(pObj)) return pObj;
+                    }
+                }
+                if (static_cast<size_t>(idx) < dynamicSpatialGrid_.size()) {
+                    for (MapObject *pObj : dynamicSpatialGrid_[idx]) {
+                        if (overlaps(pObj)) return pObj;
+                    }
+                }
+            }
+        }
     }
-    WorldPoint start = origin;
-    WorldPoint end = target;
-    MapObject *pBlocker = checkBlockedByObject(&start, &end, &dist, pShootableObserver);
-    if (pBlocker == nullptr || pBlocker == pTarget) {
-        return true;
-    }
-    if (auto pPed = dynamic_cast<PedInstance *>(pTarget)) {
-        Vehicle *pVehicle = pPed->inVehicle();
-        return pVehicle != nullptr && pBlocker == pVehicle;
-    }
-    return false;
+    return nullptr;
 }
 
 /*!

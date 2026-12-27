@@ -485,8 +485,10 @@ TEST_CASE( "CP player helpers", "[kernel][cpai]" ) {
         PedInstance *pTarget = scenario.addPlayerAgent(25, 10);
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemy, fs_knl::Weapon::LongRange);
-        scenario.addWall(17, 10, MissionScenario::kWalkLevel);
-        scenario.addWall(18, 10, MissionScenario::kWalkLevel);
+        // The faithful sight ray samples person[8] + 0x80, so the wall must
+        // span the eye cell one level above the walk level (re/docs/13-oracle.md).
+        scenario.addWall(17, 10, MissionScenario::kWalkLevel + 1);
+        scenario.addWall(18, 10, MissionScenario::kWalkLevel + 1);
 
         CPObjective obj;
         obj.owner = kCPObjectiveAnyOwner;

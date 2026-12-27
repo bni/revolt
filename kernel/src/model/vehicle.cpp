@@ -388,6 +388,9 @@ void GenericCar::handleHit(DamageToInflict &d) {
         while (!passengers_.empty())
         {
             PedInstance *p = *passengers_.begin();
+            // Original escape_passengers_and_wander (0x39530): the ejected
+            // passenger's IPA effect bytes and hold flags are forced to 0xff.
+            p->forceIPAEscape();
             dropPassenger(p);
         }
 
@@ -400,6 +403,8 @@ void GenericCar::handleHit(DamageToInflict &d) {
         auto pShooter = dynamic_cast<PedInstance *>(d.d_owner);
         if (pShooter && pShooter->isOurAgent()) {
             PedInstance *pPed = pDriver_;
+            // Original escape_passengers_and_wander (0x39530).
+            pPed->forceIPAEscape();
             dropPassenger(pPed);
             // Remove scripted actions for driving car
             pPed->destroyAllActions(true);

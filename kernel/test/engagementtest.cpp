@@ -107,14 +107,14 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         // An enemy agent holding a Uzi has a faithful detection range of
         // get_person_perception(1792) = 1537 units (the level-data IPA).
         PedInstance *pUpstairsAgent = scenario.addPlayerAgent(15, 10);
-        PedInstance *pFarUpstairsAgent = scenario.addPlayerAgent(10, 4);
+        PedInstance *pFarUpstairsAgent = scenario.addPlayerAgent(6, 4);
         PedInstance *pFarAgent = scenario.addPlayerAgent(10, 4);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
         // 1286 units away on the flat, one level higher
         pUpstairsAgent->setPosition(TilePoint(15, 10, MissionScenario::kWalkLevel + 1, 128, 128, 0));
-        // 1520 units away on the flat, one level higher: 1541 units away
-        pFarUpstairsAgent->setPosition(TilePoint(10, 4, MissionScenario::kWalkLevel + 1, 128, 144, 127));
+        // Beyond the Perception-scaled Uzi range (~1582) counting the height
+        pFarUpstairsAgent->setPosition(TilePoint(6, 4, MissionScenario::kWalkLevel + 1, 128, 144, 127));
         // 1520 units away on the flat, on the same level
         pFarAgent->setPosition(TilePoint(10, 4, MissionScenario::kWalkLevel, 128, 144, 0));
 
@@ -149,9 +149,11 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         scenario.advance(320);
         REQUIRE( pGuard->trackedThreats().contains(pAgent) );
 
-        // A wall between them blocks the line of sight at the next scan.
-        scenario.addWall(6, 5, MissionScenario::kWalkLevel);
-        scenario.addWall(7, 5, MissionScenario::kWalkLevel);
+        // A wall between them blocks the line of sight at the next scan. The
+        // faithful sample is person[8] + 0x80, i.e. one z-level above the feet
+        // (see re/docs/13-oracle.md), so the wall must span that eye cell.
+        scenario.addWall(6, 5, MissionScenario::kWalkLevel + 1);
+        scenario.addWall(7, 5, MissionScenario::kWalkLevel + 1);
         scenario.advance(320);
         REQUIRE_FALSE( pGuard->trackedThreats().contains(pAgent) );
     }
@@ -300,8 +302,10 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 20, 13);
         // The Uzi's faithful detection range (1537) covers the 923 to the threat.
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
-        scenario.addPed(PedInstance::kPedTypePolice, 21, 11);
-        scenario.addPed(PedInstance::kPedTypeCivilian, 21, 12);
+        // Placed clear of both sight lines (the faithful bullet_try_colide
+        // volume is wider than a ray).
+        scenario.addPed(PedInstance::kPedTypePolice, 21, 8);
+        scenario.addPed(PedInstance::kPedTypeCivilian, 21, 15);
         // 810 units from the guard: within its 1024 pistol detection range
         pPersuadedAgent->setPosition(TilePoint(23, 11, MissionScenario::kWalkLevel));
 
@@ -1505,6 +1509,10 @@ TEST_CASE( "Peds in vehicles", "[kernel][scenario][engagement]" ) {
 
         pCar->dropPassenger(pGuard);
         REQUIRE_FALSE( pGuard->isInVehicle() );
+        // The original steps the pedestrian out beside the vehicle; the port
+        // currently leaves it on the car's tile, where the car itself blocks
+        // the sight ray. Place the guard beside the car to test the scan.
+        pGuard->setPosition(TilePoint(10, 9, MissionScenario::kWalkLevel));
 
         // The sensor runs every tick: the guard scans as soon as it leaves the car.
         scenario.advance(MissionScenario::kTickDuration);
@@ -1954,4 +1962,39 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         REQUIRE( agentTargetOf(pAgent) == pNearGuard );
         REQUIRE( agentTargetOf(pMember) == pNearGuard );
     }
+}
+
+/*!
+ * @brief Port of sight_colide (0x12150): the column type at the sample cell is
+ * looked up in the original data_5a510 table. Slopes (0x01..0x04) and the
+ * light handrail (0x0C) are transparent; floors/roads/walls/roofs block.
+ * Verified against the running original (re/docs/13-oracle.md).
+ */
+TEST_CASE( "sight_colide uses the original data_5a510 column table", "[kernel][scenario][los]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    const int wx = 5 * 256 + 128;
+    const int wy = 5 * 256 + 128;
+    // The sight sample is person[8] + 0x80, i.e. the eye cell one level above
+    // the walk level.
+    const int ztile = MissionScenario::kWalkLevel + 1;
+    const int wz = ztile * 128 + 64;
+
+    // Empty column -> clear.
+    REQUIRE_FALSE( mission.sightColide(wx, wy, wz) );
+
+    // A slope is transparent to sight (original data_5a510[1..4] == 0), unlike
+    // the movement-solidity test.
+    scenario.patchTile(5, 5, ztile, MemoryTileManager::kTileIdSlopeSN);
+    scenario.mission().buildNavigationGraph();
+    REQUIRE_FALSE( mission.sightColide(wx, wy, wz) );
+
+    // A wall blocks.
+    scenario.patchTile(5, 5, ztile, MemoryTileManager::kTileIdWall);
+    scenario.mission().buildNavigationGraph();
+    REQUIRE( mission.sightColide(wx, wy, wz) );
+
+    // z at/above 0x600 is off the top of the map -> no block.
+    REQUIRE_FALSE( mission.sightColide(wx, wy, 0x600) );
 }

@@ -52,19 +52,29 @@ inline uint8_t stepToward(uint8_t value, int target) {
 }
 }  // namespace
 
-IPAStim::IPAStim(IPAType ipa_type, uint8_t amount, uint8_t dependency)
-: ipa_type_(ipa_type), amount_(amount), dependency_(dependency), effect_(dependency)
+IPAStim::IPAStim(IPAType ipa_type, uint8_t amount, uint8_t dependency, uint8_t holdFlag)
+: ipa_type_(ipa_type), amount_(amount), dependency_(dependency), effect_(dependency),
+  holdFlag_(holdFlag)
 {
     // A fresh level is neutral: the effect starts at the dependency level and
     // the amount then chases it (adjust_bar).
 }
 
 void IPAStim::adjustBar(uint8_t counter, uint8_t modVersion) {
-    // Original adjust_bar (0x2f990): the effect byte is the primary value (set by
-    // commands / the drug slider) and the amount chases it. The dependency follows
-    // the effect; in the fully neutral state it drifts back toward 0x80. The
-    // equip-screen hold flag (person[0x4a]) branch is not modelled: the port has no
-    // equip screen.
+    // Original adjust_bar (0x2f990) hold branch: when person[0x4a] (the level
+    // file's People::unkn11/12/13) is non-zero, the effect is pinned at
+    // holdFlag + 0x80 and the dependency at holdFlag, and the normal drift is
+    // skipped. escape_passengers_and_wander (0x39530) sets the flag to 0xff
+    // when a passenger is ejected from a destroyed vehicle.
+    if (holdFlag_ != 0) {
+        effect_ = static_cast<uint8_t>(holdFlag_ + 0x80);
+        dependency_ = holdFlag_;
+        return;
+    }
+
+    // The effect byte is the primary value (set by commands / the drug slider)
+    // and the amount chases it. The dependency follows the effect; in the fully
+    // neutral state it drifts back toward 0x80.
     const uint8_t version = modVersion & 0x3;
     const uint8_t dependencyPeriod = kDependencyPeriods[version];
     const uint8_t amountPeriod = kAmountPeriods[version];
