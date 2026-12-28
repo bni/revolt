@@ -456,7 +456,13 @@ void PedInstance::executePersonState(uint32_t elapsed, Mission *pMission) {
     }
 
     // Hostile combat (GUARD_AREA / FOLLOW_AND_ATTACK) is now a ped state handler.
-    if (hasHostileCombat()) {
+    // A computer-controlled ped (person[0x1d] & 0x10, InitAComputerPlayer
+    // 0x15660) is driven only by the CP turn engine (process_computer_players
+    // 0x15b10 / CPDoTurn 0x15c60 / CPShootPerson 0x163f0); the sensor
+    // (func_318fe) skips that flag, so the folded hostile tick must not run for
+    // it. Non-CP agents (the player's) and guards keep the fold, which is the
+    // port's implementation of the sensor + GUARD_AREA/FOLLOW_AND_ATTACK states.
+    if (hasHostileCombat() && !cpControlled_) {
         hostileTick(elapsed, pMission);
     }
     // Police combat (GIVE_WARNING / follow-and-shoot) is a ped state handler too.
@@ -542,11 +548,18 @@ void PedInstance::retargetAltActions(PedInstance *pTarget) {
 void PedInstance::hostileEngage(PedInstance *pTarget) {
     combatStatus_ = 1;  // engaging
     setTargetPerson(pTarget);
-    setNextStatePerson(kPersonStateFollowAndAttack);
     stopAutonomousBurst();
+    // A guard stays in GUARD_AREA (fn_S_PERSON_GUARD_AREA 0x33120) and fires
+    // from where it stands; only an agent chases its target (FOLLOW_AND_ATTACK
+    // 0x337b0). The original GUARD_AREA has no follow step, so the guard must
+    // not walk up to the threat.
+    const bool chases = (type_ == kPedTypeAgent);
+    setNextStatePerson(chases ? kPersonStateFollowAndAttack : kPersonStateGuardArea);
     if (altAction_ == nullptr) {
         addToAltActions(new AimAction(pTarget));
-        addToAltActions(new FollowToShootAction(pTarget));
+        if (chases) {
+            addToAltActions(new FollowToShootAction(pTarget));
+        }
         addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
         addToAltActions(new ResetScriptedAction(Action::kActionAlt));
     } else {

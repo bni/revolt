@@ -133,7 +133,11 @@ cmake --build build --target all -j 6
 * version.h.in and related. Why does this exist?
 * Why do .lng files exists, this data can be read from inside game files? Same for cursors.
 * Syndicate's logo on the world map look strange, not scaled?
+* Enable cheats from user.conf
+* Using any cheat unlocks all missions on the map.
+* Special cheat that equips your agents with reasable mods and weapons that you could have at that point in the campaign (depending on mission selected).
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
+* Use original savegame format, so we can open saves from the original DOS game.
 * American Revolt support.
 * The original unlocks neighbours on the world map, which this port does not yet model.
 

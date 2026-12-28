@@ -403,8 +403,8 @@ TEST_CASE( "Isometric slope click adjustment", "[kernel][mission]" ) {
 
 /*!
  * The original walkdata type 0x0D is a roof: a walkable surface that must not
- * hide the room below it. The flood fill used to classify the floor under a
- * roof as non-walkable because the roof above was not "empty".
+ * hide the room below it. A floor whose tile above is a roof is traversable,
+ * and the roof tile itself is a flat walkable surface.
  */
 TEST_CASE( "A roof does not hide the floor below", "[kernel][mission]" ) {
     MissionScenario scenario;
@@ -415,9 +415,9 @@ TEST_CASE( "A roof does not hide the floor below", "[kernel][mission]" ) {
 
     fs_knl::Mission &mission = scenario.mission();
     // The plain ground node is walkable...
-    REQUIRE( mission.isTileReachableAt(5, 5, MissionScenario::kWalkLevel) );
-    // ...and so is the node whose surface is under a roof.
-    REQUIRE( mission.isTileReachableAt(6, 5, MissionScenario::kWalkLevel) );
+    REQUIRE( mission.isTileWalkableAt(5, 5, MissionScenario::kWalkLevel) );
+    // ...and so is the node whose surface is a roof.
+    REQUIRE( mission.isTileWalkableAt(6, 5, MissionScenario::kWalkLevel) );
 }
 
 TEST_CASE( "A roof is a flat walkable surface that keeps the room below open", "[kernel][mission]" ) {

@@ -334,6 +334,31 @@ static PedInstance *addArmedGuard(MissionScenario &scenario, int tx, int ty) {
     return pGuard;
 }
 
+TEST_CASE( "GUARD_AREA fires in place", "[kernel][scenario][engagement]" ) {
+    MissionScenario scenario;
+
+    SECTION( "a guard holds its ground instead of chasing its target") {
+        PedInstance *pAgent = scenario.addPlayerAgent(30, 10);
+        pAgent->setStartHealth(100000, true);
+        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::LongRange);
+        pGuard->setStartHealth(255, true);
+
+        // 5120 units: within the Perception-scaled long-range detection (6144)
+        // but beyond the 2/3 range at which the old FollowToShoot step stopped,
+        // so a chasing guard would visibly walk toward the target.
+        scenario.advance(2000);
+
+        REQUIRE( targetOf(pGuard) == pAgent );
+        // Original fn_S_PERSON_GUARD_AREA (0x33120) fires from where it stands;
+        // only an agent runs fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0).
+        REQUIRE( pGuard->position().tx == 10 );
+        REQUIRE( pGuard->position().ty == 10 );
+        REQUIRE( pGuard->position().ox == 128 );
+        REQUIRE( pGuard->position().oy == 128 );
+    }
+}
+
 TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
@@ -903,6 +928,20 @@ static void hitThenDisarm(MissionScenario &scenario, PedInstance *pTarget, PedIn
 }
 
 /*!
+ * @brief Arms a guard just long enough to hit, then disarms it.
+ *
+ * A faithful GUARD_AREA (fn_S_PERSON_GUARD_AREA 0x33120) fires from where it
+ * stands, so a guard armed before the scan-advance would shoot the observer and
+ * become its aggressor before the intended hit. The tactical-network sections
+ * below only need the guard to be the *shooter* of one hit, so they keep it
+ * unarmed until then (an unarmed guard is still a threat to the player's group).
+ */
+static void armHitThenDisarm(MissionScenario &scenario, PedInstance *pTarget, PedInstance *pShooter) {
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
+    hitThenDisarm(scenario, pTarget, pShooter);
+}
+
+/*!
  * @brief Returns the threat that a player agent fires at on its own.
  * @param pAgent One of the player's agents
  * @return Its target, or nullptr if it fires at no one
@@ -1018,7 +1057,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        // Peds walk on the tiles reachable from where they stood when the graph was built
+        // Build the static surface/spatial data the movement and LoS use.
         scenario.mission().buildNavigationGraph();
         // The destination stays within pistol range of the guard
         pAgent->addActionWalk(TilePoint(14, 10, MissionScenario::kWalkLevel), false);
@@ -1814,12 +1853,11 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
-        pAggressor->setStartHealth(100000, true);
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         scenario.advance(240);
         REQUIRE( pMember->trackedThreats().first() == pNearest );
 
-        hitThenDisarm(scenario, pHitMember, pAggressor);
+        armHitThenDisarm(scenario, pHitMember, pAggressor);
         // The member scans several times before the 5 s forget delay is over
         scenario.advance(4800);
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
@@ -1881,13 +1919,13 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         pMember->initAllLevelsForIPAType(IPAStim::Intelligence, 0, 255, 0);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         // Calmed, the member scans every 400 ms
         scenario.advance(440);
         REQUIRE( !pMember->reactsToThreats() );
         REQUIRE( pMember->trackedThreats().first() == pNearest );
 
-        hitThenDisarm(scenario, pHitMember, pAggressor);
+        armHitThenDisarm(scenario, pHitMember, pAggressor);
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
         scenario.advance(1000);
 
@@ -1903,10 +1941,9 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
-        pAggressor->setStartHealth(100000, true);
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         scenario.advance(240);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
+        armHitThenDisarm(scenario, pHitMember, pAggressor);
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
 
         fs_knl::GenericCar *pCar = scenario.addCar(20, 10);
@@ -1923,15 +1960,14 @@ TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
         PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
         pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
-        pAggressor->setStartHealth(100000, true);
+        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
         // 4608 units from the member: beyond its detection range
-        PedInstance *pNewAggressor = addArmedGuard(scenario, 30, 10);
+        PedInstance *pNewAggressor = addUnarmedSturdyGuard(scenario, 30, 10);
         scenario.advance(240);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
+        armHitThenDisarm(scenario, pHitMember, pAggressor);
         REQUIRE( pMember->trackedThreats().first() == pAggressor );
 
-        hitThenDisarm(scenario, pHitMember, pNewAggressor);
+        armHitThenDisarm(scenario, pHitMember, pNewAggressor);
 
         REQUIRE( pMember->trackedThreats().first() == pNearest );
         REQUIRE( pMember->trackedThreats().contains(pAggressor) );

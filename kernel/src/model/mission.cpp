@@ -81,8 +81,6 @@ Mission::Mission() :
         squad_(std::make_unique<Squad>()) {
     status_ = kMissionStatusRunning;
     mtsurfaces_ = nullptr;
-    mdpoints_ = nullptr;
-    mdpoints_cp_ = nullptr;
 }
 
 Mission::~Mission()
@@ -945,31 +943,22 @@ MapObject * Mission::findObjectWithNatureAtPos(int tilex, int tiley, int tilez,
 }
 
 /*!
- * Constructs the navigation data for the entire 3-D tile map in three phases:
+ * Builds the mission's static data once, at load:
  *
- * **Phase 1 – Surface initialisation** (`initSurface`)\n
- * Allocates the `mdpoints_` and `mtsurfaces_` arrays and copies the raw
- * walkdata from the map into `mtsurfaces_`, then patches tiles that overlap
- * large doors so they are treated as passable.
+ * **Surface initialisation** (`buildSurfaces`)
+ * Allocates `mtsurfaces_` and copies the raw walkdata from the map into it,
+ * then patches the tiles that overlap large doors so they are treated as
+ * passable.
  *
- * **Phase 2 – Flood fill** (`floodFillFromSeed` / `classifyTile`)\n
- * For each live pedestrian whose starting tile has not yet been classified, a
- * flood fill is seeded from that tile.  For every visited tile the fill records:
- * - whether the tile is walkable (`kWalkable`) or not (`kNonWalkable`),
- *   and whether it is safe ground (not a road or railway) via `kSafeWalk`;
- * - reachable horizontal neighbours at the same level (`FloodNode::dirsSame`),
- *   one level up (`dirsAbove`), and one level down (`dirsBelow`), each as an 8-direction
- *   bitmask.
- *
- * Tiles whose surface type redirects traversal (type `0x00`/`0x10` fall back to
- * the tile below; types `0x11`/`0x12` are treated as the tile above) are
- * resolved before classification.  Tiles never reachable from any pedestrian
- * start position remain `kNone`.
- *
- * **Phase 3 – Static spatial grid**\n
+ * **Static spatial grid**
  * Populates `staticSpatialGrid_` with all static map objects for
- * grid-accelerated collision and line-of-sight queries.  Done only once because
+ * grid-accelerated collision and line-of-sight queries. Done only once because
  * statics never move.
+ *
+ * FreeSynd's flood-fill reachability graph (`mdpoints_`/`kWalkable`) has been
+ * removed (inventory E2): it had no original counterpart, it was never rebuilt
+ * when the map changed, and the original resolves a click by the movement
+ * primitives alone. Clicks are now resolved against the static surface data.
  *
  * @return true (always; kept for historical compatibility).
  */
@@ -980,20 +969,14 @@ bool Mission::buildNavigationGraph() {
     int gridSize = mmax_x_ * mmax_y_ * mmax_z_;
 
     mtsurfaces_ = new SurfaceType[gridSize];
-    mdpoints_ = new FloodNode[gridSize];
-    mdpoints_cp_ = new FloodNode[gridSize];
-    
+
     buildSurfaces();
 
+    // Clamp a pedestrian whose tile is above the map (as the flood fill did).
     for (PedInstance *pPed : peds_) {
         if (pPed->tileZ() >= mmax_z_ || pPed->tileZ() < 0 || pPed->isDead()) {
             LOG(Log::k_FLG_GAME, "Mission", "buildNavigationGraph", ("!! Ped %d has tz (%d) superior to maxtz %d", pPed->id(), pPed->tileZ(), mmax_z_));
             pPed->setTileZ(mmax_z_ - 1);
-            continue;
-        }
-
-        if (mdpoints_[getTileIndex(pPed->position())].flags == kNone) {
-            floodFillFromSeed(pPed->position());
         }
     }
 
@@ -1013,14 +996,6 @@ void Mission::clrNavigationGraph() {
     if(mtsurfaces_ != nullptr) {
         delete[] mtsurfaces_;
         mtsurfaces_ = nullptr;
-    }
-    if(mdpoints_ != nullptr) {
-        delete[] mdpoints_;
-        mdpoints_ = nullptr;
-    }
-    if(mdpoints_cp_ != nullptr) {
-        delete[] mdpoints_cp_;
-        mdpoints_cp_ = nullptr;
     }
     staticSpatialGrid_.clear();
     dynamicSpatialGrid_.clear();
@@ -1059,1176 +1034,12 @@ void Mission::buildSurfaces() {
 }
 
 /*!
- * Called if the tile at seedPt is not already classified.
- * Then it seeds the flood fill queue, iterates over reachable tiles,
- * resolves surface redirections (0x00/0x10 → lower level, 0x11/0x12 →
- * upper level), and calls classifyTile() for each resolved node.
- * @param seedPt Starting point for the flooding
+ * Resolves a clicked point to a walkable tile: it scans the Z levels top-down
+ * and keeps the first walkable surface, adjusting the sub-tile position for
+ * slopes. This is the click-destination resolution only; it no longer filters
+ * on reachability (the flood-fill graph was removed, inventory E2), so any
+ * walkable tile is accepted and the movement primitives handle the obstacles.
  */
-void Mission::floodFillFromSeed(const TilePoint &seedPt) {
-    int mmax_m_all = mmax_x_ * mmax_y_ * mmax_z_;
-    std::vector<WorldPoint> vtodefine;
-    mdpoints_[getTileIndex(seedPt)].flags = kPending;
-    WorldPoint seedWPt;
-    seedWPt.x = seedPt.tx;
-    seedWPt.y = seedPt.ty;
-    seedWPt.z = seedPt.tz;
-    vtodefine.push_back(seedWPt);
-
-    do {
-        WorldPoint stodef = vtodefine.back();
-        vtodefine.pop_back();
-        int x = stodef.x;
-        int y = stodef.y * mmax_x_;
-        int z = stodef.z * mmax_m_xy;
-        //if (x == 50 && y / mmax_x_ == 27 && z / mmax_m_xy == 2)
-            //x = 50;
-        SurfaceType this_s = mtsurfaces_[x + y + z];
-        SurfaceType upper_s = SurfaceType::kEmpty;
-        FloodNode *pNode = &mdpoints_[x + y + z];
-        int zm = z - mmax_m_xy;
-        // if current is an Empty tile we will use lower tile
-        // to define it
-        if (this_s == SurfaceType::kEmpty) {
-            if (zm < 0) {
-                pNode->flags = kNonWalkable;
-                continue;
-            }
-            z = zm;
-            zm -= mmax_m_xy;
-            upper_s = this_s;
-            this_s = mtsurfaces_[x + y + z];
-            if (!SurfaceUtils::isTraversable(this_s, upper_s))
-                continue;
-        } else if (this_s == SurfaceType::kTrainPlatformNS || this_s == SurfaceType::kTrainPlatformEW) {
-            int zp_tmp = z + mmax_m_xy;
-            if (zp_tmp < mmax_m_all) {
-                // we are defining tile above current
-                pNode = &mdpoints_[x + y + zp_tmp];
-            } else
-                pNode->flags = kNonWalkable;
-        }
-        int xm = x - 1;
-        int ym = y - mmax_x_;
-        int xp = x + 1;
-        int yp = y + mmax_x_;
-        int zp = z + mmax_m_xy;
-        if (zp < mmax_m_all) {
-            upper_s = mtsurfaces_[x + y + zp];
-            if(!SurfaceUtils::isTraversable(this_s, upper_s)) {
-                pNode->flags = kNonWalkable;
-                continue;
-            }
-        } else {
-            pNode->flags = kNonWalkable;
-            continue;
-        }
-        classifyTile(x, y, z,
-                     xm, xp, ym, yp, zm, zp,
-                     this_s, mmax_m_all, pNode, vtodefine);
-    } while (!vtodefine.empty());
-}
-
-void Mission::enqueueIfUndefined(FloodNode *fp, int x, int y, int z,
-                                  std::vector<WorldPoint>& queue) {
-    if (fp->flags == kNone) {
-        fp->flags = kPending;
-        WorldPoint pt;
-        pt.x = x;
-        pt.y = y / mmax_x_;
-        pt.z = z / mmax_m_xy;
-        queue.push_back(pt);
-    }
-}
-
-/**
- * Sets cfp->flags and the direction bitmasks (dirsSame/dirsAbove/dirsBelow) for
- * the tile at (x, y, z) and enqueues any reachable neighbours.
- * All coordinate parameters use the stride-multiplied convention:
- * y = tyRaw*mmax_x_, z = tzRaw*mmax_m_xy.
- * @param x     stride-multiplied x (raw tile index)
- * @param y     stride-multiplied y
- * @param z     stride-multiplied z
- * @param xm    x - 1
- * @param xp    x + 1
- * @param ym    y - mmax_x_
- * @param yp    y + mmax_x_
- * @param zm    z - mmax_m_xy
- * @param zp    z + mmax_m_xy
- * @param this_s surface type of the current tile (already resolved)
- * @param mmax_m_all total number of tiles (mmax_x_ * mmax_y_ * mmax_z_)
- * @param cfp   flood-point descriptor to fill in (output)
- * @param vtodefine flood-fill queue (modified in place)
- */
-void Mission::classifyTile(int x, int y, int z,
-                           int xm, int xp, int ym, int yp, int zm, int zp,
-                           SurfaceType this_s, int mmax_m_all,
-                           FloodNode* cfp, std::vector<WorldPoint>& vtodefine) {
-    SurfaceType upper_s = SurfaceType::kEmpty;
-    FloodNode* nxtfp = nullptr;
-    unsigned char sdirm = 0x00;
-    unsigned char sdirh = 0x00;
-    unsigned char sdirl = 0x00;
-    unsigned char sdirmr = 0x00;
-
-    switch (this_s) {
-        case SurfaceType::kSlopeSN:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (yp < mmax_m_xy) {
-                    this_s = mtsurfaces_[x + yp + zm];
-                    upper_s = mtsurfaces_[x + yp + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x01;
-                        nxtfp = &mdpoints_[x + yp + z];
-                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                    } else if (this_s == SurfaceType::kSlopeSN) {
-                        nxtfp = &mdpoints_[x + yp + zm];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x01;
-                            nxtfp = &mdpoints_[x + yp + zm];
-                            enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
-                        } else
-                            nxtfp->flags = kNonWalkable;
-                    }
-                }
-                if (xm >= 0) {
-                    this_s = mtsurfaces_[xm + y + zm];
-                    upper_s = mtsurfaces_[xm + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        sdirm |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[xm + y + zm];
-                        enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
-                    }
-                }
-                if (xp < mmax_x_) {
-                    this_s = mtsurfaces_[xp + y + zm];
-                    upper_s = mtsurfaces_[xp + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xp + y + z];
-                        sdirm |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[xp + y + zm];
-                        enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
-                    }
-                }
-            }
-
-            if (ym >= 0) {
-                nxtfp = &mdpoints_[x + ym + zp];
-                this_s = mtsurfaces_[x + ym + z];
-                upper_s = mtsurfaces_[x + ym + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    sdirh |= 0x10;
-                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeSN && zp + mmax_m_xy < mmax_m_all) {
-                    if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
-                        x + ym + (zp + mmax_m_xy)]))
-                    {
-                        sdirh |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (xm >= 0) {
-                this_s = mtsurfaces_[xm + y + z];
-                upper_s = mtsurfaces_[xm + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[xm + y + zp];
-                    sdirh |= 0x40;
-                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeSN) {
-                    nxtfp = &mdpoints_[xm + y + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (xp < mmax_x_) {
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[xp + y + zp];
-                    sdirh |= 0x04;
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeSN) {
-                    nxtfp = &mdpoints_[xp + y + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kSlopeNS:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (ym >= 0) {
-                    this_s = mtsurfaces_[x + ym + zm];
-                    upper_s = mtsurfaces_[x + ym + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        sdirm |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                    } else if (this_s == SurfaceType::kSlopeNS) {
-                        nxtfp = &mdpoints_[x + ym + zm];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x10;
-                            enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
-                        } else
-                            nxtfp->flags = kNonWalkable;
-                    }
-                }
-                if (xm >= 0) {
-                    this_s = mtsurfaces_[xm + y + zm];
-                    upper_s = mtsurfaces_[xm + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        sdirm |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[xm + y + zm];
-                        enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
-                    }
-                }
-                if (xp < mmax_x_) {
-                    this_s = mtsurfaces_[xp + y + zm];
-                    upper_s = mtsurfaces_[xp + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xp + y + z];
-                        sdirm |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[xp + y + zm];
-                        enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
-                    }
-                }
-            }
-
-            if (yp < mmax_m_xy) {
-                nxtfp = &mdpoints_[x + yp + zp];
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    sdirh |= 0x01;
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeNS && zp + mmax_m_xy < mmax_m_all) {
-                    if(SurfaceUtils::isTraversable(upper_s,  mtsurfaces_[
-                        x + yp + (zp + mmax_m_xy)]))
-                    {
-                        sdirh |= 0x01;
-                        enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (xm >= 0) {
-                this_s = mtsurfaces_[xm + y + z];
-                upper_s = mtsurfaces_[xm + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[xm + y + zp];
-                    sdirh |= 0x40;
-                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeNS) {
-                    nxtfp = &mdpoints_[xm + y + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (xp < mmax_x_) {
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[xp + y + zp];
-                    sdirh |= 0x04;
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeNS) {
-                    nxtfp = &mdpoints_[xp + y + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kSlopeEW:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (xm >= 0) {
-                    this_s = mtsurfaces_[xm + y + zm];
-                    upper_s = mtsurfaces_[xm + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        sdirm |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                    } else if (this_s == SurfaceType::kSlopeEW) {
-                        nxtfp = &mdpoints_[xm + y + zm];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x40;
-                            enqueueIfUndefined(nxtfp, xm, y, zm, vtodefine);
-                        } else
-                            nxtfp->flags = kNonWalkable;
-                    }
-                }
-                if (ym >= 0) {
-                    this_s = mtsurfaces_[x + ym + zm];
-                    upper_s = mtsurfaces_[x + ym + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        sdirm |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[x + ym + zm];
-                        enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
-                    }
-                }
-                if (yp < mmax_m_xy) {
-                    this_s = mtsurfaces_[x + yp + zm];
-                    upper_s = mtsurfaces_[x + yp + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[x + yp + z];
-                        sdirm |= 0x01;
-                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[x + yp + zm];
-                        enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
-                    }
-                }
-            }
-
-            if (xp < mmax_x_) {
-                nxtfp = &mdpoints_[xp + y + zp];
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    sdirh |= 0x04;
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeEW && zp + mmax_m_xy < mmax_m_all) {
-                    if(SurfaceUtils::isTraversable(upper_s,
-                        mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                    {
-                        sdirh |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (ym >= 0) {
-                this_s = mtsurfaces_[x + ym + z];
-                upper_s = mtsurfaces_[x + ym + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[x + ym + zp];
-                    sdirh |= 0x10;
-                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeEW) {
-                    nxtfp = &mdpoints_[x + ym + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (yp < mmax_m_xy) {
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[x + yp + zp];
-                    sdirh |= 0x01;
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeEW) {
-                    nxtfp = &mdpoints_[x + yp + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x01;
-                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kSlopeWE:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (xp < mmax_x_) {
-                    this_s = mtsurfaces_[xp + y + zm];
-                    upper_s = mtsurfaces_[xp + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[xp + y + z];
-                        sdirm |= 0x04;
-                        enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                    } else if (this_s == SurfaceType::kSlopeWE) {
-                        nxtfp = &mdpoints_[xp + y + zm];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x04;
-                            enqueueIfUndefined(nxtfp, xp, y, zm, vtodefine);
-                        } else
-                            nxtfp->flags = kNonWalkable;
-                    }
-                }
-                if (ym >= 0) {
-                    this_s = mtsurfaces_[x + ym + zm];
-                    upper_s = mtsurfaces_[x + ym + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        sdirm |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[x + ym + zm];
-                        enqueueIfUndefined(nxtfp, x, ym, zm, vtodefine);
-                    }
-                }
-                if (yp < mmax_m_xy) {
-                    this_s = mtsurfaces_[x + yp + zm];
-                    upper_s = mtsurfaces_[x + yp + z];
-                    if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        nxtfp = &mdpoints_[x + yp + z];
-                        sdirm |= 0x01;
-                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                    } else if (SurfaceUtils::isStairs(this_s)) {
-                        nxtfp = &mdpoints_[x + yp + zm];
-                        enqueueIfUndefined(nxtfp, x, yp, zm, vtodefine);
-                    }
-                }
-            }
-
-            if (xm >= 0) {
-                nxtfp = &mdpoints_[xm + y + zp];
-                this_s = mtsurfaces_[xm + y + z];
-                upper_s = mtsurfaces_[xm + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    sdirh |= 0x40;
-                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if(upper_s == SurfaceType::kSlopeWE && zp + mmax_m_xy < mmax_m_all) {
-                    if(SurfaceUtils::isTraversable(upper_s, mtsurfaces_[
-                        xm + y + (zp + mmax_m_xy)]))
-                    {
-                        sdirh |= 0x40;
-                        enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (ym >= 0) {
-                this_s = mtsurfaces_[x + ym + z];
-                upper_s = mtsurfaces_[x + ym + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[x + ym + zp];
-                    sdirh |= 0x10;
-                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeWE) {
-                    nxtfp = &mdpoints_[x + ym + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x10;
-                        enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-
-            if (yp < mmax_m_xy) {
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s)) {
-                    nxtfp = &mdpoints_[x + yp + zp];
-                    sdirh |= 0x01;
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if (this_s == SurfaceType::kSlopeWE) {
-                    nxtfp = &mdpoints_[x + yp + z];
-                    if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                        sdirm |= 0x01;
-                        enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                    } else
-                        nxtfp->flags = kNonWalkable;
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kFloor:
-        case SurfaceType::kRoof:
-        case SurfaceType::kRoad:
-            cfp->flags = kWalkable;
-            if (this_s != SurfaceType::kRoad) {
-                cfp->flags |= kSafeWalk;
-            }
-            if (xm >= 0) {
-                this_s = mtsurfaces_[xm + y + z];
-                upper_s = mtsurfaces_[xm + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x20 | 0x40 | 0x80;
-                    nxtfp = &mdpoints_[xm + y + zp];
-                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x20 | 0x80;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
-                        || this_s == SurfaceType::kSlopeEW)
-                    {
-                        sdirl |= 0x40;
-                    }
-                    nxtfp = &mdpoints_[xm + y + z];
-                    enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                } else {
-                    sdirmr |= 0x20 | 0x80;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeWE
-                        || upper_s == SurfaceType::kTrainPlatformEW)) {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
-                        {
-                            if (upper_s == SurfaceType::kTrainPlatformEW)
-                                sdirh |= 0x40;
-                            else
-                                sdirm |= 0x40;
-                            nxtfp = &mdpoints_[xm + y + zp];
-                            enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x20 | 0x80;
-
-            if (xp < mmax_x_) {
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x02 | 0x04 | 0x08;
-                    nxtfp = &mdpoints_[xp + y + zp];
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x02 | 0x08;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
-                        || this_s == SurfaceType::kSlopeWE)
-                    {
-                        sdirl |= 0x04;
-                    }
-                    nxtfp = &mdpoints_[xp + y + z];
-                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                } else {
-                    sdirmr |= 0x02 | 0x08;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
-                        || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kTrainPlatformNS))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                        {
-                            if (upper_s == SurfaceType::kTrainPlatformNS)
-                                sdirh |= 0x04;
-                            else
-                                sdirm |= 0x04;
-                            nxtfp = &mdpoints_[xp + y + zp];
-                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x02 | 0x08;
-
-            if(ym >= 0) {
-                this_s = mtsurfaces_[x + ym + z];
-                upper_s = mtsurfaces_[x + ym + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x08 | 0x10 | 0x20;
-                    nxtfp = &mdpoints_[x + ym + zp];
-                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x08 | 0x20;
-                    if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE){
-                        sdirl |= 0x10;
-                    }
-                    nxtfp = &mdpoints_[x + ym + z];
-                    enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                } else {
-                    sdirmr |= 0x08 | 0x20;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW
-                        || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformNS))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
-                        {
-                            if (upper_s == SurfaceType::kTrainPlatformNS)
-                                sdirh |= 0x10;
-                            else
-                                sdirm |= 0x10;
-                            nxtfp = &mdpoints_[x + ym + zp];
-                            enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x08 | 0x20;
-
-            if (yp < mmax_m_xy) {
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x80 | 0x01 | 0x02;
-                    nxtfp = &mdpoints_[x + yp + zp];
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x80 | 0x02;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW
-                        || this_s == SurfaceType::kSlopeWE)
-                    {
-                        sdirl |= 0x01;
-                    }
-                    nxtfp = &mdpoints_[x + yp + z];
-                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                } else {
-                    sdirmr |= 0x80 | 0x02;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
-                        || upper_s == SurfaceType::kSlopeWE || upper_s == SurfaceType::kTrainPlatformEW))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                        {
-                            if (upper_s == SurfaceType::kTrainPlatformEW)
-                                sdirh |= 0x01;
-                            else
-                                sdirm |= 0x01;
-                            nxtfp = &mdpoints_[x + yp + zp];
-                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x80 | 0x02;
-            sdirm &= 0xFF ^ sdirmr;
-
-            // edges
-
-            if (xm >= 0) {
-                if (ym >= 0 && (sdirm & 0x20) != 0) {
-                    nxtfp = &mdpoints_[xm + ym + zp];
-                    this_s = mtsurfaces_[xm + ym + z];
-                    upper_s = mtsurfaces_[xm + ym + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x20;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xm, ym, zp, vtodefine);
-                    }
-                }
-
-                if (yp < mmax_m_xy && (sdirm & 0x80) != 0) {
-                    nxtfp = &mdpoints_[xm + yp + zp];
-                    this_s = mtsurfaces_[xm + yp + z];
-                    upper_s = mtsurfaces_[xm + yp + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x80;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
-                    }
-                }
-            }
-
-            if (xp < mmax_x_) {
-                if (ym >= 0 && (sdirm & 0x08) != 0) {
-                    nxtfp = &mdpoints_[xp + ym + zp];
-                    this_s = mtsurfaces_[xp + ym + z];
-                    upper_s = mtsurfaces_[xp + ym + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x08;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
-                    }
-                }
-
-                if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                    nxtfp = &mdpoints_[xp + yp + zp];
-                    this_s = mtsurfaces_[xp + yp + z];
-                    upper_s = mtsurfaces_[xp + yp + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x02;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
-                    }
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kNonWalkable:
-        case SurfaceType::kHandrailLight:
-        case SurfaceType::kEmpty:
-            cfp->flags = kNonWalkable;
-            break;
-        case SurfaceType::kTrainPlatformNS:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (xm >= 0) {
-                    this_s = mtsurfaces_[xm + y + zm];
-                    upper_s = mtsurfaces_[xm + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x40;
-                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[xm + y + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x40;
-                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                        }
-                    }
-                }
-                if (ym >= 0) {
-                    this_s = mtsurfaces_[x + ym + zm];
-                    upper_s = mtsurfaces_[x + ym + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x10;
-                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[x + ym + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x10;
-                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                        }
-                    }
-                }
-                if (yp < mmax_m_xy) {
-                    this_s = mtsurfaces_[x + yp + zm];
-                    upper_s = mtsurfaces_[x + yp + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[x + yp + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x01;
-                            enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeNS) {
-                        nxtfp = &mdpoints_[x + yp + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[x + yp + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x01;
-                            enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                        }
-                    }
-                }
-            }
-
-            if (xp < mmax_x_) {
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x02 | 0x04 | 0x08;
-                    nxtfp = &mdpoints_[xp + y + zp];
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x02 | 0x08;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeWE){
-                        sdirl |= 0x04;
-                    }
-                    nxtfp = &mdpoints_[xp + y + z];
-                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                } else {
-                    sdirmr |= 0x02 | 0x08;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
-                        || upper_s == SurfaceType::kSlopeEW))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x04;
-                            nxtfp = &mdpoints_[xp + y + zp];
-                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x02 | 0x08;
-
-            if(ym >= 0) {
-                this_s = mtsurfaces_[x + ym + z];
-                upper_s = mtsurfaces_[x + ym + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x08 | 0x10;
-                    nxtfp = &mdpoints_[x + ym + zp];
-                    enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x08 | 0x20;
-                    if (this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
-                        sdirl |= 0x10;
-                    }
-                    nxtfp = &mdpoints_[x + ym + z];
-                    enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                } else {
-                    sdirmr |= 0x08 | 0x20;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeEW || upper_s == SurfaceType::kSlopeWE)) {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[x + ym + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x10;
-                            nxtfp = &mdpoints_[x + ym + zp];
-                            enqueueIfUndefined(nxtfp, x, ym, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x08;
-
-            if (yp < mmax_m_xy) {
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x01 | 0x02;
-                    nxtfp = &mdpoints_[x + yp + zp];
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x80 | 0x02;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
-                        sdirl |= 0x01;
-                    }
-                    nxtfp = &mdpoints_[x + yp + z];
-                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                } else {
-                    sdirmr |= 0x80 | 0x02;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
-                        || upper_s == SurfaceType::kSlopeWE))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x01;
-                            nxtfp = &mdpoints_[x + yp + zp];
-                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x80 | 0x02;
-            sdirm &= 0xFF ^ sdirmr;
-
-            // edges
-            if (xp < mmax_x_) {
-                if (ym >= 0 && (sdirm & 0x08) != 0) {
-                    nxtfp = &mdpoints_[xp + ym + zp];
-                    this_s = mtsurfaces_[xp + ym + z];
-                    upper_s = mtsurfaces_[xp + ym + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x08;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xp, ym, zp, vtodefine);
-                    }
-                }
-
-                if (yp < mmax_m_xy && (sdirm & 0x02) != 0) {
-                    nxtfp = &mdpoints_[xp + yp + zp];
-                    this_s = mtsurfaces_[xp + yp + z];
-                    upper_s = mtsurfaces_[xp + yp + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x02;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xp, yp, z, vtodefine);
-                    }
-                }
-            }
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kTrainPlatformEW:
-            cfp->flags = kWalkable;
-            cfp->flags |= kSafeWalk;
-            if (zm >= 0) {
-                mdpoints_[x + y + zm].flags = kNonWalkable;
-                if (ym >= 0) {
-                    this_s = mtsurfaces_[x + ym + zm];
-                    upper_s = mtsurfaces_[x + ym + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x10;
-                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeSN) {
-                        nxtfp = &mdpoints_[x + ym + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[x + ym + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x10;
-                            enqueueIfUndefined(nxtfp, x, ym, z, vtodefine);
-                        }
-                    }
-                }
-                if (xm >= 0) {
-                    this_s = mtsurfaces_[xm + y + zm];
-                    upper_s = mtsurfaces_[xm + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x40;
-                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeWE) {
-                        nxtfp = &mdpoints_[xm + y + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[xm + y + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x40;
-                            enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                        }
-                    }
-                }
-                if (xp < mmax_x_) {
-                    this_s = mtsurfaces_[xp + y + zm];
-                    upper_s = mtsurfaces_[xp + y + z];
-                    if (SurfaceUtils::isFlatSurface(this_s)) {
-                        nxtfp = &mdpoints_[xp + y + z];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x04;
-                            enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                        }
-                    } else if (SurfaceUtils::isStairs(upper_s) && upper_s != SurfaceType::kSlopeEW) {
-                        nxtfp = &mdpoints_[xp + y + z];
-                        this_s = upper_s;
-                        upper_s = mtsurfaces_[xp + y + zp];
-                        if (SurfaceUtils::isTraversable(this_s, upper_s)) {
-                            sdirl |= 0x04;
-                            enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                        }
-                    }
-                }
-            }
-
-            if (xm >=0) {
-                this_s = mtsurfaces_[xm + y + z];
-                upper_s = mtsurfaces_[xm + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x40 | 0x80;
-                    nxtfp = &mdpoints_[xm + y + zp];
-                    enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x20 | 0x80;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS || this_s == SurfaceType::kSlopeEW){
-                        sdirl |= 0x40;
-                    }
-                    nxtfp = &mdpoints_[xm + y + z];
-                    enqueueIfUndefined(nxtfp, xm, y, z, vtodefine);
-                } else {
-                    sdirmr |= 0x20 | 0x80;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
-                        || upper_s == SurfaceType::kSlopeWE))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[xm + y + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x40;
-                            nxtfp = &mdpoints_[xm + y + zp];
-                            enqueueIfUndefined(nxtfp, xm, y, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x20 | 0x80;
-
-            if (xp < mmax_x_) {
-                this_s = mtsurfaces_[xp + y + z];
-                upper_s = mtsurfaces_[xp + y + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x02 | 0x04;
-                    nxtfp = &mdpoints_[xp + y + zp];
-                    enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x02 | 0x08;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeNS
-                        || this_s == SurfaceType::kSlopeWE)
-                    {
-                        sdirl |= 0x04;
-                    }
-                    nxtfp = &mdpoints_[xp + y + z];
-                    enqueueIfUndefined(nxtfp, xp, y, z, vtodefine);
-                } else {
-                    sdirmr |= 0x02 | 0x08;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeSN || upper_s == SurfaceType::kSlopeNS
-                        || upper_s == SurfaceType::kSlopeEW))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[xp + y + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x04;
-                            nxtfp = &mdpoints_[xp + y + zp];
-                            enqueueIfUndefined(nxtfp, xp, y, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x02 | 0x08;
-
-            if (yp < mmax_m_xy) {
-                this_s = mtsurfaces_[x + yp + z];
-                upper_s = mtsurfaces_[x + yp + zp];
-                if (SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s, upper_s))
-                {
-                    sdirm |= 0x80 | 0x01 | 0x02;
-                    nxtfp = &mdpoints_[x + yp + zp];
-                    enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                } else if (SurfaceUtils::isStairs(this_s) && SurfaceUtils::isTraversable(this_s,
-                    upper_s))
-                {
-                    sdirmr |= 0x80 | 0x02;
-                    if (this_s == SurfaceType::kSlopeSN || this_s == SurfaceType::kSlopeEW || this_s == SurfaceType::kSlopeWE) {
-                        sdirl |= 0x01;
-                    }
-                    nxtfp = &mdpoints_[x + yp + z];
-                    enqueueIfUndefined(nxtfp, x, yp, z, vtodefine);
-                } else {
-                    sdirmr |= 0x80 | 0x02;
-                    if (zp + mmax_m_xy < mmax_m_all
-                        && (upper_s == SurfaceType::kSlopeNS || upper_s == SurfaceType::kSlopeEW
-                        || upper_s == SurfaceType::kSlopeWE))
-                    {
-                        if (SurfaceUtils::isTraversable(upper_s,
-                            mtsurfaces_[x + yp + (zp + mmax_m_xy)]))
-                        {
-                            sdirm |= 0x01;
-                            nxtfp = &mdpoints_[x + yp + zp];
-                            enqueueIfUndefined(nxtfp, x, yp, zp, vtodefine);
-                        }
-                    }
-                }
-            } else
-                sdirmr |= 0x80 | 0x02;
-            sdirm &= 0xFF ^ sdirmr;
-
-            // edges
-            if (yp < mmax_m_xy) {
-                if (xm >= 0 && (sdirm & 0x80) != 0) {
-                    nxtfp = &mdpoints_[xm + yp + zp];
-                    this_s = mtsurfaces_[xm + yp + z];
-                    upper_s = mtsurfaces_[xm + yp + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x80;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xm, yp, zp, vtodefine);
-                    }
-                }
-                if (xp < mmax_x_ && (sdirm & 0x02) != 0) {
-                    nxtfp = &mdpoints_[xp + yp + zp];
-                    this_s = mtsurfaces_[xp + yp + z];
-                    upper_s = mtsurfaces_[xp + yp + zp];
-                    if (!(SurfaceUtils::isFlatSurface(this_s) && SurfaceUtils::isTraversable(this_s,
-                        upper_s)))
-                    {
-                        sdirm &= 0xFF ^ 0x02;
-                    } else {
-                        enqueueIfUndefined(nxtfp, xp, yp, zp, vtodefine);
-                    }
-                }
-            }
-
-            cfp->dirsSame = sdirm;
-            cfp->dirsAbove = sdirh;
-            cfp->dirsBelow = sdirl;
-
-            break;
-        case SurfaceType::kUnknown:
-            LOG(Log::k_FLG_GAME, "Mission", "classifyTile()", ("Unknown surface"));
-            break;
-    }
-}
-
 bool Mission::findReachableTileFromBase(TilePoint &basePt) {
     for (int z = mmax_z_ - 1; z >= 0; z--) {
         TilePoint candidate = p_map_->projectToZLevel(basePt, z);
@@ -2242,8 +1053,8 @@ bool Mission::findReachableTileFromBase(TilePoint &basePt) {
         
         int tileIndex = getTileIndex(candidate);
         
-        // Try to find reachable position at current Z level
-        if (isTileReachable(tileIndex)) {
+        // Try to find a walkable position at the current Z level
+        if (isTileWalkable(tileIndex)) {
             TilePoint adjusted = adjustPositionForSurface(candidate, tileIndex);
             if (adjusted.isValid()) {
                 basePt = adjusted;
@@ -2413,7 +1224,7 @@ TilePoint Mission::tryAdjacentTile(const TilePoint &point, int deltaX, int delta
     int adjacentIndex = adjacentTx + adjacentTy * mmax_x_ + point.tz * mmax_m_xy;
     
     // Check if adjacent tile is reachable and has the same slope type
-    if (isTileReachable(adjacentIndex) && 
+    if (isTileWalkable(adjacentIndex) && 
         mtsurfaces_[adjacentIndex] == expectedSurfaceType) {
         return TilePoint(adjacentTx, adjacentTy, point.tz, newOffsetX, newOffsetY);
     }
@@ -2433,7 +1244,7 @@ TilePoint Mission::tryProjectOntoLowerSlope(const TilePoint &point) {
     
     int lowerIndex = point.tx + point.ty * mmax_x_ + lowerZ * mmax_m_xy;
     
-    if (!isTileReachable(lowerIndex)) {
+    if (!isTileWalkable(lowerIndex)) {
         return TilePoint::invalid();
     }
     
@@ -2517,8 +1328,8 @@ bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
 
     do {
         if (inc_z < mmax_z_) {
-            if ((mdpoints_[mtp.tx + mtp.ty * mmax_x_
-                + inc_z * mmax_m_xy].flags & kWalkable) == kWalkable)
+            if (isTileWalkable(mtp.tx + mtp.ty * mmax_x_
+                + inc_z * mmax_m_xy))
             {
                 mtp.tz = inc_z;
                 found = true;
@@ -2527,8 +1338,8 @@ bool Mission::getWalkableClosestByZ(TilePoint &mtp) {
             inc_z++;
         }
         if (dec_z >= 0) {
-            if ((mdpoints_[mtp.tx + mtp.ty * mmax_x_
-                + dec_z * mmax_m_xy].flags & kWalkable) == kWalkable)
+            if (isTileWalkable(mtp.tx + mtp.ty * mmax_x_
+                + dec_z * mmax_m_xy))
             {
                 mtp.tz = dec_z;
                 found = true;
@@ -3458,18 +2269,44 @@ int Mission::getTileIndex(const TilePoint &point) const {
 }
 
 /**
- * Checks if a tile at the given index is marked as reachable (ie walkable and with a path to it).
+ * Tells whether the tile at the given index is a walkable surface, using the
+ * static surface data (the original walkdata plus the large-door patches). This
+ * replaces FreeSynd's flood-fill `kWalkable` flag (inventory E2): a tile is
+ * walkable when its surface (or, for an empty column, the surface below) is a
+ * flat surface or stairs and the tile above does not block it (it is empty or a
+ * roof). The reachability filter is gone, so a click is accepted for any
+ * walkable tile and the movement primitives handle the obstacles.
  */
-bool Mission::isTileReachable(int tileIndex) const {
-    return (mdpoints_[tileIndex].flags & kWalkable) == kWalkable;
+bool Mission::isTileWalkable(int tileIndex) const {
+    if (mtsurfaces_ == nullptr || tileIndex < 0
+            || tileIndex >= mmax_x_ * mmax_y_ * mmax_z_) {
+        return false;
+    }
+    const int z = tileIndex / mmax_m_xy;
+    const SurfaceType surface = mtsurfaces_[tileIndex];
+    if (surface == SurfaceType::kEmpty) {
+        // An empty tile (e.g. a large door patched to kEmpty) is passable when
+        // the tile below is traversable and this empty tile does not block it.
+        if (z == 0) {
+            return false;
+        }
+        return SurfaceUtils::isTraversable(mtsurfaces_[tileIndex - mmax_m_xy],
+            SurfaceType::kEmpty);
+    }
+    // A tile with no tile above cannot be walked on (the flood fill marked it
+    // non-walkable too).
+    if (z + 1 >= mmax_z_) {
+        return false;
+    }
+    return SurfaceUtils::isTraversable(surface, mtsurfaces_[tileIndex + mmax_m_xy]);
 }
 
-bool Mission::isTileReachableAt(int tx, int ty, int tz) const {
-    if (mdpoints_ == nullptr || tx < 0 || ty < 0 || tz < 0
+bool Mission::isTileWalkableAt(int tx, int ty, int tz) const {
+    if (mtsurfaces_ == nullptr || tx < 0 || ty < 0 || tz < 0
             || tx >= mmax_x_ || ty >= mmax_y_ || tz >= mmax_z_) {
         return false;
     }
-    return isTileReachable(tx + ty * mmax_x_ + tz * mmax_m_xy);
+    return isTileWalkable(tx + ty * mmax_x_ + tz * mmax_m_xy);
 }
 
 bool Mission::isWalkableAt(const WorldPoint &pos, const WorldPoint &objectPos,

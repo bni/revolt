@@ -431,14 +431,19 @@ public:
     //! The computer-player (rival syndicate) AI turn loop.
     CPManager &cpManager() { return cp_manager_; }
 
-    //! Build the walkability graph used for pedestrian pathfinding.
+    /*!
+     * Builds the static surface data (the original walkdata plus the large-door
+     * patches) and the static spatial grid. It no longer builds FreeSynd's
+     * flood-fill reachability graph: the original has no such graph and lets
+     * the movement primitives (`person_colide`) handle obstacles (inventory E2).
+     */
     bool buildNavigationGraph();
     void clrNavigationGraph();
-    //! Return true if we can find a tile that is reachable by ped
+    //! Return true if we can find a walkable tile from the given base point.
     bool findReachableTileFromBase(TilePoint &mtp);
     bool getWalkableClosestByZ(TilePoint &mtp);
-    //! Exposed for tests: the flood-fill `kWalkable` flag at a tile.
-    bool isTileReachableAt(int tx, int ty, int tz) const;
+    //! Exposed for tests: whether the tile is a walkable surface.
+    bool isTileWalkableAt(int tx, int ty, int tz) const;
 
     /*!
      * @brief Adjusts a clicked sub-tile position onto an isometric slope.
@@ -573,14 +578,10 @@ public:
     bool findShootableTileFromBase(TilePoint &basePt);
     ///@}
 
-    // map-directions points
-    FloodNode *mdpoints_;
-    // for copy in pathfinding
-    FloodNode *mdpoints_cp_;
     // initialized in set_map, used for in-class calculations
     // map maximum x,y,z values
     int mmax_x_, mmax_y_, mmax_z_;
-    // initialized in buildNavigationGraph, used for in-class calculations
+    // mmax_x_ * mmax_y_, the per-level stride (initialized in set_map)
     int mmax_m_xy;
     //! Level wind vector and its wandering direction/magnitude, matching
     //! the original globals `level__Worlds`/`data_9bc72` (vector) and
@@ -594,7 +595,9 @@ protected:
     void buildSurfaces();
     SurfaceType surfaceAt(int x, int y, int z) const;
     int getTileIndex(const TilePoint &point) const;
-    bool isTileReachable(int tileIndex) const;
+    //! Whether the tile's static surface is walkable (replaces the removed
+    //! flood-fill `kWalkable` flag).
+    bool isTileWalkable(int tileIndex) const;
     //! Apply one player order packet to one selected agent (process_action mirror).
     void applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, int memberIndex);
 
@@ -602,17 +605,6 @@ protected:
     void buildDynamicSpatialGrid();
     //! Insert an object into all cells of a spatial grid that its bounding box overlaps
     void insertIntoSpatialGrid(std::vector<std::vector<MapObject*>>& grid, MapObject* obj);
-
-    //! Run a flood fill of the walkability graph from a single seed tile.
-    void floodFillFromSeed(const TilePoint &seed);
-    /*! @brief fp is undefined, mark it as pending and push raw tile coords onto the flood-fill queue.
-     * x is a raw tile index; y and z are stride-multiplied (y*mmax_x_ and z*mmax_m_xy).*/
-    void enqueueIfUndefined(FloodNode *fp, int x, int y, int z, std::vector<WorldPoint>& queue);
-    //! Classify a single tile during the flood-fill pass of buildNavigationGraph().
-    void classifyTile(int x, int y, int z,
-                      int xm, int xp, int ym, int yp, int zm, int zp,
-                      SurfaceType this_s, int mmax_m_all,
-                      FloodNode* cfp, std::vector<WorldPoint>& vtodefine);
 
     //! Selects the two best-ranked weapons from a list.
     std::pair<int, int> findTopTwoWeapons(const std::vector<Weapon*>& weapons);

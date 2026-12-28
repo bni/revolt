@@ -1138,3 +1138,38 @@ TEST_CASE( "CPDestroyVehicle uses the original vehicle shot path", "[kernel][cpa
         REQUIRE( pPed->isUsingWeapon() );
     }
 }
+
+TEST_CASE( "the CP gate leaves a computer player to the turn engine", "[kernel][cpai]" ) {
+    SECTION( "a CP-controlled agent neither scans nor fires on its own" ) {
+        MissionScenario scenario;
+        PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        // Original InitAComputerPlayer (0x15660): person[0x1d] |= 0x10, which
+        // the sensor (func_318fe 0x318fe) skips. A CP ped is driven only by
+        // process_computer_players (0x15b10) / CPDoTurn (0x15c60).
+        pEnemy->setCPControlled(true);
+
+        scenario.advance(2000);
+
+        REQUIRE( pEnemy->trackedThreats().size() == 0 );
+        REQUIRE( pEnemy->targetPerson() == nullptr );
+        REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+        REQUIRE_FALSE( pEnemy->trackedThreats().contains(pAgent) );
+    }
+
+    SECTION( "the same ped engages when its CP turn runs" ) {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(7, 10);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        pEnemy->setCPControlled(true);
+
+        CPObjective obj;
+        obj.owner = kCPObjectiveAnyOwner;
+        obj.type = fs_knl::kCPObjType7;
+        runCPTurn(scenario, pEnemy, obj);
+
+        REQUIRE( pEnemy->isUsingWeapon() );
+    }
+}
