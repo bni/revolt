@@ -420,6 +420,37 @@ TEST_CASE( "A roof does not hide the floor below", "[kernel][mission]" ) {
     REQUIRE( mission.isTileWalkableAt(6, 5, MissionScenario::kWalkLevel) );
 }
 
+/*!
+ * The move click resolves through the original `click_map` (0x11ea0) /
+ * `func_4a336` ray-cast: the port marches the isometric view ray and keeps the
+ * first solid surface, so a wall in front of the clicked ground occludes it.
+ * The same cursor tile is used by the shoot order.
+ */
+TEST_CASE( "A map click stops at the first solid surface", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(5, 5);
+    fs_knl::Mission &mission = scenario.mission();
+
+    SECTION( "open ground resolves to the ground tile" ) {
+        fs_knl::TilePoint click(5, 5, 0, 128, 128);
+        REQUIRE( mission.clickTileFromBase(click) );
+        REQUIRE( click.tx == 5 );
+        REQUIRE( click.ty == 5 );
+        REQUIRE( click.tz == MissionScenario::kWalkLevel );
+    }
+
+    SECTION( "a wall in front occludes the ground behind it" ) {
+        // The view ray from (5,5) at z=0 goes up-right (half a tile per Z
+        // level): at z=2 it is over (6,6). The wall stands on the ground at
+        // (6,6,1), so the ray hits it before the ground at (5,5,1).
+        scenario.addWall(6, 6, 1);
+        fs_knl::TilePoint click(5, 5, 0, 128, 128);
+        REQUIRE( mission.clickTileFromBase(click) );
+        REQUIRE( click.tx == 6 );
+        REQUIRE( click.ty == 6 );
+    }
+}
+
 TEST_CASE( "A roof is a flat walkable surface that keeps the room below open", "[kernel][mission]" ) {
     using fs_knl::SurfaceType;
     using fs_knl::SurfaceUtils;

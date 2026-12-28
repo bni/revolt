@@ -439,8 +439,17 @@ public:
      */
     bool buildNavigationGraph();
     void clrNavigationGraph();
-    //! Return true if we can find a walkable tile from the given base point.
-    bool findReachableTileFromBase(TilePoint &mtp);
+    /*!
+     * Resolves a map click to a tile: the port of the original `click_map`
+     * (0x11ea0) -> `func_4a336`, a DDA ray-march along the isometric view
+     * direction that stops at the first solid surface (occlusion). The same
+     * cursor tile feeds the move and the shoot orders, as in the original.
+     * \param basePt In: the clicked point (`Map::screenToTilePoint`); out: the
+     *     resolved tile.
+     * \return true when a surface was hit.
+     */
+    bool clickTileFromBase(TilePoint &basePt);
+    //! Nearest walkable tile around the given point's Z (minimap click).
     bool getWalkableClosestByZ(TilePoint &mtp);
     //! Exposed for tests: whether the tile is a walkable surface.
     bool isTileWalkableAt(int tx, int ty, int tz) const;
@@ -575,7 +584,6 @@ public:
         int x, int y, int z, int rx, int ry, int rz);
     //! Returns all dynamic objects present at tile this tick.
     const std::vector<MapObject*>& getObjectsAtTile(const TilePoint & tile) const;
-    bool findShootableTileFromBase(TilePoint &basePt);
     ///@}
 
     // initialized in set_map, used for in-class calculations
@@ -617,12 +625,6 @@ protected:
     void finalizeTile(TilePoint tempTile, TilePoint &pLocT);
     void finalizeDefault(TilePoint &tempTile, TilePoint &pLocT);
 
-    TilePoint adjustPositionForSurface(const TilePoint &point, int tileIndex);
-    TilePoint tryProjectOntoLowerSlope(const TilePoint &point);
-    TilePoint projectOntoSlopeSN(const TilePoint &point, int lowerZ);
-    TilePoint projectOntoSlopeNS(const TilePoint &point, int lowerZ);
-    TilePoint projectOntoSlopeEW(const TilePoint &point, int lowerZ);
-    TilePoint projectOntoSlopeWE(const TilePoint &point, int lowerZ);
     TilePoint tryAdjacentTile(const TilePoint &point, int deltaX, int deltaY,
                              int newOffsetX, int newOffsetY, 
                              SurfaceType expectedSurfaceType);

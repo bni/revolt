@@ -1033,70 +1033,6 @@ void Mission::buildSurfaces() {
     }
 }
 
-/*!
- * Resolves a clicked point to a walkable tile: it scans the Z levels top-down
- * and keeps the first walkable surface, adjusting the sub-tile position for
- * slopes. This is the click-destination resolution only; it no longer filters
- * on reachability (the flood-fill graph was removed, inventory E2), so any
- * walkable tile is accepted and the movement primitives handle the obstacles.
- */
-bool Mission::findReachableTileFromBase(TilePoint &basePt) {
-    for (int z = mmax_z_ - 1; z >= 0; z--) {
-        TilePoint candidate = p_map_->projectToZLevel(basePt, z);
-        
-        if (!p_map_->isWithinMapBounds(candidate)) {
-            if (candidate.tz < 0 || candidate.tx < 0 || candidate.ty < 0) {
-                break; // Out of bounds below/behind, stop searching
-            }
-            continue; // Out of bounds above/ahead, try next Z level
-        }
-        
-        int tileIndex = getTileIndex(candidate);
-        
-        // Try to find a walkable position at the current Z level
-        if (isTileWalkable(tileIndex)) {
-            TilePoint adjusted = adjustPositionForSurface(candidate, tileIndex);
-            if (adjusted.isValid()) {
-                basePt = adjusted;
-                return true;
-            }
-        }
-        
-        // Try to find walkable position on slope at Z-1 level
-        if (z > 0) {
-            TilePoint onLowerSlope = tryProjectOntoLowerSlope(candidate);
-            if (onLowerSlope.isValid()) {
-                basePt = onLowerSlope;
-                return true;
-            }
-        }
-    }
-    
-    return false;
-}
-
-/**
- * Adjusts the position within a tile based on its surface type (flat or sloped).
- * Returns an invalid TilePoint if the position cannot be adjusted to be walkable.
- */
-TilePoint Mission::adjustPositionForSurface(const TilePoint &point, int tileIndex) {
-    SurfaceType surfaceType = mtsurfaces_[tileIndex];
-    
-    switch (surfaceType) {
-        case SurfaceType::kSlopeSN:
-            return adjustForSlopeSN(point);
-        case SurfaceType::kSlopeNS:
-            return adjustForSlopeNS(point);
-        case SurfaceType::kSlopeEW:
-            return adjustForSlopeEW(point);
-        case SurfaceType::kSlopeWE:
-            return adjustForSlopeWE(point);
-        default:
-            // Flat surface or other walkable type - position is valid as-is
-            return point;
-    }
-}
-
 /**
  * Adjusts position for South-to-North slope (rises northward).
  */
@@ -1117,8 +1053,8 @@ TilePoint Mission::adjustForSlopeSN(const TilePoint &point) {
 /**
  * Adjusts position for North-to-South slope (rises southward).
  * The first half (oy < 128) is sheared along the +X direction; the southern
- * half (oy >= 128) uses the same projection as `projectOntoSlopeNS` /
- * `findShootableTileFromBase`, which can also overflow into the -X tile.
+ * half (oy >= 128) uses the same projection as `clickTileFromBase`, which can
+ * also overflow into the -X tile.
  */
 TilePoint Mission::adjustForSlopeNS(const TilePoint &point) {
     if (point.oy < 128) {
@@ -1154,8 +1090,8 @@ TilePoint Mission::adjustForSlopeNS(const TilePoint &point) {
 /**
  * Adjusts position for East-to-West slope (rises westward).
  * The first half (ox < 128) is sheared along the +Y direction; the eastern
- * half (ox >= 128) uses the same projection as `projectOntoSlopeEW` /
- * `findShootableTileFromBase`, which can also overflow into the -Y tile.
+ * half (ox >= 128) uses the same projection as `clickTileFromBase`, which can
+ * also overflow into the -Y tile.
  */
 TilePoint Mission::adjustForSlopeEW(const TilePoint &point) {
     if (point.ox < 128) {
@@ -1227,94 +1163,6 @@ TilePoint Mission::tryAdjacentTile(const TilePoint &point, int deltaX, int delta
     if (isTileWalkable(adjacentIndex) && 
         mtsurfaces_[adjacentIndex] == expectedSurfaceType) {
         return TilePoint(adjacentTx, adjacentTy, point.tz, newOffsetX, newOffsetY);
-    }
-    
-    return TilePoint::invalid();
-}
-
-/**
- * Attempts to project the point onto a slope at Z-1 level.
- * This handles cases where the character is "above" a sloped surface.
- */
-TilePoint Mission::tryProjectOntoLowerSlope(const TilePoint &point) {
-    int lowerZ = point.tz - 1;
-    if (lowerZ < 0) {
-        return TilePoint::invalid();
-    }
-    
-    int lowerIndex = point.tx + point.ty * mmax_x_ + lowerZ * mmax_m_xy;
-    
-    if (!isTileWalkable(lowerIndex)) {
-        return TilePoint::invalid();
-    }
-    
-    SurfaceType surfaceType = mtsurfaces_[lowerIndex];
-    
-    switch (surfaceType) {
-        case SurfaceType::kSlopeSN:
-            return projectOntoSlopeSN(point, lowerZ);
-        case SurfaceType::kSlopeNS:
-            return projectOntoSlopeNS(point, lowerZ);
-        case SurfaceType::kSlopeEW:
-            return projectOntoSlopeEW(point, lowerZ);
-        case SurfaceType::kSlopeWE:
-            return projectOntoSlopeWE(point, lowerZ);
-        default:
-            return TilePoint::invalid();
-    }
-}
-
-/**
- * Projects point onto South-to-North slope at lower Z level.
- */
-TilePoint Mission::projectOntoSlopeSN(const TilePoint &point, int lowerZ) {
-    int projectedY = point.oy * 2 / 3;
-    int projectedX = point.ox - projectedY / 2;
-    
-    if (projectedX >= 0) {
-        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
-    }
-    
-    return TilePoint::invalid();
-}
-
-/**
- * Projects point onto North-to-South slope at lower Z level.
- */
-TilePoint Mission::projectOntoSlopeNS(const TilePoint &point, int lowerZ) {
-    int projectedY = (point.oy - 128) * 2;
-    int projectedX = point.ox + projectedY / 2 - 128;
-    
-    if (projectedY >= 0 && projectedX >= 0 && projectedX < 256) {
-        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
-    }
-    
-    return TilePoint::invalid();
-}
-
-/**
- * Projects point onto East-to-West slope at lower Z level.
- */
-TilePoint Mission::projectOntoSlopeEW(const TilePoint &point, int lowerZ) {
-    int projectedX = (point.ox - 128) * 2;
-    int projectedY = point.oy + projectedX / 2 - 128;
-    
-    if (projectedX >= 0 && projectedY >= 0 && projectedY < 256) {
-        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
-    }
-    
-    return TilePoint::invalid();
-}
-
-/**
- * Projects point onto West-to-East slope at lower Z level.
- */
-TilePoint Mission::projectOntoSlopeWE(const TilePoint &point, int lowerZ) {
-    int projectedX = point.ox * 2 / 3;
-    int projectedY = point.oy - projectedX / 2;
-    
-    if (projectedY >= 0) {
-        return TilePoint(point.tx, point.ty, lowerZ, projectedX, projectedY);
     }
     
     return TilePoint::invalid();
@@ -2083,12 +1931,17 @@ SurfaceType Mission::surfaceAt(int x, int y, int z) const
 
 
 /*!
- * Finds the first visible tile that the player has clicked on when shooting.
- * Starts with the highest tile and decrease the tz coord until reaching zero.
- * @param basePt 
- * @return 
+ * Resolves a map click to a tile: the port of the original `click_map`
+ * (0x11ea0) -> `func_4a336`. The mouse is projected along the isometric view
+ * direction and the first solid surface is kept (occlusion): it starts at the
+ * highest tile and decreases tz until a solid surface or slope is found, then
+ * adjusts the sub-tile position. The same cursor tile feeds the move and the
+ * shoot orders, as in the original.
+ * \param basePt In: the clicked point (`Map::screenToTilePoint`); out: the
+ *     resolved tile.
+ * \return true when a surface was hit.
  */
-bool Mission::findShootableTileFromBase(TilePoint &basePt) {
+bool Mission::clickTileFromBase(TilePoint &basePt) {
     bool gotIt = false;
     TilePoint candidate;
 

@@ -664,7 +664,7 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
             default:
                 break;
             }
-        } else if (mission_->findReachableTileFromBase(mapPt)) {
+        } else if (mission_->clickTileFromBase(mapPt)) {
             selection_.moveTo(mapPt);
         }
     } else if (button == kMouseRightButton) {
@@ -756,7 +756,7 @@ bool GameplayMenu::getAimedAt(fs_knl::TilePoint &basePt, fs_knl::ShootableMapObj
         locationSet = true;
     } else {
         // Player is shooting on the ground
-        if (mission_->findShootableTileFromBase(basePt)) {
+        if (mission_->clickTileFromBase(basePt)) {
             locationSet = true;
         }
     }
