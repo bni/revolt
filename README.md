@@ -109,7 +109,6 @@ Run `./revolt --help` for the available command-line options. Parameters:
 * [SDL3](https://github.com/libsdl-org/SDL)
 * [SDL3_image](https://github.com/libsdl-org/SDL_image)
 * [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer)
-* [libpng](https://github.com/pnggroup/libpng)
 
 ### Optional
 * [Catch2](https://github.com/catchorg/Catch2)
@@ -130,10 +129,9 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Remove libpng dependency?
 * The original unlocks neighbours on the world map, which this port does not yet model.
-* Enable cheats from user.conf
 * Make list of cli options and user.conf settings, specify which option can be set where
+* Enable cheats from user.conf
 * Using any cheat unlocks all missions on the map.
 * Special cheat that equips your agents with reasable mods and weapons that you could have at that point in the campaign (depending on mission selected).
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.

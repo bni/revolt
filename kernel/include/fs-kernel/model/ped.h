@@ -850,6 +850,13 @@ public:
     void setHostileCombat(bool val) { hostileCombat_ = val; }
 
     /*!
+     * @brief Runs the guard combat state (`person_intel` 0x31830 guard
+     * branch): a guard warns (GIVE_WARNING 0x22) and then runs
+     * FOLLOW_AND_ATTACK (0x20), walking up to the threat while shooting.
+     */
+    void guardTick(uint32_t elapsed, Mission *pMission);
+
+    /*!
      * @brief Runs the police combat state (GIVE_WARNING / follow-and-shoot),
      * folded from the former `PoliceBehaviourComponent`.
      */
@@ -884,6 +891,12 @@ private:
     PedInstance *policeFindArmedPedNotPolice(Mission *pMission);
     //! Initiates the process of following and shooting at a target.
     void policeFollowAndShootTarget(Mission *pMission, PedInstance *pArmedGuy);
+
+    //! Enters GIVE_WARNING then installs the follow-and-shoot action chain.
+    void warnAndFollowTarget(PedInstance *pTarget, Mission *pMission,
+        bool playAlarm, ShotKind shotKind);
+    //! Guard engagement: warns (GIVE_WARNING) then follows and shoots.
+    void guardEngage(PedInstance *pTarget);
 
 
     //! Makes the ped follow and shoot at the given target.

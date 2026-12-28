@@ -107,7 +107,6 @@ public:
     //! Return the id of the sprite
     size_t id() { return id_; }
 
-    void loadSpriteFromPNG(const char *filename);
     bool loadSprite(uint8_t *tabData, uint8_t *spriteData, int offset,
             bool rle = false);
     uint8_t * loadSprite(const uint8_t * spritesData, SpriteTabEntry entry, bool rle);

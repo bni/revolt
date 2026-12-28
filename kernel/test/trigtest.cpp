@@ -510,6 +510,36 @@ TEST_CASE( "quick_decide_on_hug_direction stores the hug state",
     REQUIRE( newHeading == 0x00 );
 }
 
+/*!
+ * `stepToward` is fn_S_PERSON_FOLLOW_AND_ATTACK's movement. When a wall blocks
+ * the step it must enter the HUG state (quick_decide_on_hug_direction + do_a_hug)
+ * and slide along the wall, not stand against it.
+ */
+TEST_CASE( "stepToward slides along a wall instead of stopping",
+        "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    // A wall directly east of the ped, and a destination beyond it.
+    scenario.addWall(6, 5, MissionScenario::kWalkLevel);
+    pPed->setOffX(250);
+    pPed->setDirection(0x40);  // east, into the wall
+    fs_knl::WorldPoint dest(pPed->position());
+    dest.x += 0x400;
+
+    fs_knl::WorldPoint start(pPed->position());
+    for (int i = 0; i < 12; ++i) {
+        pPed->stepToward(&mission, dest, 0xa);
+    }
+    fs_knl::WorldPoint end(pPed->position());
+
+    // The ped must have hugged (its y moved along the wall), not stayed put.
+    REQUIRE( end.y != start.y );
+    // And it must not have walked through the wall.
+    REQUIRE( end.x < 6 * 256 );
+}
+
 TEST_CASE( "there_is_a_road_here tests the column type", "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::Mission &mission = scenario.mission();

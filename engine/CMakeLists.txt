@@ -82,7 +82,6 @@ set(SOURCE_LIST
     )
 
 
-find_package (PNG REQUIRED)
 find_package (CLI11 REQUIRED)
 
 # This is the main library for this directory
@@ -92,7 +91,7 @@ add_library(Revolt::Engine ALIAS fs_engine)
 # We need this directory, and users of our library will need it too
 target_include_directories(fs_engine PUBLIC include)
 
-target_link_libraries(fs_engine PRIVATE Revolt::Utils PNG::PNG CLI11::CLI11 utf8cpp)
+target_link_libraries(fs_engine PRIVATE Revolt::Utils CLI11::CLI11 utf8cpp)
 target_link_libraries(fs_engine INTERFACE CLI11::CLI11 utf8cpp)
 
 find_package (SDL3 CONFIG REQUIRED)

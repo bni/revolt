@@ -455,15 +455,20 @@ void PedInstance::executePersonState(uint32_t elapsed, Mission *pMission) {
         newStatePerson();
     }
 
-    // Hostile combat (GUARD_AREA / FOLLOW_AND_ATTACK) is now a ped state handler.
-    // A computer-controlled ped (person[0x1d] & 0x10, InitAComputerPlayer
-    // 0x15660) is driven only by the CP turn engine (process_computer_players
-    // 0x15b10 / CPDoTurn 0x15c60 / CPShootPerson 0x163f0); the sensor
-    // (func_318fe) skips that flag, so the folded hostile tick must not run for
-    // it. Non-CP agents (the player's) and guards keep the fold, which is the
-    // port's implementation of the sensor + GUARD_AREA/FOLLOW_AND_ATTACK states.
+    // Hostile combat is now a ped state handler. A computer-controlled ped
+    // (person[0x1d] & 0x10, InitAComputerPlayer 0x15660) is driven only by the
+    // CP turn engine (process_computer_players 0x15b10 / CPDoTurn 0x15c60 /
+    // CPShootPerson 0x163f0); the sensor (func_318fe) skips that flag, so the
+    // folded hostile tick must not run for it. Non-CP agents (the player's)
+    // keep the agent branch (GUARD_AREA); guards run the distinct guard branch
+    // of person_intel (GIVE_WARNING 0x22 then FOLLOW_AND_ATTACK 0x20), which
+    // walks up to the threat instead of firing in place.
     if (hasHostileCombat() && !cpControlled_) {
-        hostileTick(elapsed, pMission);
+        if (type_ == kPedTypeGuard) {
+            guardTick(elapsed, pMission);
+        } else {
+            hostileTick(elapsed, pMission);
+        }
     }
     // Police combat (GIVE_WARNING / follow-and-shoot) is a ped state handler too.
     if (type_ == kPedTypePolice) {
@@ -549,10 +554,11 @@ void PedInstance::hostileEngage(PedInstance *pTarget) {
     combatStatus_ = 1;  // engaging
     setTargetPerson(pTarget);
     stopAutonomousBurst();
-    // A guard stays in GUARD_AREA (fn_S_PERSON_GUARD_AREA 0x33120) and fires
-    // from where it stands; only an agent chases its target (FOLLOW_AND_ATTACK
-    // 0x337b0). The original GUARD_AREA has no follow step, so the guard must
-    // not walk up to the threat.
+    // The agent branch of person_intel (func_318fe 0x318fe) puts the agent in
+    // GUARD_AREA and it fires from where it stands. (Guards do NOT come here:
+    // PedInstance::guardTick runs their distinct person_intel branch, which
+    // warns and then runs FOLLOW_AND_ATTACK 0x337b0.) The port still installs
+    // the follow step for the agent so the engage chain can close the gap.
     const bool chases = (type_ == kPedTypeAgent);
     setNextStatePerson(chases ? kPersonStateFollowAndAttack : kPersonStateGuardArea);
     if (altAction_ == nullptr) {
@@ -720,40 +726,123 @@ PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
 }
 
 void PedInstance::policeFollowAndShootTarget(Mission *pMission, PedInstance *pArmedGuy) {
-    setTargetPerson(pArmedGuy);
+    // Police officers keep their short delay between two shots (kShotOrdered).
+    warnAndFollowTarget(pArmedGuy, pMission, true, kShotOrdered);
+    policeStatus_ = 2;  // follow and shoot
+}
+
+void PedInstance::warnAndFollowTarget(PedInstance *pTarget, Mission *pMission,
+        bool playAlarm, ShotKind shotKind) {
+    setTargetPerson(pTarget);
     setNextStatePerson(kPersonStateGiveWarning);
     // Original person_intel (0x31830) GIVE_WARNING entry: the alarm sample is
     // played and `data_55302` rearmed to 0xc8 only when the cooldown is zero.
     // The kernel cannot play audio, so it emits the warning event the menu
-    // turns into the alarm sample.
-    if (pMission != nullptr && pMission->requestPoliceAlarm()) {
+    // turns into the alarm sample. Guards do not play the police alarm.
+    if (playAlarm && pMission != nullptr && pMission->requestPoliceAlarm()) {
         EventManager::fire<PoliceWarningEmittedEvent>(0);
     }
     // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
     setStateTimer(getWarningDelayTicks());
-    policeStatus_ = 2;  // follow and shoot
     if (altAction_ == nullptr) {
-        addToAltActions(new WaitBeforeShootingAction(pArmedGuy));
-        addToAltActions(new FollowToShootAction(pArmedGuy));
-        // Police officers keep their short delay between two shots.
-        addToAltActions(new FireWeaponAction(pArmedGuy, kShotOrdered));
+        addToAltActions(new WaitBeforeShootingAction(pTarget));
+        addToAltActions(new FollowToShootAction(pTarget));
+        addToAltActions(new FireWeaponAction(pTarget, shotKind));
         addToAltActions(new ResetScriptedAction(Action::kActionAlt));
     } else {
         for (MovementAction *pAction = altAction_; pAction != nullptr; pAction = pAction->next()) {
             switch (pAction->type()) {
             case Action::kActTypeWaitShoot:
-                static_cast<WaitBeforeShootingAction *>(pAction)->setTarget(pArmedGuy);
+                static_cast<WaitBeforeShootingAction *>(pAction)->setTarget(pTarget);
                 break;
             case Action::kActTypeFollowToShoot:
-                static_cast<FollowToShootAction *>(pAction)->setTarget(pArmedGuy);
+                static_cast<FollowToShootAction *>(pAction)->setTarget(pTarget);
                 break;
             case Action::kActTypeFire:
-                static_cast<FireWeaponAction *>(pAction)->setTarget(pArmedGuy);
+                static_cast<FireWeaponAction *>(pAction)->setTarget(pTarget);
                 break;
             default:
                 break;
             }
         }
+    }
+    setCurrentActionWithSource(Action::kActionAlt);
+}
+
+void PedInstance::guardTick(uint32_t elapsed, Mission *pMission) {
+    // Original person_intel (0x31830) guard branch (jump_31cbc). Unlike an
+    // agent, which holds in GUARD_AREA (0x33120) and fires from where it
+    // stands, a guard enters GIVE_WARNING (0x22) and then FOLLOW_AND_ATTACK
+    // (0x20): it walks up to the threat while shooting. The scan is the shared
+    // `TrackedThreats` pass (`person_danger` + `func_318fe` candidates).
+    TrackedThreats &threats = trackedThreats();
+    threats.update(elapsed, pMission, this);
+
+    if (isInVehicle()) {
+        setTargetPerson(nullptr);
+        if (combatStatus_ != 0) {
+            stopAutonomousBurst();
+            hostileResumeDefaultActions();
+        }
+        return;
+    }
+
+    PedInstance *pTarget = targetPerson();
+    if (pTarget != nullptr && !pTarget->isDead()) {
+        // Still engaged: the follow-and-shoot action chain drives the fight.
+        // The original keeps `person[0x2a]` while the target is alive and does
+        // NOT re-run the sensor once it is in GIVE_WARNING/FOLLOW_AND_ATTACK
+        // (neither state is in vtable_31774), so a temporarily blocked line of
+        // sight must not make the guard give up the chase and walk back.
+        return;
+    }
+    if (pTarget != nullptr) {
+        // The target died: finish the current shot and resume the default.
+        hostileDisengage();
+        return;
+    }
+
+    if (!threats.isEmpty()) {
+        selectShootingWeaponWithAmmoIfEmptyHanded();
+        if (selectedWeapon() == nullptr) {
+            // Original: a guard with no shooting weapon runs away (state 0x1f).
+            setTargetPerson(threats.first());
+            setNextStatePerson(kPersonStateRunAway);
+            return;
+        }
+        guardEngage(threats.first());
+    } else if (combatStatus_ == 1) {
+        // No target and no threat left: finish the current shot and resume the
+        // default actions.
+        hostileDisengage();
+    } else if (combatStatus_ == 2 && currentAction_ == nullptr) {
+        // Disengaging: the post-shot wait action ended.
+        combatStatus_ = 3;
+    } else if (combatStatus_ == 3) {
+        hostileResumeDefaultActions();
+    }
+}
+
+void PedInstance::guardEngage(PedInstance *pTarget) {
+    // Original person_intel (0x31830) guard branch: a guard enters
+    // GIVE_WARNING (0x22) with `person[0x2c] = 30 - get_person_adrenlin(30)`
+    // and then runs FOLLOW_AND_ATTACK (0x20), which walks up to the target and
+    // fires with the `50 - get_person_adrenlin(50)` cadence.
+    combatStatus_ = 1;
+    setTargetPerson(pTarget);
+    stopAutonomousBurst();
+    setNextStatePerson(kPersonStateGiveWarning);
+    setStateTimer(getWarningDelayTicks());
+    if (altAction_ == nullptr) {
+        // The warning countdown is the first link of the chain, so the guard
+        // faces the target for the faithful delay before it starts to walk and
+        // shoot.
+        addToAltActions(new GiveWarningAction());
+        addToAltActions(new FollowToShootAction(pTarget));
+        addToAltActions(new FireWeaponAction(pTarget, kShotAutonomous));
+        addToAltActions(new ResetScriptedAction(Action::kActionAlt));
+    } else {
+        retargetAltActions(pTarget);
     }
     setCurrentActionWithSource(Action::kActionAlt);
 }
@@ -1997,15 +2086,42 @@ int PedInstance::stepAlongHeading(Mission *pMission, int heading, int maxStep) {
 
 void PedInstance::stepToward(Mission *pMission, const WorldPoint &destW, int hugTimer) {
     // fn_S_PERSON_FOLLOW_AND_ATTACK: face the target, step the speed stat along
-    // the heading and hug on collision (goto_angle + person_colide, no arrival).
+    // the heading and, when a wall blocks the way, run the HUG_RIGHT/HUG_LEFT
+    // state (`quick_decide_on_hug_direction` 0x306d0 + `do_a_hug` 0x30cc0) so
+    // the ped slides along the wall instead of stopping against it.
     WorldPoint pos(position());
     const int step = movementStep();
-    int heading = movement::getAngle(destW.x - pos.x, destW.y - pos.y);
     const bool forcePoint1 = walkProbeUsesPoint1();
+
+    if (isHugging()) {
+        if (!movement::doAHug(pMission, this, step, hugOffset_, destW)) {
+            stopHug();
+            return;
+        }
+        WorldPoint cursor = pos;
+        movement::gotoAngle(cursor, step, static_cast<uint8_t>(direction()));
+        int z = cursor.z;
+        movement::personColide(pMission, this, cursor.x, cursor.y, z);
+        return;
+    }
+
+    int heading = movement::getAngle(destW.x - pos.x, destW.y - pos.y);
+    // fn_S_PERSON_FOLLOW_AND_ATTACK stores the target heading in `person[0x1a]`
+    // at the top, before the collision test, so `quick_decide_on_hug_direction`
+    // quantizes that heading.
+    setDirection(heading);
     if (!movement::canWalkInDirection(pMission, pos, step,
             static_cast<uint8_t>(heading), forcePoint1)) {
         auto newHeading = static_cast<uint8_t>(heading);
-        movement::decideOnHugDirection(pMission, this, step, hugTimer, destW, newHeading);
+        int side = movement::quickDecideOnHugDirection(pMission, this, step,
+            hugTimer, destW, newHeading);
+        setDirection(newHeading);
+        if (side != 0) {
+            // A wall was found: enter the HUG state and stay put this tick, as
+            // the original does after `quick_decide_on_hug_direction`.
+            startHug(side == 0x0e ? -0x40 : 0x40);
+            return;
+        }
         heading = newHeading;
     }
     WorldPoint cursor = pos;
@@ -2135,8 +2251,21 @@ int PedInstance::getPerceptionRange() const {
 }
 
 int PedInstance::getDetectionRange() {
-    // The detection range is the Perception-scaled best held weapon range for
-    // every ped (func_318fe for agents, GUARD_AREA 0x33120 for guards).
+    if (type_ == kPedTypeGuard) {
+        // Original person_intel (0x31830) guard branch (jump_31cbc): the guard
+        // walks the dangerous-ped list and keeps a target within
+        // `get_person_perception(self, 0x800)`, after the caller's `rdist <
+        // 0xa00` filter. This is the range at which a guard starts to warn and
+        // chase. (The GUARD_AREA 0x33120 state has its own, narrower
+        // weapon-based arc; the port shares this one `TrackedThreats` pass.)
+        int range = getPersonPerception(0x800);
+        if (range < 0) {
+            range = 0;
+        }
+        return range > 0xa00 ? 0xa00 : range;
+    }
+    // func_318fe (person_intel agent branch): the Perception-scaled range of the
+    // best held shooting weapon.
     return getPerceptionRange();
 }
 
@@ -2148,11 +2277,12 @@ int PedInstance::getAutonomousReactionDelay() const {
         return owner_->getAutonomousReactionDelay();
     }
 
-    if (type_ != kPedTypeAgent) {
+    if (type_ != kPedTypeAgent && type_ != kPedTypeGuard) {
         // Original GUARD_AREA (0x33120): there is no reaction timer, the delay
         // between shots is the weapon fire animation (the aim gate
         // `person[0x46] = weapons_time_in_use[sub_type]` is separate, see
-        // doc 11).
+        // doc 11). A guard, however, now runs FOLLOW_AND_ATTACK after its
+        // warning, so it uses the agent cadence below.
         return 0;
     }
 

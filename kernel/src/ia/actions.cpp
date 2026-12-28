@@ -596,16 +596,18 @@ bool GiveWarningAction::doExecute([[maybe_unused]] uint32_t elapsed,
         [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     // Original fn_S_PERSON_GIVE_WARNING (0x33740): face the target and count
     // `person[0x2c]` down; when it runs out, or the target is unarmed, go to
-    // FOLLOW_AND_ATTACK (state 0x20).
+    // FOLLOW_AND_ATTACK (state 0x20). The action then ends so the rest of the
+    // chain (follow, fire) can run.
     PedInstance *pTarget = pPed->targetPerson();
     if (pTarget != nullptr) {
         pPed->setDirectionTowardObject(*pTarget);
     }
     if (pTarget != nullptr && pTarget->isArmed() && pPed->stateTimer() > 0) {
         pPed->decrStateTimer();
-    } else {
-        pPed->setNextStatePerson(PedInstance::kPersonStateFollowAndAttack);
+        return true;
     }
+    pPed->setNextStatePerson(PedInstance::kPersonStateFollowAndAttack);
+    setSucceeded();
     return true;
 }
 

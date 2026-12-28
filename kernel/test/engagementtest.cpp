@@ -92,19 +92,20 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         REQUIRE( pGuard->trackedThreats().contains(pMiddleAgent) );
         REQUIRE( pGuard->trackedThreats().contains(pFarAgent) );
     }
-    SECTION( "a long-range weapon in hand lets a ped track a threat beyond its perception range") {
-        PedInstance *pAgent = scenario.addPlayerAgent(25, 10);
-        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 5, 10);
-        scenario.giveWeapon(pGuard, fs_knl::Weapon::LongRange);
-        PedInstance *pOtherGuard = scenario.addPed(PedInstance::kPedTypeGuard, 5, 11);
-        scenario.giveWeapon(pOtherGuard, fs_knl::Weapon::Pistol);
+    SECTION( "a long-range weapon in hand lets an agent track a threat beyond a pistol's perception range") {
+        PedInstance *pAgent = scenario.addPlayerAgent(18, 10);
+        PedInstance *pSniper = scenario.addPed(PedInstance::kPedTypeAgent, 5, 10);
+        scenario.giveWeapon(pSniper, fs_knl::Weapon::LongRange);
+        PedInstance *pPistolier = scenario.addPed(PedInstance::kPedTypeAgent, 5, 11);
+        scenario.giveWeapon(pPistolier, fs_knl::Weapon::Pistol);
 
         scenario.advance(320);
 
-        // The agent is 5120 units away: within the Perception-scaled 6144 of
-        // the long-range rifle, beyond the Perception-scaled 1280 of a pistol
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-        REQUIRE_FALSE( pOtherGuard->trackedThreats().contains(pAgent) );
+        // The agent is 3328 units away: within the long-range rifle's range
+        // (and the 0xe00 candidate cap), beyond a pistol's Perception-scaled
+        // range. A guard instead scans the fixed `get_person_perception(0x800)`.
+        REQUIRE( pSniper->trackedThreats().contains(pAgent) );
+        REQUIRE_FALSE( pPistolier->trackedThreats().contains(pAgent) );
     }
 
     SECTION( "detection ignores floors and counts height in the distance") {
@@ -239,7 +240,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == pAgent );
     }
 
-    SECTION( "a guard whose target leaves the tracked threats engages the first remaining tracked threat") {
+    SECTION( "a guard keeps chasing its target even when it leaves the tracked threats") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pOtherAgent = scenario.addPlayerAgent(10, 13);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
@@ -247,11 +248,14 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == pAgent );
 
-        // The target goes out of range
+        // The target goes out of range. The original keeps `person[0x2a]` while
+        // it is alive (person_intel no longer runs in FOLLOW_AND_ATTACK), so the
+        // guard keeps chasing it instead of switching to another threat.
         pAgent->setPosition(TilePoint(30, 30, MissionScenario::kWalkLevel));
         scenario.advance(320);
 
-        REQUIRE( targetOf(pGuard) == pOtherAgent );
+        REQUIRE( targetOf(pGuard) == pAgent );
+        REQUIRE( pOtherAgent != nullptr );
     }
 
     SECTION( "a guard keeps its target while it is tracked") {
@@ -273,7 +277,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == pAgent );
     }
 
-    SECTION( "a guard with no tracked threat left finishes its burst, puts its weapon away and resumes its default actions") {
+    SECTION( "a guard whose target dies finishes its burst, puts its weapon away and resumes its default actions") {
         PedInstance *pAgent = scenario.addPlayerAgent(12, 10);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
         pGuard->addToDefaultActions(new fs_knl::WaitAction(fs_knl::WaitAction::kWaitTime, 100000));
@@ -285,15 +289,16 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( targetOf(pGuard) == pAgent );
         REQUIRE( pGuard->isUsingWeapon() );
 
-        // The agent leaves before the next scan
-        pAgent->setPosition(TilePoint(30, 30, MissionScenario::kWalkLevel));
+        // The agent dies: only a dead target ends the chase.
+        pAgent->setHealth(-1);
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == nullptr );
 
         // The target is gone: the guard finishes its burst (stopAutonomousBurst
         // in hostileDisengage), puts its weapon away and resumes its default
-        // actions.
-        scenario.advance(2800);
+        // actions. The burst cycle is the FOLLOW_AND_ATTACK
+        // `50 - get_person_adrenlin(50)` ticks timer.
+        scenario.advance(8000);
         REQUIRE_FALSE( pGuard->isUsingWeapon() );
         REQUIRE_FALSE( pGuard->isArmed() );
         REQUIRE( pGuard->isCurrentActionFromSource(fs_knl::Action::kActionDefault) );
@@ -337,28 +342,32 @@ static PedInstance *addArmedGuard(MissionScenario &scenario, int tx, int ty) {
     return pGuard;
 }
 
-TEST_CASE( "GUARD_AREA fires in place", "[kernel][scenario][engagement]" ) {
+TEST_CASE( "Guard engagement", "[kernel][scenario][engagement]" ) {
     MissionScenario scenario;
 
-    SECTION( "a guard holds its ground instead of chasing its target") {
-        PedInstance *pAgent = scenario.addPlayerAgent(30, 10);
+    SECTION( "a guard warns (GIVE_WARNING) then chases its target") {
+        // 1536 units: within the guard's person_intel detection
+        // (get_person_perception(0x800) ~= 1807) and beyond the pistol's 2/3
+        // FollowToShoot distance (853), so a chasing guard visibly walks.
+        PedInstance *pAgent = scenario.addPlayerAgent(16, 10);
         pAgent->setStartHealth(100000, true);
+        // An armed target makes the guard face it during the full warning.
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
-        scenario.giveWeapon(pGuard, fs_knl::Weapon::LongRange);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
         pGuard->setStartHealth(255, true);
 
-        // 5120 units: within the Perception-scaled long-range detection (6144)
-        // but beyond the 2/3 range at which the old FollowToShoot step stopped,
-        // so a chasing guard would visibly walk toward the target.
         scenario.advance(2000);
 
         REQUIRE( targetOf(pGuard) == pAgent );
-        // Original fn_S_PERSON_GUARD_AREA (0x33120) fires from where it stands;
-        // only an agent runs fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0).
+        // Original person_intel (0x31830) guard branch: a guard enters
+        // GIVE_WARNING (0x22) and faces the target before FOLLOW_AND_ATTACK
+        // (0x20). It does not walk during the warning.
         REQUIRE( pGuard->position().tx == 10 );
-        REQUIRE( pGuard->position().ty == 10 );
-        REQUIRE( pGuard->position().ox == 128 );
-        REQUIRE( pGuard->position().oy == 128 );
+
+        // After the warning it walks up to the target.
+        scenario.advance(8000);
+        REQUIRE( pGuard->position().tx > 10 );
     }
 }
 
@@ -563,19 +572,25 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         REQUIRE( advanceUntilShot(scenario, pEnemyAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
-    SECTION( "a guard with a pistol fires as soon as it spots its target (GUARD_AREA has no aiming delay)") {
+    SECTION( "a guard warns before firing (GIVE_WARNING 0x22)") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        // An armed target makes the guard face it during the full warning.
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
         advanceUntilEngaged(scenario, pGuard, pAgent);
 
-        // Original fn_S_PERSON_GUARD_AREA (0x33120) calls person_use_weapon
-        // (0x31ec0) on the tick the enemy enters the arc: the state goes straight
-        // to USE_WEAPON. Only the action chain takes a couple of game loops.
-        REQUIRE( advanceUntilShot(scenario, pGuard) <= 3 * MissionScenario::kTickDuration );
+        // Original person_intel guard branch: the guard faces the target for
+        // `person[0x2c] = 30 - get_person_adrenlin(30)` ticks before
+        // FOLLOW_AND_ATTACK starts to fire.
+        const uint32_t warning =
+            pGuard->getWarningDelayTicks() * MissionScenario::kTickDuration;
+        const uint32_t shotTime = advanceUntilShot(scenario, pGuard);
+        REQUIRE( shotTime >= warning );
+        REQUIRE( shotTime <= warning + 30 * MissionScenario::kTickDuration );
     }
 
-    SECTION( "a hit does not delay a guard: it fires again right after the recoil") {
+    SECTION( "a hit does not delay a guard: the next shot follows the FOLLOW_AND_ATTACK timer") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
@@ -589,8 +604,10 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
             recoilTime += MissionScenario::kTickDuration;
         }
 
-        // No aim to restart: the next shot follows the fire animation.
-        REQUIRE( advanceUntilShot(scenario, pGuard) <= 3 * MissionScenario::kTickDuration );
+        // The guard keeps its follow-and-shoot chain: the next shot uses the
+        // FOLLOW_AND_ATTACK `50 - get_person_adrenlin(50)` ticks timer.
+        requireTimeBetweenShots(advanceUntilShot(scenario, pGuard),
+            pGuard->getAutonomousReactionDelay());
     }
 
     SECTION( "an enemy agent with Brain V3 and no drug fires a pistol every 1100 ms on the same target, without aiming again") {
@@ -1457,7 +1474,9 @@ TEST_CASE( "Peds in vehicles", "[kernel][scenario][engagement]" ) {
 
         fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
         pCar->setDriver(pGuard);
-        scenario.advance(2000);
+        // The current shot is not interrupted: wait out the FOLLOW_AND_ATTACK
+        // `50 - get_person_adrenlin(50)` ticks cycle before the chain resets.
+        scenario.advance(8000);
 
         REQUIRE( targetOf(pGuard) == nullptr );
         REQUIRE_FALSE( pGuard->isArmed() );

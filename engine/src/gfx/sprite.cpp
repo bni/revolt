@@ -26,7 +26,6 @@
 
 #include <assert.h>
 #include <stdio.h>
-#include <png.h>
 
 #include "fs-utils/log/log.h"
 
@@ -108,64 +107,6 @@ int Sprite::ceil8(int v) {
         return 0;
 
     return v % 8 ? (v / 8 + 1) * 8: v;
-}
-
-void Sprite::loadSpriteFromPNG(const char *filename)
-{
-    FILE *fp = fopen(filename, "rb");
-    if (!fp) {
-        //fprintf(stderr, "unable to open %s.\n", filename);
-        return;
-    }
-    png_byte header[8];
-    size_t shead = fread(header, 1, 8, fp);
-    if (shead == 0 || png_sig_cmp(header, 0, 8) != 0) {
-        FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error loading sprite : %s is not a png.", filename))
-        fclose(fp);
-        return;
-    }
-    png_structp png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
-    if (!png_ptr) {
-        FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error creating png read struct for %s.", filename))
-        fclose(fp);
-        return;
-    }
-    png_infop info_ptr = png_create_info_struct(png_ptr);
-    if (!info_ptr) {
-        png_destroy_read_struct(&png_ptr, nullptr, nullptr);
-        FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error creating png info struct for %s.", filename))
-        fclose(fp);
-        return;
-    }
-    png_init_io(png_ptr, fp);
-    png_set_sig_bytes(png_ptr, 8);
-    png_read_png(png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, nullptr);
-
-    png_bytep *row_pointers = png_get_rows(png_ptr, info_ptr);
-
-    png_uint_32 w, h;
-    int depth, color_type, interlace_type, compression_type, filter_method;
-
-    png_get_IHDR(png_ptr, info_ptr, &w, &h, &depth, &color_type, &interlace_type,
-                    &compression_type, &filter_method);
-
-    if (depth != 8) {
-        FSERR(Log::k_FLG_IO, "Sprite", "loadSpriteFromPNG", ("Error loading sprite : expected 8 bit depth from %s.", filename))
-    } else {
-        if (sprite_data_)
-            delete[] sprite_data_;
-
-        sprite_data_ = new uint8_t[w * h];
-        width_ = int(w);
-        height_ = int(h);
-        stride_ = int(w);
-        for (int i = 0; i < height_; i++)
-            memcpy(sprite_data_ + i * stride_, row_pointers[i], w);
-    }
-
-    png_destroy_read_struct(&png_ptr, &info_ptr, nullptr);
-
-    fclose(fp);
 }
 
 bool Sprite::loadSprite(uint8_t * tabData, uint8_t * spriteData, int offset,

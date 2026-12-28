@@ -308,13 +308,17 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.speed() == scaledIPA(50, cut.adrenaline(), true) );
         }
 
-        SECTION ("A guard has no perception range and no reaction timer") {
+        SECTION ("A guard has no perception range but uses the FOLLOW_AND_ATTACK timer") {
             fs_knl::PedInstance guard(3, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
             // fn_S_PERSON_GUARD_AREA (0x33120) only scans when a weapon is held,
-            // so an unarmed guard detects nothing (the range is 0), and it fires
-            // through person_use_weapon without an aim or reaction delay.
+            // so an unarmed guard detects nothing (the range is 0). A guard that
+            // has engaged warns (GIVE_WARNING 0x22) and then runs
+            // FOLLOW_AND_ATTACK (0x337b0), whose shot timer is the agent one:
+            // `50 - get_person_adrenlin(50)` ticks.
             REQUIRE( guard.getPerceptionRange() == 0 );
-            REQUIRE( guard.getAutonomousReactionDelay() == 0 );
+            REQUIRE( guard.getAutonomousReactionDelay()
+                == std::max(0, 50 - guard.getPersonAdrenaline(50))
+                    * static_cast<int>(MissionScenario::kTickDuration) );
             setHighestIPA(guard, IPAStim::Intelligence);
             setHighestAdrenaline(guard);
             REQUIRE( guard.getPerceptionRange() == 0 );

@@ -108,10 +108,6 @@ private:
     void createComputerPlayers(const LevelData::LevelDataAll &level_data, DataIndex &di,
                                 Mission *pMission);
 
-    //! Export data for debug (will be moved in editor)
-    void exportMissionData(LevelData::LevelDataAll &level_data, Mission *pMission);
-
-
     MapManager mapManager_;
 
 protected:

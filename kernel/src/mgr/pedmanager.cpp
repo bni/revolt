@@ -259,10 +259,13 @@ void PedManager::initGuard(PedInstance *pPed) {
     LOG(Log::k_FLG_GAME, "PedManager","initGuard", ("Create guard with id %d", pPed->id()))
 
     pPed->setObjGroupID(PedInstance::kGuardGroupId);
-    
+
     pPed->setHostileCombat(true);
-    // The combat states are driven by the state dispatcher (vtable_34054).
-    pPed->setNextStatePerson(PedInstance::kPersonStateGuardArea);
+    // A guard is NOT initialised to GUARD_AREA: the original loads the state
+    // from the level data (People::status, person[0x19]) and a guard in a
+    // person_intel state (vtable_31774) warns and then chases
+    // (PedInstance::guardTick). Forcing GUARD_AREA here made every guard fire
+    // from where it stood and never approach the player.
 }
 
 /*!

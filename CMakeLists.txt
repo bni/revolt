@@ -39,10 +39,9 @@ if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif ()
 
 # ------------------------------------------------------------------
-# System libraries (libpng, SDL3*, Catch2) are looked up with
-# find_package(). The other dependencies (CLI11, utfcpp, CRCpp,
-# libADLMIDI) have no system lookup and are always downloaded with
-# CMake's FetchContent.
+# System libraries (SDL3*, Catch2) are looked up with find_package().
+# The other dependencies (CLI11, utfcpp, CRCpp, libADLMIDI) have no
+# system lookup and are always downloaded with CMake's FetchContent.
 # ------------------------------------------------------------------
 include(FetchContent)
 
@@ -52,9 +51,6 @@ include(FetchContent)
 # warnings from Revolt's own CMake code remain visible.
 set(FS_PATCH_DEPRECATED_MIN
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch_deprecated_minimum.cmake")
-
-# --- libpng -------------------------------------------------------
-find_package(PNG REQUIRED)
 
 # --- CLI11 --------------------------------------------------------
 FetchContent_Declare(
@@ -203,9 +199,4 @@ add_subdirectory (utils)
 add_subdirectory (engine)
 add_subdirectory (kernel)
 add_subdirectory (game)
-
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    # The editor is build only in Development mode
-    add_subdirectory (editor)
-endif()
 
