@@ -38,7 +38,6 @@
 #include "app.h"
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
-#include "version.h"
 
 #ifdef SYSTEM_SDL
 #ifdef _WIN32
@@ -119,7 +118,7 @@ void operator delete(void *p) {
 
 int main(int argc, char *argv[]) {
 
-    printf("Revolt v%i.%i (dec 2026)\n", FS_VERSION_MAJOR, FS_VERSION_MINOR);
+    printf("Revolt v0.961 (dec 2026)\n");
 
 #ifdef CHEAP_LEAK_DETECTION
     initLeakDetection();

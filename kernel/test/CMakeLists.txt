@@ -19,6 +19,7 @@
 
 add_executable(test-kernel
     testcase.cpp
+    agentmanagertest.cpp
     mapobjecttest.cpp
     weaponholdertest.cpp
     weapontest.cpp

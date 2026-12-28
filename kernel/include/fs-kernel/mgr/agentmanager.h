@@ -109,6 +109,17 @@ public:
     bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
     Agent *createAgent(bool onlyWomen = false);
 
+    /*!
+     * Returns a name for a new agent, picked at random and guaranteed to be
+     * unique among the team.
+     *
+     * Faithful port of the original GetTeamMemberName (0x23540): draw a random
+     * index in the name pool, then, while that name is already used by one of
+     * the team's agent slots, advance to the next name (wrapping at the end of
+     * the pool).
+     */
+    const char *getNewAgentName();
+
 protected:
     /*!
      * All available agents.
@@ -118,6 +129,7 @@ protected:
      * Selected agents for the next mission. Up to 4 agents.
      */
     Agent *a_squad_[4];
+    /*! Legacy FreeSynd name cursor, kept only to preserve the save file layout. */
     int nextName_;
     //! The weapon manager
     WeaponManager *pWeaponManager_;

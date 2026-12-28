@@ -31,7 +31,11 @@ namespace fs_utl {
  * The original is a 16-bit linear congruential generator:
  *
  *     seed = seed * 0x24A1 + 0x24DF      (mod 2^16)
- *     random(bound) = (int16_t)seed % bound   // signed remainder
+ *     random(bound) = seed % bound        // unsigned remainder in [0, bound)
+ *
+ * The state is loaded into a zero-extended register before the original's
+ * `idiv` (`xor edx,edx; mov dx,cx; mov eax,edx; sar edx,0x1f; idiv ebx`), so
+ * the dividend is always positive and the remainder is never negative.
  *
  * All gameplay randomness should go through this class so that a run is
  * deterministic and matches the original sequence given the same seed
@@ -53,13 +57,9 @@ public:
     }
 
     /*!
-     * Original `random(bound)`: interprets the 16-bit state as signed and
-     * returns the signed remainder, i.e. a value in (-bound, bound) with the
-     * sign of the state. `bound` must be in [1, 65535].
+     * Original `random(bound)`: returns the unsigned remainder of the 16-bit
+     * state, i.e. a value in [0, bound). `bound` must be non-zero.
      */
-    static int next(int bound);
-
-    //! Unsigned variant returning a value in [0, bound). Drop-in for rand()%n.
     static uint32_t nextU(uint32_t bound);
 
     //! Convenience: unsigned value in [min, max] (inclusive).

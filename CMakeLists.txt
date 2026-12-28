@@ -118,7 +118,6 @@ if(BUILD_TESTING)
     find_package(Catch2 3 REQUIRED)
 endif()
 
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/game/version.h)
 
 #################################
 # Compilation flags management

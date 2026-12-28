@@ -46,7 +46,6 @@ set (SOURCES
 )
 
 set(HEADERS
-    version.h
 	app.h
 	core/gamesession.h
 	core/gamecontroller.h

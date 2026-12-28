@@ -44,12 +44,15 @@ PaletteMenuColorIndex g_Colours[8] = {
 
 const int LogoManager::kMaxColour = 8;
 const int LogoManager::kLogoBigWidth = 32;
+const int LogoManager::kLogoMiniWidth = 16;
 const int LogoManager::kLogoSmallWidth = 16;
 const int LogoManager::kNumOfLogosPerRow = 32;
 
 LogoManager::LogoManager()
 : data_all_logos_(nullptr),
-  logoPositions_(nullptr)
+  data_all_mini_logos_(nullptr),
+  logoPositions_(nullptr),
+  miniLogoPositions_(nullptr)
 {
 }
 
@@ -58,8 +61,14 @@ LogoManager::~LogoManager()
     if (data_all_logos_)
         delete[] data_all_logos_;
 
+    if (data_all_mini_logos_)
+        delete[] data_all_mini_logos_;
+
     if (logoPositions_)
         delete[] logoPositions_;
+
+    if (miniLogoPositions_)
+        delete[] miniLogoPositions_;
 }
 
 /*!
@@ -88,7 +97,7 @@ void LogoManager::loadLogos(const Palette &palette) {
     auto logosBuffer = new uint8_t[textureWidth * textureWidth];
     logoPositions_ = new Point2D*[numberLogo_];
 
-    copyLogosPixelsToBuffer(data_all_logos_, logosBuffer);
+    copyLogosPixelsToBuffer(data_all_logos_, kLogoBigWidth, logosBuffer);
 
     logosTexture_ = g_System.createTexture();
     bool res = logosTexture_->create8bitsSurfaceFromData(logosBuffer, 
@@ -108,6 +117,41 @@ void LogoManager::loadLogos(const Palette &palette) {
     if (!logosTexture_->loadTextureFromSurface()) {
         throw InitializationFailedException("Could not load texture");
     }
+
+    // The world map selector uses a separate set of half-size (16x16) logos.
+    // The original loads them from mminlogo.dat and draws them 1x into its
+    // 320x200 map screen, which is then doubled, so they appear at 2x like the
+    // rest of the map. Loading them is optional: if the file is missing the
+    // selector falls back to the full-size logos.
+    size_t miniFileSize = 0;
+    data_all_mini_logos_ = fs_utl::File::loadOriginalFile("mminlogo.dat", miniFileSize);
+    if (data_all_mini_logos_ != nullptr &&
+        miniFileSize >= size_t(numberLogo_) * kLogoMiniWidth * kLogoMiniWidth) {
+        const int miniTextureWidth = kNumOfLogosPerRow * kLogoMiniWidth;
+        const int miniTextureHeight = 32;  // 2 rows of 16px
+        auto miniBuffer = new uint8_t[miniTextureWidth * miniTextureHeight];
+        miniLogoPositions_ = new Point2D*[numberLogo_];
+        copyLogosPixelsToBuffer(data_all_mini_logos_, kLogoMiniWidth, miniBuffer);
+
+        miniLogosTexture_ = g_System.createTexture();
+        bool miniRes = miniLogosTexture_->create8bitsSurfaceFromData(miniBuffer,
+                                                miniTextureWidth,
+                                                miniTextureHeight, 254);
+        delete [] miniBuffer;
+
+        if (miniRes) {
+            miniRes = miniLogosTexture_->setPalette(palette);
+        }
+        if (miniRes) {
+            miniRes = miniLogosTexture_->loadTextureFromSurface();
+        }
+        if (!miniRes) {
+            LOG(Log::k_FLG_GFX, "LogoManager", "loadLogos", ("Could not create mini logo texture, using full logos"))
+            miniLogosTexture_.reset();
+            delete[] miniLogoPositions_;
+            miniLogoPositions_ = nullptr;
+        }
+    }
     
     LOG(Log::k_FLG_GFX, "LogoManager", "loadLogos", ("%i logos loaded", numberLogo_))
 }
@@ -116,29 +160,31 @@ void LogoManager::loadLogos(const Palette &palette) {
  * Copies the content of a tile to a common temporary buffer that will be used
  * to initialize the tile texture. The buffer stores tiles as a 16x16 tileset.
  * Each tile is copied to the buffer at a position given by its id.
- * @param bigLogosData pixels of all big logos
+ * @param logosData pixels of all logos (big or mini)
+ * @param logoWidth width of a single logo in logosData (32 for big, 16 for mini)
  * @param logosBuffer Buffer to copy the tile to.
  */
-void LogoManager::copyLogosPixelsToBuffer(const uint8_t *bigLogosData, uint8_t *logosBuffer) {
+void LogoManager::copyLogosPixelsToBuffer(const uint8_t *logosData, int logoWidth, uint8_t *logosBuffer) {
     for (int i=0; i < numberLogo_; i++) {
         // Coords in the destination surface
         int row = i / kNumOfLogosPerRow;
         int col = i - row * kNumOfLogosPerRow;
 
         // start of the logo pixels in the destination surface (upper left corner of logo)
-        int logoOffsetDest = col * kLogoBigWidth + row * kNumOfLogosPerRow * kLogoBigWidth * kLogoBigWidth;
-        int logoOffsetSrc = i * kLogoBigWidth * kLogoBigWidth;
+        int logoOffsetDest = col * logoWidth + row * kNumOfLogosPerRow * logoWidth * logoWidth;
+        int logoOffsetSrc = i * logoWidth * logoWidth;
 
         // Copy pixels line by line
-        for (int j=0; j < kLogoBigWidth; j++) {
-            int lineOffsetDest = j * kLogoBigWidth * kNumOfLogosPerRow;
-            int lineOffsetSrc = j * kLogoBigWidth;
-            memcpy(logosBuffer + logoOffsetDest + lineOffsetDest, bigLogosData + logoOffsetSrc + lineOffsetSrc, kLogoBigWidth);
+        for (int j=0; j < logoWidth; j++) {
+            int lineOffsetDest = j * logoWidth * kNumOfLogosPerRow;
+            int lineOffsetSrc = j * logoWidth;
+            memcpy(logosBuffer + logoOffsetDest + lineOffsetDest, logosData + logoOffsetSrc + lineOffsetSrc, logoWidth);
         }
 
-        logoPositions_[i] = new Point2D();
-        logoPositions_[i]->x = col * kLogoBigWidth;
-        logoPositions_[i]->y = row * kLogoBigWidth;
+        Point2D **positions = (logoWidth == kLogoBigWidth) ? logoPositions_ : miniLogoPositions_;
+        positions[i] = new Point2D();
+        positions[i]->x = col * logoWidth;
+        positions[i]->y = row * logoWidth;
     }
 }
 
@@ -178,6 +224,12 @@ void LogoManager::draw(Point2D pos, int logoId, int colorId, bool big) {
     if (big) {
         g_System.drawFillRect(pos, kLogoBigWidth*2, kLogoBigWidth*2, color);
         logosTexture_->renderStretch(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth, 2);
+    } else if (miniLogosTexture_) {
+        // World map selector: the original draws the 16x16 mini logos 1x into
+        // its 320x200 map screen, which is doubled on screen, so they are drawn
+        // doubled here to keep the same pixel size as the rest of the map.
+        g_System.drawFillRect(pos, kLogoBigWidth, kLogoBigWidth, color);
+        miniLogosTexture_->renderStretch(*miniLogoPositions_[logoId], pos, kLogoMiniWidth, kLogoMiniWidth, 2);
     } else {
         g_System.drawFillRect(pos, kLogoBigWidth, kLogoBigWidth, color);
         logosTexture_->render(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth);

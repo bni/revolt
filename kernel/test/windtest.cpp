@@ -44,7 +44,7 @@ TEST_CASE("B1: moveWorlds matches the original wind formula", "[wind]") {
 
     // The original level setup starts the wind at direction index 0x14.
     fs_utl::Random::seed(seed);
-    const int r = fs_utl::Random::next(9);
+    const int r = static_cast<int>(fs_utl::Random::nextU(9));
     const uint8_t expectedAngle = static_cast<uint8_t>(0x14 + r - 2);
     const int expectedDx = (trig::sin8(expectedAngle) * 0x10) >> 8;
     const int expectedDy = (trig::cos8(expectedAngle) * 0x10) >> 8;

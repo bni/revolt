@@ -23,17 +23,6 @@ namespace fs_utl {
 
 uint16_t Random::seed_ = 0;
 
-int Random::next(int bound) {
-    if (bound <= 0 || bound > 0xFFFF) {
-        // Invalid bound; keep the state advancing for determinism.
-        nextRaw();
-        return 0;
-    }
-    auto v = static_cast<int16_t>(nextRaw());
-    // C++ % truncates toward zero, so the result takes the sign of the dividend.
-    return static_cast<int>(v % static_cast<int>(static_cast<uint16_t>(bound)));
-}
-
 uint32_t Random::nextU(uint32_t bound) {
     if (bound == 0) {
         nextRaw();

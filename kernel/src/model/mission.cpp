@@ -481,13 +481,13 @@ void Mission::buildDangerList() {
  *     level__Worlds = (sin8(angle) * magnitude) >> 8;
  *     data_9bc72    = (cos8(angle) * magnitude) >> 8;
  *
- * `random(9)` is the original signed LCG remainder, so the direction index
- * wanders slowly and erratically instead of jumping all over the circle. The
- * magnitude is the constant 0x10 set at level load, so the drift is at most
- * +/-16 world units per tick on each axis.
+ * `random(9)` is the original LCG remainder, a value in [0, 9), so the
+ * direction index drifts by -2..+6 each tick. The magnitude is the constant
+ * 0x10 set at level load, so the drift is at most +/-16 world units per tick on
+ * each axis.
  */
 void Mission::moveWorlds() {
-    windAngle_ = static_cast<uint8_t>(windAngle_ + fs_utl::Random::next(9) - 2);
+    windAngle_ = static_cast<uint8_t>(windAngle_ + static_cast<int>(fs_utl::Random::nextU(9)) - 2);
     windDx_ = (trig::sin8(windAngle_) * windMagnitude_) >> 8;
     windDy_ = (trig::cos8(windAngle_) * windMagnitude_) >> 8;
 }

@@ -57,11 +57,13 @@ public:
 
 private:
     //! Copies logos data found in original files into a buffer before copying it to a surface
-    void copyLogosPixelsToBuffer(const uint8_t *bigLogosData, uint8_t *logosBuffer);
+    void copyLogosPixelsToBuffer(const uint8_t *logosData, int logoWidth, uint8_t *logosBuffer);
 
 
     /*! Width for a normal logo*/
     static const int kLogoBigWidth;
+    /*! Width of the mini logos used by the world map selector*/
+    static const int kLogoMiniWidth;
     /*! Width for a small logo*/
     static const int kLogoSmallWidth;
     /*! How many logos on a line in a texture.*/
@@ -71,11 +73,17 @@ private:
     int numberLogo_;
     //! This contains the pixels data for all logos and are loaded from a file
     uint8_t *data_all_logos_;
+    //! Pixels data for the mini logos (mminlogo.dat), or null if unavailable
+    uint8_t *data_all_mini_logos_;
 
     //! A texture that stores the logos big and small
     std::unique_ptr<FSTexture> logosTexture_;
     //! An array of positions for each logo in the texture
     Point2D **logoPositions_;
+    //! A texture that stores the mini logos used by the world map selector
+    std::unique_ptr<FSTexture> miniLogosTexture_;
+    //! An array of positions for each mini logo in its texture
+    Point2D **miniLogoPositions_;
 };
 
 }

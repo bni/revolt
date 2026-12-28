@@ -16,7 +16,6 @@ Make it playable with modern controls and high-resolution screens.
 - Double press key 1-4 to center on agent.
 - Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
 - Accurate game logic verified against the original (In Progress).
-- Spanish localisation that exists in Syndicate Plus, can be used.
 
 ## Credits
 This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
@@ -131,16 +130,15 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* version.h.in and generated version.h. Why does this exist? Can we just remove it, what wil be lost?
-* Why are agent names not the same as in original game? Especially first 4
-* Syndicate's logo on the world map look strange, not scaled?
+* Remove libpng dependency?
+* The original unlocks neighbours on the world map, which this port does not yet model.
 * Enable cheats from user.conf
+* Make list of cli options and user.conf settings, specify which option can be set where
 * Using any cheat unlocks all missions on the map.
 * Special cheat that equips your agents with reasable mods and weapons that you could have at that point in the campaign (depending on mission selected).
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Use original savegame format, so we can open saves from the original DOS game.
 * American Revolt support.
-* The original unlocks neighbours on the world map, which this port does not yet model.
 
 ## Wild ideas
 * American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
@@ -148,3 +146,5 @@ cmake --build build --target all -j 6
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
 * Touch pad panning
+* CRT shader emulation for the 320x200 menu parts only. It doesnt scale well on modern screens.
+* Option to render menus/intro 320x200, 640x400, 1:1.2 (like today), or CRT shader scaled.

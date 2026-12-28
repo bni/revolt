@@ -27,6 +27,7 @@
 
 #include <stdio.h>
 #include <assert.h>
+#include <string.h>
 
 #include "fs-utils/misc/random.h"
 
@@ -132,14 +133,53 @@ void AgentManager::destroy() {
     clearSquad();
 }
 
+const char *AgentManager::getNewAgentName() {
+    // Faithful port of the original GetTeamMemberName (0x23540): start from a
+    // random name index, then skip any name already used by one of the team's
+    // agent slots (the original wraps back to the start when ch reaches 0x45).
+    uint8_t nameIndex = static_cast<uint8_t>(fs_utl::Random::nextU(g_NumAgentNames));
+
+    for (;;) {
+        bool alreadyUsed = false;
+        for (uint8_t i = 0; i < MAX_AGENT; i++) {
+            Agent *pAgent = agents_.get(i);
+            if (pAgent != nullptr && strcmp(pAgent->getName(), g_AgentNames[nameIndex]) == 0) {
+                alreadyUsed = true;
+                break;
+            }
+        }
+
+        if (!alreadyUsed) {
+            break;
+        }
+
+        nameIndex = static_cast<uint8_t>(nameIndex + 1);
+        if (nameIndex >= g_NumAgentNames) {
+            nameIndex = 0;
+        }
+    }
+
+    return g_AgentNames[nameIndex];
+}
+
 void AgentManager::reset(bool onlyWomen) {
-    nextName_ = 0;
     // First delete existing agents
     destroy();
 
-    // Then recreate the first 8 available agents
+    // Then recreate the first 8 available agents.
+    // The original set_default_player (0x23880) draws the gender first (the low
+    // bit of a random(3)), then asks GetTeamMemberName (0x23540) for an unused
+    // name.
     for (uint8_t i = 0; i < 8; i++) {
-        auto pAgent = new Agent(g_AgentNames[nextName_], onlyWomen ? true : i % 2 == 0);
+        // The original divides a zero-extended (unsigned) state, so this is
+        // `random(3) & 1` over [0, 3). data_5e5bc bit 0 selects the body-sprite
+        // block: 0 = male, 1 = female (see data_5b55c).
+        bool male = (fs_utl::Random::nextU(3) & 1) == 0;
+        if (onlyWomen) {
+            male = false;
+        }
+
+        auto pAgent = new Agent(getNewAgentName(), male);
         pAgent->addWeapon(WeaponInstance::createInstance(pWeaponManager_->getWeapon(Weapon::Pistol)));
 
         agents_.setAt(i, pAgent);
@@ -147,7 +187,6 @@ void AgentManager::reset(bool onlyWomen) {
         if (i < Squad::kMaxSlot) {
             setSquadMember(i, pAgent);
         }
-        nextName_++;
     }
 }
 
@@ -309,8 +348,12 @@ Agent* AgentManager::createAgent(bool onlyWomen)
 {
     for (uint8_t i = 0; i < MAX_AGENT; i++) {
         if (agents_.get(i) == nullptr) {
-            auto pAgent = new Agent(g_AgentNames[fs_utl::Random::nextU(g_NumAgentNames)],
-                onlyWomen ? true : fs_utl::Random::nextU(2) == 0);
+            bool male = (fs_utl::Random::nextU(3) & 1) == 0;
+            if (onlyWomen) {
+                male = false;
+            }
+
+            auto pAgent = new Agent(getNewAgentName(), male);
             agents_.setAt(i, pAgent);
             return pAgent;
         }

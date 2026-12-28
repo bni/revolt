@@ -70,6 +70,13 @@ enum CursorSprite : int {
 // hpal02 is the original palette that reproduces those exact colours.
 const char *kCursorPaletteFile = "hpal02.dat";
 
+// The menu pointer is not part of hpointer: the original menu_select() points
+// mouse_sprite at menu sprite 63 (m_sprites + 0x17a) and, unlike every other
+// menu sprite, does not double its size. It is a small green arrow whose tip
+// sits at its top-left corner, drawn with the menu palette (mselect.pal).
+const int kMenuCursorSprite = 0x17a / 6;
+const char *kMenuCursorPaletteFile = "mselect.pal";
+
 inline uint8_t expand6bit(uint8_t value) {
     return static_cast<uint8_t>((value << 2) | (value >> 4));
 }
@@ -206,9 +213,10 @@ void SystemSDL::updateScreen() {
     if (cursor_visible_) {
         SDL_FRect dst;
 
-        dst.x = static_cast<float>(cursor_x_ - cursor_hs_x_);
-        dst.y = static_cast<float>(cursor_y_ - cursor_hs_y_);
-        dst.w = dst.h = static_cast<float>(kCursorWidth);
+        dst.x = static_cast<float>(cursor_x_ - cursor_hs_x_ * cursor_scale_);
+        dst.y = static_cast<float>(cursor_y_ - cursor_hs_y_ * cursor_scale_);
+        dst.w = static_cast<float>(cursor_rect_.w * cursor_scale_);
+        dst.h = static_cast<float>(cursor_rect_.h * cursor_scale_);
 
         SDL_FRect srcRect { static_cast<float>(cursor_rect_.x), static_cast<float>(cursor_rect_.y),
                             static_cast<float>(cursor_rect_.w), static_cast<float>(cursor_rect_.h) };
@@ -748,10 +756,12 @@ void SystemSDL::drawFillRect(Point2D pos, int width, int height, FSColor color) 
 }
 
 /*!
- * Loads the authentic mouse cursors from the original hpointer.tab/hpointer.dat
- * sprite pair and uploads them into a single texture atlas (one 32x32 cell per
- * sprite). Falls back to the default SDL cursor when the original data is not
- * available.
+ * Loads the authentic mouse cursors. The in-game pointers come from the
+ * original hpointer.tab/hpointer.dat sprite pair, while the menu pointer is
+ * menu sprite 63 of mspr-0.tab/dat (the green arrow). All are uploaded into a
+ * single texture atlas (one 32x32 cell per hpointer sprite plus one extra cell
+ * for the menu arrow). Falls back to the default SDL cursor when the original
+ * data is not available.
  * \return False if the loading has failed. If it's the case, pCursorTexture_
  * will be NULL.
  */
@@ -772,9 +782,11 @@ bool SystemSDL::loadCursorSprites() {
     }
 
     // One atlas cell per tab entry (hpointer.tab holds 7 entries: a dummy one
-    // plus the six pointer sprites).
+    // plus the six pointer sprites), plus one extra cell for the green menu
+    // arrow decoded below.
     const int spriteCount = int(tabSize) / 6;
-    const int atlasWidth = kCursorWidth * spriteCount;
+    const int menuCell = spriteCount;
+    const int atlasWidth = kCursorWidth * (spriteCount + 1);
     std::vector<uint8_t> pixels(size_t(atlasWidth) * kCursorWidth * 4, 0);
 
     for (int sprite = 0; sprite < spriteCount; ++sprite) {
@@ -815,6 +827,53 @@ bool SystemSDL::loadCursorSprites() {
     delete[] tabData;
     delete[] data;
     delete[] palette;
+
+    // Decode the green menu arrow (mspr-0 sprite 63). Menu sprites use a
+    // per-row RLE format: a byte < 128 is a run of literal palette indices, a
+    // byte >= 128 is a run of that many transparent pixels and 0 ends the row.
+    size_t menuTabSize = 0, menuDataSize = 0, menuPaletteSize = 0;
+    uint8_t *menuTab = fs_utl::File::loadOriginalFile("mspr-0.tab", menuTabSize);
+    uint8_t *menuData = fs_utl::File::loadOriginalFile("mspr-0.dat", menuDataSize);
+    uint8_t *menuPalette = fs_utl::File::loadOriginalFile(kMenuCursorPaletteFile, menuPaletteSize);
+    if (menuTab != nullptr && menuData != nullptr && menuPalette != nullptr &&
+        menuPaletteSize >= 16 * 3 && menuTabSize >= size_t(kMenuCursorSprite + 1) * 6) {
+        const uint8_t *entry = menuTab + kMenuCursorSprite * 6;
+        const uint32_t offset = fs_utl::READ_LE_UINT32(entry);
+        const int width = entry[4];
+        const int height = entry[5];
+        if (width > 0 && height > 0 && width <= kCursorWidth && height <= kCursorWidth) {
+            const uint8_t *src = menuData + offset;
+            for (int y = 0; y < height; ++y) {
+                int x = 0;
+                while (true) {
+                    const uint8_t b = *src++;
+                    int run = b < 128 ? b : -(256 - b);
+                    if (run == 0) {
+                        break;  // end of row
+                    }
+                    if (run > 0) {
+                        for (int j = 0; j < run; ++j) {
+                            const int index = *src++;
+                            if (x < width) {
+                                uint8_t *dst = &pixels[(size_t(y) * atlasWidth + menuCell * kCursorWidth + x) * 4];
+                                dst[0] = expand6bit(menuPalette[index * 3]);
+                                dst[1] = expand6bit(menuPalette[index * 3 + 1]);
+                                dst[2] = expand6bit(menuPalette[index * 3 + 2]);
+                                dst[3] = 255;
+                            }
+                            ++x;
+                        }
+                    } else {
+                        x += -run;  // transparent run
+                    }
+                }
+            }
+            menuCursorRect_ = { menuCell * kCursorWidth, 0, width, height };
+        }
+    }
+    delete[] menuTab;
+    delete[] menuData;
+    delete[] menuPalette;
 
     pCursorTexture_ = SDL_CreateTexture(pRenderer_, SDL_PIXELFORMAT_RGBA32,
                                         SDL_TEXTUREACCESS_STATIC, atlasWidth, kCursorWidth);
@@ -890,43 +949,58 @@ void SystemSDL::warpMouseTo(int gameX, int gameY) {
 }
 
 /*!
- * Selects an hpointer sprite from the atlas and sets its hotspot. The original
- * cursors are all built on the same 32x32 frame whose centre is the point the
- * mouse is anchored to, so the hotspot is the frame centre (the arrow tip, the
- * crosshair aim dot and the pointing finger all sit on it).
+ * Selects a sprite rect from the cursor atlas and sets its hotspot. The
+ * original cursors are positioned by their tip, so the hotspot is the point of
+ * the sprite that must sit under the mouse: the centre of the 32x32 hpointer
+ * frames and the top-left corner of the green menu arrow.
  */
-void SystemSDL::setCursorSprite(int spriteIndex, int hotspotX, int hotspotY) {
+void SystemSDL::setCursorSprite(int atlasX, int atlasY, int width, int height,
+                                int hotspotX, int hotspotY, int scale) {
     update_cursor_ = true;
-    cursor_rect_.x = spriteIndex * kCursorWidth;
-    cursor_rect_.y = 0;
-    cursor_rect_.w = kCursorWidth;
-    cursor_rect_.h = kCursorWidth;
+    cursor_rect_ = { atlasX, atlasY, width, height };
     cursor_hs_x_ = hotspotX;
     cursor_hs_y_ = hotspotY;
+    cursor_scale_ = scale;
 }
 
 void SystemSDL::useMenuCursor() {
-    setCursorSprite(kCursorSpriteWhite, kCursorWidth / 2, kCursorWidth / 2);
+    if (menuCursorRect_.w > 0) {
+        // Original green menu arrow (mspr-0 sprite 63), tip at its top-left.
+        // The original draws the menu screens in a 320x200 buffer that is
+        // doubled on screen, so the cursor is doubled here too (as are the
+        // menu sprites and fonts).
+        setCursorSprite(menuCursorRect_.x, menuCursorRect_.y,
+                        menuCursorRect_.w, menuCursorRect_.h, 0, 0, 2);
+    } else {
+        // Fallback: white hpointer arrow, centred like the in-game pointer.
+        setCursorSprite(kCursorSpriteWhite * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                        kCursorWidth / 2, kCursorWidth / 2, 1);
+    }
 }
 
 void SystemSDL::usePointerCursor() {
-    setCursorSprite(kCursorSpriteWhite, kCursorWidth / 2, kCursorWidth / 2);
+    setCursorSprite(kCursorSpriteWhite * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                    kCursorWidth / 2, kCursorWidth / 2, 1);
 }
 
 void SystemSDL::usePointerYellowCursor() {
-    setCursorSprite(kCursorSpriteYellow, kCursorWidth / 2, kCursorWidth / 2);
+    setCursorSprite(kCursorSpriteYellow * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                    kCursorWidth / 2, kCursorWidth / 2, 1);
 }
 
 void SystemSDL::useTargetCursor() {
-    setCursorSprite(kCursorSpriteTarget, kCursorWidth / 2, kCursorWidth / 2);
+    setCursorSprite(kCursorSpriteTarget * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                    kCursorWidth / 2, kCursorWidth / 2, 1);
 }
 
 void SystemSDL::useTargetRedCursor() {
-    setCursorSprite(kCursorSpriteTargetRed, kCursorWidth / 2, kCursorWidth / 2);
+    setCursorSprite(kCursorSpriteTargetRed * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                    kCursorWidth / 2, kCursorWidth / 2, 1);
 }
 
 void SystemSDL::usePickupCursor() {
-    setCursorSprite(kCursorSpriteHand, kCursorWidth / 2, kCursorWidth / 2);
+    setCursorSprite(kCursorSpriteHand * kCursorWidth, 0, kCursorWidth, kCursorWidth,
+                    kCursorWidth / 2, kCursorWidth / 2, 1);
 }
 
 /*!

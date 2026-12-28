@@ -278,8 +278,11 @@ void MapMenu::drawSelector() {
     g_LogoMgr.draw(block.logo_pos, g_Session.getLogo(),
         g_Session.getLogoColour(), false);
 
-    // Draw box enclosing logo
+    // Draw box enclosing logo. Two nested rects give a 2px border, matching
+    // the doubled pixel size of the rest of the map screen (same trick as the
+    // other menus, e.g. ConfMenu).
     g_System.drawRect(block.logo_pos.add(-2, -2), 36, 36, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect(block.logo_pos.add(-1, -1), 34, 34, menu_manager_->kMenuColorDarkGreen);
 
     // Draw line between country and logobox
     // Draw 2 lines for thickness    

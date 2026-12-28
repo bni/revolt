@@ -201,7 +201,11 @@ void FliMenu::handleRender()
     }
 
     if (!currSubTitle_.empty()) {
-        menu_manager_->fonts().introFont()->drawText(10, 360, currSubTitle_, true);
+        // intro.dat frames leave a black band at the bottom (video content ends
+        // around row 180/200). Measuring the original in DOSBox-X: the subtitle
+        // sits at x~1.5, rows 185..189 in the 320x200 frame, i.e. (3, 370) in
+        // our doubled 640x400 space.
+        menu_manager_->fonts().introFont()->drawText(3, 370, currSubTitle_, true);
     }
 }
 

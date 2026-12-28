@@ -129,8 +129,11 @@ protected:
     void setDrawColor(FSColor color);
     //! Loads the authentic cursor sprites from the original data files.
     bool loadCursorSprites();
-    //! Selects an hpointer sprite from the cursor atlas and sets its hotspot.
-    void setCursorSprite(int spriteIndex, int hotspotX, int hotspotY);
+    //! Selects a sprite rect from the cursor atlas and sets its hotspot.
+    //! @param scale integer upscale applied when drawing (menus are authored in
+    //!        a 320x200 space doubled to 640x400, so their cursor needs 2).
+    void setCursorSprite(int atlasX, int atlasY, int width, int height,
+                         int hotspotX, int hotspotY, int scale);
 
     //! Sets the key arguments with some key codes
     void fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut);
@@ -154,6 +157,8 @@ protected:
     int cursor_hs_x_;
     /*! Current cursor hotspot.*/
     int cursor_hs_y_;
+    /*! Integer upscale applied to the current cursor when drawing.*/
+    int cursor_scale_ = 1;
 
     //! The main window
     SDL_Window *pWindow_;
@@ -177,6 +182,9 @@ protected:
     /*! A rect that identify the part of
      * the cursor surface for the current cursor.*/
     SDL_Rect cursor_rect_;
+    /*! Source rect of the original green menu arrow inside the cursor atlas
+     * (all-zero when it could not be loaded). */
+    SDL_Rect menuCursorRect_ = {0, 0, 0, 0};
     /*! A flag that tells that cursor must be updated because
      the mouse has moved or the cursor has changed.*/
     bool update_cursor_;
