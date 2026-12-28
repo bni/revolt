@@ -1085,12 +1085,14 @@ void PedInstance::retargetShooting(PedInstance *pTarget) {
  * \return Time to wait
  */
 int PedInstance::getTimeBetweenShoots([[maybe_unused]] WeaponInstance *pWeapon) {
-    // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the cadence is the
-    // `person[0x2c] = 50 - get_person_adrenlin(50)` tick timer (state 0xd,
-    // WAIT_FOR_TIME). The fire animation is waited separately by the ShootAction;
-    // the weapon's `reloadTime` is not part of the original cadence. A persuaded
-    // ped has no timer of its own: it follows its owner (getAutonomousReactionDelay).
-    return getAutonomousReactionDelay();
+    // Original func_2601f (0x2601f, the player's use-weapon packet) and the CP's
+    // process_action 0x08 both call person_use_weapon (0x31ec0), which sets state
+    // 0x2b (USE_WEAPON). fn_S_PERSON_USE_WEAPON (0x33fb0) fires, waits for the
+    // fire animation and ends; it never sets the `person[0x2c]` timer. That
+    // timer is the FOLLOW_AND_ATTACK cadence (fn_S_PERSON_FOLLOW_AND_ATTACK
+    // 0x337b0), i.e. an autonomous behaviour only. An ordered shot therefore has
+    // no reaction delay: the fire animation waited by ShootAction is the cadence.
+    return 0;
 }
 
 int PedInstance::getTimeBetweenAutonomousShots([[maybe_unused]] WeaponInstance *pWeapon) const {
@@ -2277,18 +2279,25 @@ int PedInstance::getAutonomousReactionDelay() const {
         return owner_->getAutonomousReactionDelay();
     }
 
-    if (type_ != kPedTypeAgent && type_ != kPedTypeGuard) {
-        // Original GUARD_AREA (0x33120): there is no reaction timer, the delay
-        // between shots is the weapon fire animation (the aim gate
-        // `person[0x46] = weapons_time_in_use[sub_type]` is separate, see
-        // doc 11). A guard, however, now runs FOLLOW_AND_ATTACK after its
-        // warning, so it uses the agent cadence below.
+    if (type_ == kPedTypeAgent) {
+        // Original func_318fe (0x318fe) agent branch: on spotting an enemy the
+        // agent enters GUARD_AREA (`movb $0x1c,0x19(%ebx)`). fn_S_PERSON_GUARD_AREA
+        // (0x33120) sets no `person[0x2c]` timer: it clears `person[0x46]`, scans
+        // its arc and calls person_use_weapon the tick an enemy is in it, so the
+        // cadence is only the weapon fire animation.
         return 0;
     }
 
-    // Original fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0): the shoot timer is
-    // `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state 0xd,
-    // WAIT_FOR_TIME). Convert to milliseconds for the port's action timers.
+    if (type_ != kPedTypeGuard) {
+        // GUARD_AREA (0x33120) and the civilian states have no reaction timer.
+        return 0;
+    }
+
+    // Original person_intel (0x31830) guard branch: a guard enters GIVE_WARNING
+    // (0x22) and then FOLLOW_AND_ATTACK (0x20). fn_S_PERSON_FOLLOW_AND_ATTACK
+    // (0x337b0) sets `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state
+    // 0xd, WAIT_FOR_TIME) between shots. Convert to milliseconds for the port's
+    // action timers.
     int ticks = 50 - getPersonAdrenaline(50);
     if (ticks < 0) {
         ticks = 0;

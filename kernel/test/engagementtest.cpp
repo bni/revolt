@@ -610,51 +610,44 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
             pGuard->getAutonomousReactionDelay());
     }
 
-    SECTION( "an enemy agent with Brain V3 and no drug fires a pistol every 1100 ms on the same target, without aiming again") {
+    SECTION( "an enemy agent in GUARD_AREA fires a pistol at the fire-animation rate, without aiming again") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
         advanceUntilShot(scenario, pEnemyAgent);
 
-        // The state timer `50 - get_person_adrenlin(50)` ticks, no reload
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pEnemyAgent->getAutonomousReactionDelay());
-        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), autonomousDelay);
-        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), autonomousDelay);
+        // func_318fe (0x318fe) agent branch: the agent enters GUARD_AREA (0x1c).
+        // fn_S_PERSON_GUARD_AREA (0x33120) has no `person[0x2c]` timer, so the
+        // cadence is the fire animation only (no reload term).
+        REQUIRE( pEnemyAgent->getAutonomousReactionDelay() == 0 );
+        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 0);
+        requireTimeBetweenShots(advanceUntilShot(scenario, pEnemyAgent), 0);
     }
 
-    SECTION( "an enemy agent with Brain V3 and a Gauss gun fires on the autonomous reaction timer without drugs, and at once at the Intelligence ceiling") {
-        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 14, 10);
-        // An explosion is lethal without chest armour: give the target a Chest V3
-        // so it survives several Gauss blasts and the fire cadence can be measured.
-        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3));
-        // Both enemy agents stand beyond the blast of the Gauss gun shots
+    SECTION( "an enemy agent in GUARD_AREA fires at the fire-animation rate whatever its Adrenaline") {
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         PedInstance *pCalmEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
-        scenario.giveWeapon(pCalmEnemyAgent, fs_knl::Weapon::GaussGun, 99);
-        PedInstance *pStimulatedEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 14, 14);
-        scenario.giveWeapon(pStimulatedEnemyAgent, fs_knl::Weapon::GaussGun, 99);
+        scenario.giveWeapon(pCalmEnemyAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pStimulatedEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 14, 10);
+        scenario.giveWeapon(pStimulatedEnemyAgent, fs_knl::Weapon::Pistol);
         pStimulatedEnemyAgent->initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 0, 255);
         advanceUntilEngaged(scenario, pCalmEnemyAgent, pAgent);
         advanceUntilEngaged(scenario, pStimulatedEnemyAgent, pAgent);
+        advanceUntilShot(scenario, pCalmEnemyAgent);
+        advanceUntilShot(scenario, pStimulatedEnemyAgent);
 
-        const uint32_t calmDelay =
-            static_cast<uint32_t>(pCalmEnemyAgent->getAutonomousReactionDelay());
-        // Long enough to record at least two shots at the baseline reaction delay
-        std::vector<std::vector<uint32_t>> shots =
-            recordShots(scenario, {pCalmEnemyAgent, pStimulatedEnemyAgent}, 3 * calmDelay);
-
-        // The original autonomous reaction `50 - get_person_adrenlin(50)` ticks:
-        // the baseline at the Adrenaline floor, ~0 at the ceiling. No reload term.
+        // GUARD_AREA sets no `person[0x2c]` timer: the Adrenaline level does not
+        // change the cadence, which is the fire animation only.
+        REQUIRE( pCalmEnemyAgent->getAutonomousReactionDelay() == 0 );
+        REQUIRE( pStimulatedEnemyAgent->getAutonomousReactionDelay() == 0 );
+        const std::vector<std::vector<uint32_t>> shots =
+            recordShots(scenario, {pCalmEnemyAgent, pStimulatedEnemyAgent},
+                10 * MissionScenario::kTickDuration);
         REQUIRE( shots[0].size() >= 2 );
         REQUIRE( shots[1].size() >= 2 );
-        const uint32_t calmTime = shots[0][1] - shots[0][0];
-        const uint32_t stimulatedTime = shots[1][1] - shots[1][0];
-        requireTimeBetweenShots(calmTime, calmDelay);
-        requireTimeBetweenShots(stimulatedTime,
-            static_cast<uint32_t>(pStimulatedEnemyAgent->getAutonomousReactionDelay()));
-        REQUIRE( calmTime - stimulatedTime >= calmDelay - MissionScenario::kTickDuration );
-        REQUIRE( calmTime - stimulatedTime <= calmDelay + MissionScenario::kTickDuration );
+        requireTimeBetweenShots(shots[0][1] - shots[0][0], 0);
+        requireTimeBetweenShots(shots[1][1] - shots[1][0], 0);
     }
 
     SECTION( "an autonomous automatic burst fires one shot per game loop until the magazine is empty") {
@@ -663,15 +656,14 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Uzi);
         advanceUntilEngaged(scenario, pEnemyAgent, pAgent);
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pEnemyAgent->getAutonomousReactionDelay());
         // Original move_weapons (0x3a970): the weapon fires one trigger per game
         // loop while the aim gate is open. The burst is not time-bounded; it
         // ends only when the magazine is empty (the target survives here).
         const int fullAmmo = pUzi->ammoRemaining();
         std::vector<uint32_t> shots;
         int previousAmmo = fullAmmo;
-        for (uint32_t elapsed = MissionScenario::kTickDuration; elapsed <= 4 * autonomousDelay;
+        for (uint32_t elapsed = MissionScenario::kTickDuration;
+                elapsed <= 100 * MissionScenario::kTickDuration;
                 elapsed += MissionScenario::kTickDuration) {
             scenario.advance(MissionScenario::kTickDuration);
             const int ammo = pUzi->ammoRemaining();
@@ -883,48 +875,41 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( advanceUntilShot(scenario, pAgent) <= 3 * MissionScenario::kTickDuration );
     }
 
-    SECTION( "a player's order to fire interrupts the agent's autonomous fire immediately") {
+    SECTION( "a player's order to fire takes over the agent's autonomous fire at once") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
-        fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         hitBy(scenario, pAgent, pGuard);
         advanceUntilShot(scenario, pAgent);
         const fs_knl::WorldPoint guardLocW(pGuard->position());
+        REQUIRE( pAgent->isFiringAutonomously() );
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
-        // 200 ms after the autonomous shot, the player starts ordering the agent to fire
-        scenario.advance(200);
-        uint32_t elapsed = 200;
-        const int ammo = pPistol->ammoRemaining();
-        while (pPistol->ammoRemaining() == ammo) {
-            REQUIRE( elapsed < 2 * autonomousDelay );
-            pAgent->addActionShootAt(guardLocW);
-            scenario.advance(MissionScenario::kTickDuration);
-            elapsed += MissionScenario::kTickDuration;
-        }
+        // func_2601f (0x2601f) -> person_use_weapon (0x31ec0) -> state 0x2b
+        // (USE_WEAPON): the shot fired on its own becomes an ordered one on the
+        // spot and no longer counts as an autonomous burst.
+        pAgent->addActionShootAt(guardLocW);
+        REQUIRE_FALSE( pAgent->isFiringAutonomously() );
 
-        // The shot fired on its own becomes an ordered one: the next shot comes after the
-        // ordered state timer, not a reload term
-        requireTimeBetweenShots(elapsed, autonomousDelay);
-        // Once the player stops, resuming autonomous fire does not need a new aim
-        requireTimeBetweenShots(advanceUntilShot(scenario, pAgent), autonomousDelay);
+        // The autonomous fire resumes after the ordered shot (GUARD_AREA 0x33120
+        // has no reaction timer, so it keeps firing at the fire-animation rate).
+        advanceUntilShot(scenario, pAgent);
+        REQUIRE( pAgent->isFiringAutonomously() );
     }
 
-    SECTION( "ordered shots keep firing with no aim and the ordered reaction delay") {
-        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
+    SECTION( "ordered shots keep firing with no aim and no reaction delay") {
+        // A plain agent (neutral Intelligence) does not react on its own, so every
+        // shot here comes from the player's order.
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitBy(scenario, pAgent, pGuard);
-        advanceThroughRecoil(scenario, pAgent);
         const fs_knl::WorldPoint guardLocW(pGuard->position());
+        REQUIRE_FALSE( pAgent->reactsToThreats() );
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
         // The player keeps ordering the agent to fire at the guard
         std::vector<uint32_t> shots;
         int ammo = pPistol->ammoRemaining();
-        for (uint32_t elapsed = 0; elapsed < 3 * autonomousDelay; elapsed += MissionScenario::kTickDuration) {
+        const uint32_t window = 20 * MissionScenario::kTickDuration;
+        for (uint32_t elapsed = 0; elapsed < window; elapsed += MissionScenario::kTickDuration) {
             pAgent->addActionShootAt(guardLocW);
             scenario.advance(MissionScenario::kTickDuration);
             if (pPistol->ammoRemaining() < ammo) {
@@ -933,11 +918,12 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
             ammo = pPistol->ammoRemaining();
         }
 
-        // No aim before the first shot, then the ordered state timer
+        // No aim before the first shot, and no reaction delay between ordered
+        // shots: each shot comes after the fire animation only.
         REQUIRE( shots.size() >= 3 );
         REQUIRE( shots[0] == 0 );
         for (size_t i = 1; i < shots.size(); i++) {
-            requireTimeBetweenShots(shots[i] - shots[i - 1], autonomousDelay);
+            requireTimeBetweenShots(shots[i] - shots[i - 1], 0);
         }
     }
 
@@ -1083,10 +1069,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
 
         PedInstance *pCloser = scenario.addPed(PedInstance::kPedTypeAgent, 13, 10);
         pCloser->setStartHealth(100000, true);
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
         const int ammo = pPistol->ammoRemaining();
-        scenario.advance(2 * autonomousDelay);
+        scenario.advance(20 * MissionScenario::kTickDuration);
 
         REQUIRE( pAgent->trackedThreats().first() == pCloser );
         REQUIRE( pPistol->ammoRemaining() < ammo );
@@ -1157,7 +1141,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // enemy therefore dies in one continuous burst, with no second burst after
         // the reaction delay.
         const std::vector<std::vector<uint32_t>> shots =
-            recordShots(scenario, {pAgent}, 2 * pAgent->getAutonomousReactionDelay());
+            recordShots(scenario, {pAgent}, 30 * MissionScenario::kTickDuration);
 
         REQUIRE( pEnemy->isDead() );
         REQUIRE_FALSE( shots[0].empty() );
@@ -1184,7 +1168,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         const int fullAmmo = pUzi->ammoRemaining();
         std::vector<uint32_t> shots;
         int previousAmmo = fullAmmo;
-        const uint32_t window = 2 * static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
+        const uint32_t window = 100 * MissionScenario::kTickDuration;
         for (uint32_t elapsed = MissionScenario::kTickDuration; elapsed <= window;
                 elapsed += MissionScenario::kTickDuration) {
             scenario.advance(MissionScenario::kTickDuration);
@@ -1253,11 +1237,9 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         hitBy(scenario, pAgent, pGuard);
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
         // Long enough for at least two autonomous shots of the agent
         std::vector<std::vector<uint32_t>> shots =
-            recordShots(scenario, {pAgent, pCivilian}, 2 * autonomousDelay);
+            recordShots(scenario, {pAgent, pCivilian}, 20 * MissionScenario::kTickDuration);
 
         // The agent aims then fires on the reaction timer; the civilian fires with each shot
         REQUIRE( shots[0].size() >= 2 );
@@ -1285,12 +1267,14 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         PedInstance *pCivilian = addArmedPersuadedPed(scenario, PedInstance::kPedTypeCivilian,
             12, 11, pAgent, fs_knl::Weapon::Pistol);
         // Unpersuaded, an enemy agent with Arms V3 would fire again after 125 + 600 ms
-        PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 13, 11);
+        // Placed so the two peds' fire lines do not cross each other (the shot
+        // box makes an adjacent ped a valid target).
+        PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 14, 13);
         pEnemyAgent->addMod(scenario.mod(fs_knl::Mod::MOD_ARMS, fs_knl::Mod::MOD_V3));
         pEnemyAgent->setStartHealth(100000, true);
         scenario.persuade(pEnemyAgent, pAgent);
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
-        const fs_knl::WorldPoint aimedLocW(TilePoint(10, 10, MissionScenario::kWalkLevel));
+        const fs_knl::WorldPoint aimedLocW(TilePoint(10, 11, MissionScenario::kWalkLevel));
 
         // A persuaded ped has no timer of its own (fn_S_PERSON_PERSUADED 0x33370):
         // it fires with its owner. Both follow the same cadence however different
@@ -1300,15 +1284,28 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         REQUIRE( pEnemyAgent->getAutonomousReactionDelay() == static_cast<int>(ownerDelay) );
         const std::vector<PedInstance *> persuaded = {pCivilian, pEnemyAgent};
         std::vector<std::vector<uint32_t>> shots(persuaded.size());
-        for (uint32_t elapsed = 0; elapsed < 3 * ownerDelay; elapsed += MissionScenario::kTickDuration) {
+        for (uint32_t elapsed = 0; elapsed < 20 * MissionScenario::kTickDuration;
+                elapsed += MissionScenario::kTickDuration) {
             std::vector<int> ammo;
+            bool canFire = true;
             for (PedInstance *pPed : persuaded) {
-                ammo.push_back(pPed->selectedWeapon()->ammoRemaining());
+                fs_knl::WeaponInstance *pWeapon = pPed->selectedWeapon();
+                if (pWeapon == nullptr || pWeapon->ammoRemaining() <= 0) {
+                    canFire = false;
+                    break;
+                }
+                ammo.push_back(pWeapon->ammoRemaining());
+            }
+            if (!canFire) {
+                break;
+            }
+            for (PedInstance *pPed : persuaded) {
                 pPed->addActionShootAt(aimedLocW);
             }
             scenario.advance(MissionScenario::kTickDuration);
             for (size_t p = 0; p < persuaded.size(); p++) {
-                if (persuaded[p]->selectedWeapon()->ammoRemaining() < ammo[p]) {
+                fs_knl::WeaponInstance *pWeapon = persuaded[p]->selectedWeapon();
+                if (pWeapon != nullptr && pWeapon->ammoRemaining() < ammo[p]) {
                     shots[p].push_back(elapsed);
                 }
             }
@@ -1317,7 +1314,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         REQUIRE( shots[0].size() >= 3 );
         REQUIRE( shots[1] == shots[0] );
         for (size_t i = 1; i < shots[0].size(); i++) {
-            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], ownerDelay);
+            requireTimeBetweenShots(shots[0][i] - shots[0][i - 1], 0);
         }
     }
     SECTION( "a persuaded ped with an automatic weapon fires one shot per game loop with its persuader") {
@@ -1351,17 +1348,19 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         hitBy(scenario, pAgent, pGuard);
 
-        const uint32_t autonomousDelay =
-            static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
-        // The agent fires as soon as it engages, then on the reaction timer
+        // The agent fires as soon as it engages, then at the fire-animation rate
+        const uint32_t window = 30 * MissionScenario::kTickDuration;
         const std::vector<std::vector<uint32_t>> shots =
-            recordShots(scenario, {pAgent, pCivilian}, 2 * autonomousDelay);
+            recordShots(scenario, {pAgent, pCivilian}, window);
 
         // Each burst of the civilian starts with a shot of the agent and is over before the next one
         REQUIRE( shots[0].size() >= 2 );
         size_t next = 0;
         for (size_t a = 0; a < shots[0].size(); a++) {
-            const uint32_t end = a + 1 < shots[0].size() ? shots[0][a + 1] : 2 * autonomousDelay;
+            // Past the window, so a civilian shot recorded on the last tick is
+            // still attributed to the agent's last burst.
+            const uint32_t end = a + 1 < shots[0].size()
+                ? shots[0][a + 1] : window + MissionScenario::kTickDuration;
             INFO( "agent shot " << a << " at " << shots[0][a] << " ms" );
             REQUIRE( next < shots[1].size() );
             REQUIRE( shots[1][next] <= shots[0][a] + MissionScenario::kTickDuration );

@@ -571,19 +571,23 @@ public:
     //! Adjust aimed point with user accuracy and weapon max range
     void adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
     /*!
-     * @brief Gets the time before a ped can shoot again.
-     * The original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0) sets the shoot
-     * timer to `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state 0xd,
-     * WAIT_FOR_TIME). The weapon's fire animation is waited separately by the
-     * ShootAction; there is no reload term.
+     * @brief Gets the time before a ped can fire an ordered shot again.
+     * An order to fire (the player's `func_2601f` 0x2601f or the CP's
+     * `process_action` 0x08) runs `person_use_weapon` (0x31ec0) and state 0x2b
+     * (USE_WEAPON), whose handler `fn_S_PERSON_USE_WEAPON` (0x33fb0) fires,
+     * waits for the fire animation and ends. It never sets the `person[0x2c]`
+     * timer, which belongs to `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0). There
+     * is therefore no extra delay: the fire animation waited by the ShootAction
+     * is the cadence.
      * @param pWeapon The weapon used to shoot (unused; kept for the call sites)
-     * @return Time to wait in milliseconds
+     * @return Time to wait in milliseconds (always 0)
      */
     int getTimeBetweenShoots(WeaponInstance *pWeapon);
     /*!
      * @brief Gets the time before a ped firing on its own can shoot again.
-     * It is the same `person[0x2c]` state timer; for an automatic weapon, it is
-     * the time between two bursts.
+     * It is the `person[0x2c] = 50 - get_person_adrenlin(50)` timer that
+     * `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0) sets (state 0xd, WAIT_FOR_TIME);
+     * for an automatic weapon, it is the time between two bursts.
      * @param pWeapon The weapon used to shoot (unused; kept for the call sites)
      * @return Time to wait in milliseconds
      */
@@ -761,9 +765,12 @@ public:
 
     /*!
      * @brief Returns the reaction part of the delay between two shots fired on its own.
-     * Original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0):
-     * `50 - get_person_adrenlin(50)` ticks, independent of the Brain mod. Guards
-     * and other non-agent peds have a fixed value, and persuaded peds another one.
+     * An agent that spots a threat enters GUARD_AREA (0x1c, the `func_318fe`
+     * 0x318fe agent branch) and fires at the fire-animation rate, so it has no
+     * reaction delay. A guard runs FOLLOW_AND_ATTACK (0x20) after its warning
+     * and uses the original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0) timer
+     * `50 - get_person_adrenlin(50)` ticks, independent of the Brain mod. A
+     * persuaded ped follows its owner's value.
      * @return The autonomous reaction delay in milliseconds
      */
     int getAutonomousReactionDelay() const;

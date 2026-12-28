@@ -69,13 +69,16 @@ TEST_CASE( "Mission scenario", "[kernel][scenario]" ) {
         fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         fs_knl::PedInstance *pProtectedAgent = scenario.addPlayerAgent(6, 5);
         pProtectedAgent->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3));
-        fs_knl::PedInstance *pGuard = scenario.addPed(fs_knl::PedInstance::kPedTypeGuard, 10, 5);
-        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
+        // A civilian shooter: it never engages on its own, so the only damage
+        // applied is the two direct hits below (an armed guard would fire at the
+        // agents during the recoil when the shot box lands nearby).
+        fs_knl::PedInstance *pShooter = scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 5);
+        scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
         REQUIRE( pAgent->health() == 16 );
 
         // A pistol shot pushes the agent back
-        scenario.hit(pAgent, pGuard);
-        scenario.hit(pProtectedAgent, pGuard);
+        scenario.hit(pAgent, pShooter);
+        scenario.hit(pProtectedAgent, pShooter);
         scenario.advance(scenario.kTickDuration);
         REQUIRE( pAgent->isHitByBullet() );
 

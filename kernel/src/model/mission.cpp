@@ -1269,7 +1269,7 @@ void Mission::buildDynamicSpatialGrid() {
  * @return Pointer to the closest blocking MapObject, or nullptr if none was found.
  */
 MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pEndPt,
-        double *dist, const ShootableMapObject *pOrigin) {
+        double *dist, const ShootableMapObject *pOrigin, int shotMargin) {
     double inc_xyz[3];
     inc_xyz[0] = (pEndPt->x - pStartPt->x) / *dist;
     inc_xyz[1] = (pEndPt->y - pStartPt->y) / *dist;
@@ -1304,7 +1304,7 @@ MapObject * Mission::checkBlockedByObject(WorldPoint * pStartPt, WorldPoint * pE
                 }
             }
         }
-        if (obj->isBlocker(&copyStartPt, &copyEndPt, inc_xyz)) {
+        if (obj->isBlocker(&copyStartPt, &copyEndPt, inc_xyz, shotMargin)) {
             int cx = pStartPt->x - copyStartPt.x;
             int cy = pStartPt->y - copyStartPt.y;
             int cz = pStartPt->z - copyStartPt.z;
@@ -1870,7 +1870,7 @@ uint8_t Mission::checkIfBlockersInShootingLine(const WorldPoint & originLoc,  co
     int dy = tmpPosW.y - originLoc.y;
     int dz = tmpPosW.z - originLoc.z;
     double distToBlocker = sqrt((double)(dx * dx + dy * dy + dz * dz));
-    MapObject *blockerObj = checkBlockedByObject(&tmpOrigin, &tmpEnd, &distToBlocker, crits.pOrigin);
+    MapObject *blockerObj = checkBlockedByObject(&tmpOrigin, &tmpEnd, &distToBlocker, crits.pOrigin, crits.shotMargin);
 
     if (blockerObj) {
         if (bfBlockerFound == kBMaskBlockerTargetInRange)

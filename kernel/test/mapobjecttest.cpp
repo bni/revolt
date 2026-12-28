@@ -90,6 +90,18 @@ TEST_CASE( "Map Object", "[kernel][mapobject]" ) {
             REQUIRE( cut.doUpdateStateValue() == 32 );
         }
     }
+
+    SECTION( "A shot is swept with the bullet sample box (bullet_colide 0x13870)") {
+        cut.setPosition(fs_knl::TilePoint(10, 10, 0, 0, 0, 0));
+        // The ped volume is half 0x20 around (2560, 2560). A ray parallel to x,
+        // 60 units to the side, misses a zero-width shot ray but overlaps the
+        // original 0x40 bullet sample box (effective half extent 0x60).
+        fs_knl::WorldPoint start; start.x = 2000; start.y = 2620; start.z = 0;
+        fs_knl::WorldPoint end;   end.x = 3000;   end.y = 2620;   end.z = 0;
+        double inc[3] = {1.0, 0.0, 0.0};
+        REQUIRE_FALSE( cut.isBlocker(&start, &end, inc, 0) );
+        REQUIRE( cut.isBlocker(&start, &end, inc, 0x40) );
+    }
 }
 
 TEST_CASE( "ShootableMapObject", "[kernel][mapobject]" ) {

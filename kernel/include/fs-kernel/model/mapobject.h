@@ -253,8 +253,17 @@ public:
     void activateBlocking() { isBlocking_ = true; }
     //! Return true if this object can be considered as a blocker
     bool canBlock() { return isBlocking_; }
-    //! Return true if the object is blocking the ray between start and end points.
-    bool isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt, double * inc_xyz);
+    /*!
+     * @brief Return true if the object is blocking the ray between start and
+     * end points.
+     * @param margin Half-extent of the shot box that is swept along the ray.
+     *   The original `bullet_colide` (0x13870) tests a sample box (half
+     *   `0x40` in x/y for a bullet) against the thing's own volume, so the
+     *   effective overlap is the Minkowski sum of both boxes. Passing the
+     *   sample half-extent here inflates the thing volume by it.
+     */
+    bool isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt, double * inc_xyz,
+                   int margin = 0);
     /*!
      * Half extents (x/y) and z height of the original `bullet_try_colide`
      * shot volume for this object (re/syndre.sx `jpt_146F4`, the thing type

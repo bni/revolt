@@ -494,8 +494,12 @@ public:
         double maxr;
         //! The object that is at the origin of the shoot
         ShootableMapObject *pOrigin;
+        //! Half-extent of the shot box swept along the ray (the original
+        //! `bullet_colide` sample box, half `0x40` in x/y for a bullet). 0 makes
+        //! the shot a zero-width ray.
+        int shotMargin;
         //! Constructor
-        BlockerCriteria() : setBlocker(false), checkTileOnly(false), useSightColide(false), maxr(-1.0), pOrigin(nullptr) {}
+        BlockerCriteria() : setBlocker(false), checkTileOnly(false), useSightColide(false), maxr(-1.0), pOrigin(nullptr), shotMargin(0) {}
     };
 
     //! Check if a tile is blocking the line between originLoc and pTargetPosW
@@ -513,7 +517,7 @@ public:
         double distanceMax, double *pFinalDest = nullptr);
     //! Check if an object is blocking the line between originLoc and pTargetPosW
     MapObject * checkBlockedByObject(WorldPoint * originLoc, WorldPoint * pTargetPosW,
-        double *dist, const ShootableMapObject *pOrigin);
+        double *dist, const ShootableMapObject *pOrigin, int shotMargin = 0);
     //! Check if tile or object blocks the line between originLoc and pTarget
     uint8_t checkIfBlockersInShootingLine(const WorldPoint & originLoc, BlockerCriteria crits,
         ShootableMapObject **pTarget, WorldPoint *pTargetPosW = nullptr, double * distTo = nullptr);

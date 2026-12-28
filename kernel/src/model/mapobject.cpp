@@ -240,7 +240,7 @@ bool MapObject::shotVolume(int &halfX, int &halfY, int &zHeight) const {
 }
 
 bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
-               double * inc_xyz)
+               double * inc_xyz, int margin)
 {
     if (!isBlocking_) {
         // Object blocking can be deactivate. By example, a door can be opened or closed
@@ -253,6 +253,12 @@ bool MapObject::isBlocker(WorldPoint * pStartPt, WorldPoint * pEndPt,
     if (!shotVolume(halfX, halfY, zHeight)) {
         return false;
     }
+    // The shot is a box swept along the ray (original `bullet_colide` 0x13870
+    // passes 0x80/0x80/0x100 for a bullet), so inflate the thing volume by the
+    // sample half-extent. Without this, shots are resolved with a zero-width
+    // ray and miss by up to the shot half-extent (the pistol looked inaccurate).
+    halfX += margin;
+    halfY += margin;
 
     // range_x check
     int range_x_h = pos_.tx * 256 + pos_.ox;

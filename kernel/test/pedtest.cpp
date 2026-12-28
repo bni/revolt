@@ -224,11 +224,12 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( accuracyDeviation(cut) == 15 );
             REQUIRE( cut.getPerceptionRange() == 0 );
             REQUIRE_FALSE( cut.reactsToThreats() );
-            REQUIRE( cut.getTimeBetweenShoots(&pistol)
-                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
-            // Original: 50 - get_person_adrenlin(50) ticks, ~14 ms each.
-            REQUIRE( cut.getAutonomousReactionDelay()
-                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
+            // An ordered shot (func_2601f / rate 0x08) has no reaction delay:
+            // the fire animation waited by ShootAction is the cadence.
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 0 );
+            // An agent that spots a threat runs GUARD_AREA (0x33120), which sets
+            // no `person[0x2c]` timer: the fire animation is the cadence.
+            REQUIRE( cut.getAutonomousReactionDelay() == 0 );
         }
 
         SECTION ("The mod versions set the baselines") {
@@ -246,11 +247,9 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // Holds no weapon: the faithful detection range is 0.
             REQUIRE( cut.getPerceptionRange() == 0 );
             REQUIRE_FALSE( cut.reactsToThreats() );
-            REQUIRE( cut.getTimeBetweenShoots(&pistol)
-                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
-            // The autonomous reaction no longer depends on the Brain mod.
-            REQUIRE( cut.getAutonomousReactionDelay()
-                == 50 * static_cast<int>(MissionScenario::kTickDuration) );
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 0 );
+            // GUARD_AREA has no reaction timer, whatever the mods.
+            REQUIRE( cut.getAutonomousReactionDelay() == 0 );
         }
 
         SECTION ("A full boost doubles larger-is-better capabilities") {
@@ -269,11 +268,14 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         SECTION ("A full boost removes the delays") {
             setHighestAdrenaline(cut);
             setHighestIPA(cut, IPAStim::Intelligence);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol)
-                == std::max(0, 50 - cut.getPersonAdrenaline(50))
-                    * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getAutonomousReactionDelay()
-                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+            // An agent fires from GUARD_AREA with no reaction timer; only a
+            // guard's FOLLOW_AND_ATTACK timer scales with Adrenaline (to 0 here).
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 0 );
+            REQUIRE( cut.getAutonomousReactionDelay() == 0 );
+            fs_knl::PedInstance guard(4, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
+            setHighestAdrenaline(guard);
+            REQUIRE( guard.getAutonomousReactionDelay()
+                == std::max(0, 50 - guard.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
         }
 
@@ -290,11 +292,13 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
         SECTION ("A full drop doubles the delays") {
             setLowestAdrenaline(cut);
             setLowestIPA(cut, IPAStim::Intelligence);
-            REQUIRE( cut.getTimeBetweenShoots(&pistol)
-                == std::max(0, 50 - cut.getPersonAdrenaline(50))
-                    * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getAutonomousReactionDelay()
-                == std::max(0, 50 - cut.getPersonAdrenaline(50))
+            REQUIRE( cut.getTimeBetweenShoots(&pistol) == 0 );
+            REQUIRE( cut.getAutonomousReactionDelay() == 0 );
+            // A guard's FOLLOW_AND_ATTACK timer doubles at the Adrenaline floor.
+            fs_knl::PedInstance guard(5, nullptr, fs_knl::PedInstance::kPedTypeGuard, false, 50);
+            setLowestAdrenaline(guard);
+            REQUIRE( guard.getAutonomousReactionDelay()
+                == std::max(0, 50 - guard.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
         }
 

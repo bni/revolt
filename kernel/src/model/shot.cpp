@@ -127,6 +127,10 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
         crits.useSightColide = true;
         crits.maxr = dmg_.pWeapon->range();
         crits.pOrigin = dmg_.d_owner;
+        // The original `bullet_colide` (0x13870) sweeps a sample box of half
+        // 0x40 in x/y for a bullet, so a shot hits a thing whose volume is
+        // within that margin of the ray.
+        crits.shotMargin = 0x40;
         ShootableMapObject *pTargetHit = nullptr;
         pMission->checkIfBlockersInShootingLine(dmg_.originLocW, crits, &pTargetHit, &impactPosW);
 
@@ -641,6 +645,8 @@ bool ProjectileShot::moveProjectile(uint32_t elapsed, Mission *pMission) {
     // current position
     crits.maxr = distanceMax_ - currentDistance_;
     crits.pOrigin = dmg_.d_owner;
+    // Same swept sample box as the instant shot (`bullet_colide` 0x13870).
+    crits.shotMargin = 0x40;
     uint8_t block_mask = pMission->checkIfBlockersInShootingLine(curPosW_, crits,
                                                                     &pShootableHit_, &nextPosW);
 
