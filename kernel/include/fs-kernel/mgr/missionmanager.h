@@ -47,6 +47,13 @@ public:
     //! Loads briefing for the given mission id
     MissionBriefing *loadBriefing(int n);
 
+    /*!
+     * @brief Returns true when `fn_S_PERSON_NEXT_COMMAND` (0x31fc0) has a
+     * handler for the scenario command type. Types 1..11 are handled; 0 is the
+     * unset terminator. Exposed for the data-driven scenario test.
+     */
+    static bool isKnownScenarioCommand(uint8_t type);
+
     Mission * mission() {
         return pMission_;
     }

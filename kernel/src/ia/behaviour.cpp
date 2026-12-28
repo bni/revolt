@@ -33,11 +33,6 @@
 #include "fs-kernel/mgr/weaponmanager.h"
 
 namespace fs_knl {
-//*************************************
-// Constant definition
-//*************************************
-const int PanicComponent::kScoutDistance = 1500;
-const int PanicComponent::kDistanceToRun = 500;
 
 Behaviour::~Behaviour() {
     destroyComponents();
@@ -265,75 +260,41 @@ void PersuadedBehaviourComponent::changeTargetWeaponInAltActions(WeaponInstance 
 }
 
 PanicComponent::PanicComponent():
-        BehaviourComponent(), scoutTimer_(500) {
-    backFromPanic_ = false;
+        BehaviourComponent() {
     status_ = kPanicStatusCalm;
-    // this component will be activated by event to
-    // lower CPU consumption
-    setEnabled(false);
+    pArmedPed_ = nullptr;
 }
 
 void PanicComponent::execute(const Behaviour::BehaviourParam &param) {
-    if (status_ == kPanicStatusCalm && scoutTimer_.update(param.elapsed)) {
-        pArmedPed_ = findNearbyArmedPed(param.pMission, param.pPed);
-        if (pArmedPed_) {
-            runAway(param.pPed);
-            status_ = kPanicStatusInPanic;
-        } else if (backFromPanic_) {
-            backFromPanic_ = false;
-            param.pPed->setCurrentActionWithSource(Action::kActionDefault);
-            status_ = kPanicStatusCalm;
-        }
-    }
-}
-
-void PanicComponent::handleBehaviourEvent(const Behaviour::BehaviourEvent &event) {
-    if (event.pPed->isImmunedToPanic()) {
+    if (param.pPed->isImmunedToPanic()) {
         return;
     }
-
-    switch(event.evtType) {
-    case Behaviour::kBehvEvtWeaponOut:
-        // Someone has shown a gun, so activate panic behaviour for peds
-        if (!isEnabled()) {
-            setEnabled(true);
-            status_ = kPanicStatusCalm;
+    // func_318fe civilian branch: the armed-ped scan runs every tick (no poll
+    // timer), over the `fatal_weapon` subset of the dangerous-ped list.
+    pArmedPed_ = findNearbyArmedPed(param.pMission, param.pPed);
+    if (pArmedPed_ != nullptr) {
+        if (status_ != kPanicStatusInPanic) {
+            runAway(param.pPed);
+            status_ = kPanicStatusInPanic;
         }
-        break;
-    case Behaviour::kBehvEvtWeaponCleared:
-        if (g_missionCtrl.mission()->numArmedPeds() == 0) {
-            setEnabled(false);
-            if (!event.pPed->isCurrentActionFromSource(Action::kActionDefault)) {
-                event.pPed->setCurrentActionWithSource(Action::kActionDefault);
-                status_ = kPanicStatusCalm;
-            }
-        }
-        break;
-    case Behaviour::kBehvEvtActionEnded:
-        if (!event.pPed->isCloseTo(pArmedPed_, kScoutDistance)) {
-            // Ped is far from armed guy,
-            pArmedPed_ = nullptr;
-            // so next time check if there another enemy around
-            status_ = kPanicStatusCalm;
-            scoutTimer_.setToMax();
-            backFromPanic_ = true;
-        }
-        break;
-    default:
-        break;
+    } else if (status_ == kPanicStatusInPanic) {
+        status_ = kPanicStatusCalm;
+        param.pPed->setCurrentActionWithSource(Action::kActionDefault);
     }
 }
 
 /*!
- * Return the first armed ped that is close to the given ped.
+ * Return the first armed ped within the civilian's panic perception
+ * (original `get_person_perception(p, 0xa00)`), or nullptr.
  * \param pMission
  * \param pPed
- * \return NULL if no ped is found
+ * \return NULL if no armed ped is in range
  */
 PedInstance * PanicComponent::findNearbyArmedPed(Mission *pMission, PedInstance *pPed) {
+    const int range = pPed->getPersonPerception(0xa00);
     for (size_t i = 0; i < pMission->numArmedPeds(); i++) {
         PedInstance *pOtherPed = pMission->armedPedAtIndex(i);
-        if (pPed->isCloseTo(pOtherPed, kScoutDistance)) {
+        if (pPed->isCloseTo(pOtherPed, range)) {
             return pOtherPed;
         }
     }
@@ -341,7 +302,7 @@ PedInstance * PanicComponent::findNearbyArmedPed(Mission *pMission, PedInstance 
 }
 
 /*!
- * Makes the ped runs in the opposite way of the armed ped.
+ * Makes the ped run away from the armed ped.
  * \param pPed The panicking ped
  */
 void  PanicComponent::runAway(PedInstance *pPed) {

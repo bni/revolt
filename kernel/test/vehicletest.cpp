@@ -192,6 +192,23 @@ public:
     }
 };
 
+/*! Exposes the protected GotoStructureAction steps so a test can drive a car
+ *  with it (R2, scenario command type 6). */
+class TestGotoStructureAction : public fs_knl::GotoStructureAction {
+public:
+    explicit TestGotoStructureAction(uint16_t targetPedId)
+        : GotoStructureAction(targetPedId) {}
+
+    void start(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doStart(pMission, pPed);
+    }
+
+    bool step(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doExecute(0, pMission, pPed);
+        return isFinished();
+    }
+};
+
 }  // namespace
 
 TEST_CASE( "DriveVehicleAction completes on car arrival (person_goto_in_vehicle)",
@@ -220,6 +237,30 @@ TEST_CASE( "DriveVehicleAction completes on car arrival (person_goto_in_vehicle)
     REQUIRE_FALSE( pCar->hasDestination() );
     REQUIRE( pCar->tileX() == 5 );
     REQUIRE( pCar->tileY() == 10 );
+}
+
+TEST_CASE( "GotoStructureAction drives toward the target (R2)", "[kernel][vehicle]" ) {
+    MissionScenario scenario;
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+    pCar->setStartHealth(100, true);
+    pCar->setDirection(0);
+    fs_knl::PedInstance *pDriver =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    pCar->setDriver(pDriver);
+    fs_knl::PedInstance *pTarget =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 10);
+
+    TestGotoStructureAction action(pTarget->id());
+    action.start(&scenario.mission(), pDriver);
+    action.step(&scenario.mission(), pDriver);
+    REQUIRE( pCar->hasDestination() );
+
+    pCar->doMove(MissionScenario::kTickDuration);
+    REQUIRE( pCar->speed() == 4 );
+    // The action must not re-issue the destination (which stops the car) on
+    // every tick: the speed built by doMove has to survive the next step.
+    action.step(&scenario.mission(), pDriver);
+    REQUIRE( pCar->speed() == 4 );
 }
 
 TEST_CASE( "A vehicle runs over a ped", "[kernel][vehicle]" ) {

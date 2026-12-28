@@ -278,16 +278,18 @@ namespace LevelData {
         /*!
          * Gives the type of scenario. Values are:
          * 0x00 - unset scenario type, is found at start of array and end;
-         * 0x01 - walking/driving to pos, x,y defined, no object offset;
-         * 0x02 - vehicle to use and goto
-         * 0x03 - ?(south africa)
-         * 0x05 - ?(kenya)
-         * 0x06 - (kenya) - ped offset when in vehicle, and? (TODO)
-         * 0x07 - assasinate target escaped, mission failed
-         * 0x08 - walking to pos, triggers on our agents in range, x,y defined
-         * 0x09 - repeat from start, actually this might be end of script
-         * 0x0A - train stops and waits
-         * 0x0B - protected target reached destination(kenya) (TODO properly)
+         * 0x01 - GOTO_POINT: walking/driving to pos, x,y defined;
+         * 0x02 - USE_VEHICLE: vehicle to use and goto
+         * 0x03 - MOVE_OUT_OF_VEHICLE
+         * 0x04 - WAIT_FOR_MODEL: wait until on the target's tile
+         * 0x05 - WAIT_FOR_TIME: offset_object is a tick countdown
+         * 0x06 - GOTO_STRUCTURE: offset_object is a thing offset (a person
+         *        index in the shipped levels)
+         * 0x07 - target escaped, mission failed
+         * 0x08 - WAIT_FOR_TRIGGER: wait for an agent in a 5x6 band, x,y defined
+         * 0x09 - clear command and WANDER
+         * 0x0A - ALLOW_PASSENGERS then WAIT_FOR_TIME
+         * 0x0B - protected target reached destination, mission complete
          */
         uint8_t type;
     };
@@ -394,10 +396,11 @@ namespace LevelData {
     constexpr int kScenarioTypeUseVehicle = 0x02;
     /*! Constant for field Scenario::type :  Target has escape the map.*/
     constexpr int kScenarioTypeEscape = 0x07;
-    /*! Constant for field Scenario::type : this is a trigger.
-     * Agents will trigger it when they enter the circle defined by the center and a fixed radius.*/
+    /*! Constant for field Scenario::type : WAIT_FOR_TRIGGER. An agent entering
+     * the 5-wide x 6-row band around the command coords triggers it.*/
     constexpr int kScenarioTypeTrigger = 0x08;
-    /*! Constant for field Scenario::type : Reset all scripted action.*/
+    /*! Constant for field Scenario::type : clear the command and WANDER
+     * (original `func_320f9`, state 0x1d).*/
     constexpr int kScenarioTypeReset = 0x09;
 
     /*! Constant for field Objectives::type : action for non-agent ped(?).*/

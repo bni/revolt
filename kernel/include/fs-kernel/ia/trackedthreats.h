@@ -29,46 +29,29 @@ class Mission;
 class PedInstance;
 
 /*!
- * @brief The threats a ped is aware of, nearest first.
+ * @brief The threats a ped can see, nearest first.
  *
- * The list is rebuilt at each scan, when the observer's scan interval has elapsed:
- * it holds the threats within the observer's detection range, sorted from nearest
- * to farthest and limited to the observer's number of threats tracked.
- * Line of sight is not checked and the distance takes height into account.
- * Between two scans, a threat that dies or stops being a threat is removed at once,
- * but a new threat is only added at the next scan.
+ * This is the port's per-observer view of the original `person_intel` sensor
+ * (0x31830) -> `func_318fe`. The candidate source is the **global**
+ * `data_60674` list built by `person_danger` (0x31df0) at the end of the
+ * previous tick (`Mission::dangerList_`), so a ped that only just became
+ * dangerous is seen one tick later, exactly as in the original. The list also
+ * re-checks the candidate's live state (a ped persuaded after the list was
+ * built is dropped at once), matching `func_318fe`'s `person[0x20] != 0` test.
  *
- * The observer may also have an aggressor: the last threat that hit it.
- * The aggressor is tracked even beyond the detection range and is always kept,
- * replacing the farthest threat when the list is full. Within the observer's
- * perception range, it comes first. Being hit updates the list at once.
- * After kAggressorForgetDelay without a new hit, the aggressor becomes an ordinary
- * threat, tracked at the next scans only while within the detection range.
- *
- * An observer that is a member of the tactical network also gives priority to the
- * aggressors of the other members that are within its detection range: they come
- * right after its own aggressor within perception range, nearest first, and before
- * the other threats. The number of threats tracked is applied after this ordering.
- *
- * An observer in a vehicle does not scan and tracks no threat. Once out, its first
- * scan comes after its scan interval.
+ * The list is sorted from nearest to farthest and holds every visible threat
+ * (the original has no per-agent scan interval nor threat limit). The target is
+ * the first entry (`person[0x2a]`), set by the state handlers.
  */
 class TrackedThreats {
 public:
-    //! Time without a new hit after which the aggressor becomes an ordinary threat, in milliseconds
-    static constexpr uint32_t kAggressorForgetDelay = 5000;
-
-    /*!
-     * @brief Creates an empty list, whose first scan comes after the observer's scan interval.
-     */
     TrackedThreats();
 
     /*!
-     * @brief Forgets the aggressor if it has not hit for the forget delay, removes the
-     * threats that are no longer threats, then scans if the observer's scan interval has elapsed.
-     * An observer in a vehicle forgets all its threats and its aggressor, and does not scan.
-     * @param elapsed Time elapsed since the last update, in milliseconds
-     * @param pMission Mission where the threats are looked for
+     * @brief Rebuilds the visible-threat list from the global dangerous-ped
+     * list. A dead ped or a ped in a vehicle tracks no threat.
+     * @param elapsed Unused (the original `person_intel` runs every tick)
+     * @param pMission Mission where the dangerous peds are looked for
      * @param pObserver The ped that tracks the threats
      */
     void update(uint32_t elapsed, Mission *pMission, PedInstance *pObserver);
@@ -93,7 +76,7 @@ public:
     size_t size() const { return threats_.size(); }
 
     /*!
-     * @brief Returns the first of the tracked threats, the nearest at the last scan.
+     * @brief Returns the first of the tracked threats, the nearest.
      * @return The first threat, or nullptr if no threat is tracked
      */
     PedInstance *first() const { return threats_.empty() ? nullptr : threats_.front(); }
@@ -107,83 +90,18 @@ public:
     PedInstance *firstWithin(PedInstance *pObserver, int range) const;
 
     /*!
-     * @brief Returns the first of the tracked threats within the given range of the
-     * observer, preferring a threat that is not already engaged.
-     * The threats within range are walked in ranking order: a priority threat (the
-     * observer's aggressor within its perception range, or the aggressor of another
-     * member of the tactical network) is taken at once; otherwise the first threat
-     * that is not in pEngaged is taken. If every threat within range is engaged,
-     * the first one is returned, as firstWithin() does.
-     * @param pMission Mission where the tactical network is looked for
-     * @param pObserver The ped that tracks the threats
-     * @param range The range around the observer
-     * @param engaged The threats already engaged by others
-     * @return The chosen threat, or nullptr if no threat is within range
-     */
-    PedInstance *firstNotEngagedWithin(Mission *pMission, PedInstance *pObserver, int range,
-            const std::vector<PedInstance *> &engaged) const;
-
-    /*!
-     * @brief Returns the observer's aggressor, the last threat that hit it.
-     * @return The aggressor, or nullptr if the observer has none
-     */
-    PedInstance *aggressor() const { return pAggressor_; }
-
-    /*!
      * @brief Returns the tracked threat nearest to the observer.
      * @param pObserver The ped that tracks the threats
      * @return The nearest threat, or nullptr if no threat is tracked
      */
     PedInstance *nearest(PedInstance *pObserver) const;
 
-    /*!
-     * @brief Makes the given threat the observer's aggressor and updates the list at once.
-     * The previous aggressor, if any, becomes an ordinary threat.
-     * The forget delay restarts, even if pShooter was already the aggressor.
-     * @param pMission Mission where the tactical network is looked for
-     * @param pObserver The ped that tracks the threats, hit by pShooter
-     * @param pShooter A threat to pObserver that has just hit it
-     */
-    void setAggressor(Mission *pMission, PedInstance *pObserver, PedInstance *pShooter);
-
-    /*!
-     * @brief Sorts the list again without scanning, for instance when the aggressor
-     * of another member of the tactical network changes.
-     * The aggressor and the aggressors of the other members within the detection range
-     * are added if not tracked, then the number of threats tracked is applied.
-     * @param pMission Mission where the tactical network is looked for
-     * @param pObserver The ped that tracks the threats
-     */
-    void rank(Mission *pMission, PedInstance *pObserver);
-
 private:
-    //! Rebuilds the list from the threats within the observer's detection range
+    //! Rebuilds the list from the previous tick's dangerous-ped list
     void scan(Mission *pMission, PedInstance *pObserver);
-    //! Returns true if the straight line between the observer and the target is
-    //! clear of blocking tiles within the given range.
-    bool hasLineOfSight(Mission *pMission, PedInstance *pObserver, PedInstance *pTarget, int range) const;
-    //! Removes the peds that are no longer threats to the observer
-    void removeLostThreats(PedInstance *pObserver);
-    //! Returns the aggressors of the other members of the tactical network, if the
-    //! observer is a member, that are threats within the observer's detection range
-    std::vector<PedInstance *> teammatesAggressors(Mission *pMission, PedInstance *pObserver) const;
 
-    //! Ranks of priority of a tracked threat, in the order of the list
-    enum class Priority { kOwnAggressor, kTeammateAggressor, kOrdinary };
-    //! Returns the priority of a threat, given the aggressors of the other members of
-    //! the tactical network returned by teammatesAggressors()
-    Priority priorityOf(PedInstance *pPed, PedInstance *pObserver,
-            const std::vector<PedInstance *> &teammatesAggressorsInDetection) const;
-
-
-    //! Time elapsed since the last scan, in milliseconds
-    uint32_t timeSinceScan_;
-    //! The tracked threats, nearest first at the last scan
+    //! The tracked threats, nearest first
     std::vector<PedInstance *> threats_;
-    //! The last threat that hit the observer, or nullptr
-    PedInstance *pAggressor_;
-    //! Time elapsed since the aggressor last hit the observer, in milliseconds
-    uint32_t timeSinceAggression_;
 };
 
 }

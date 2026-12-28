@@ -106,8 +106,6 @@ public:
     static const uint32_t kCivilianGroupId;
     //! Id of the group for the criminals
     static const uint32_t kCriminalGroupId;
-    //! No per-agent limit on tracked threats (the original scans every person).
-    static constexpr int kUnlimitedThreatsTracked = 1000000;
     /*!
      * Original person[0x19] state ids (the `fn_S_PERSON_*` dispatch).
      */
@@ -661,17 +659,12 @@ public:
      * member of this ped's group is never one. A combatant of another group is a threat,
      * except that unpersuaded guards take no part in the rivalry between syndicates:
      * they are threats only to the player's group and see threats only in it.
-     * A persuaded non-combatant is a threat only to the observers that recorded it.
+     * A persuaded non-combatant is never a threat (the original `func_318fe`
+     * skips `person[0x20] != 0`).
      * @param pPed The ped that may be a threat
      * @return true if pPed is a threat to this ped
      */
     bool isThreat(PedInstance *pPed);
-    /*!
-     * @brief Records a persuaded ped as a threat to this ped until the end of the mission.
-     * Other observers are not affected.
-     * @param pPed The persuaded ped that becomes a threat
-     */
-    void recordThreat(PedInstance *pPed);
     ///@}
 
     Vehicle * inVehicle() const;
@@ -759,30 +752,12 @@ public:
     int getPerceptionRange() const;
 
     /*!
-     * @brief Returns how many threats this ped considers at the same time.
-     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
-     * a common ceiling or toward half the baseline, rounded down but never below 1.
-     * Guards and other non-agent peds have a fixed value.
-     * @return The number of threats tracked
-     */
-    int getNumberOfThreatsTracked() const;
-
-    /*!
      * @brief Returns the distance up to which this ped spots threats.
      * It is the faithful perception range (see getPerceptionRange()); the
      * original `func_318fe` already folds the weapon range into it.
      * @return The detection range in distance units
      */
     int getDetectionRange();
-
-    /*!
-     * @brief Returns the time between two scans for threats.
-     * For agents, it is the Brain baseline moved by the Intelligence intensity toward
-     * a common ceiling or toward twice the baseline. Guards and other non-agent
-     * peds have a fixed value.
-     * @return The scan interval in milliseconds
-     */
-    int getScanInterval() const;
 
     /*!
      * @brief Returns the reaction part of the delay between two shots fired on its own.
@@ -900,10 +875,6 @@ private:
     void agentEngage(PedInstance *pTarget);
     //! Stops firing on its own once its shot is over.
     void agentDisengage();
-    //! Sets the aggressor and warns the other tactical-network members.
-    void agentSetAggressorAndWarnNetwork(PedInstance *pShooter);
-    //! Covers a tactical-network member that has a new aggressor.
-    void agentCoverTeammate(PedInstance *pHitMember);
 
 
     void policeEjectionFromVehicle(PedInstance *pPed, void *pCtxt);
@@ -1037,8 +1008,6 @@ protected:
     uint16_t totalPersuasionPoints_;
     //! The group of peds that this ped has persuaded
     std::set <PedInstance *> persuadedSet_;
-    //! Persuaded peds that have become threats to this ped for the rest of the mission
-    std::set <PedInstance *> recordedThreats_;
     //! Tells whether the panic can react to panic or not
     bool panicImmuned_;
     //! This field is used to select a weapon after medikit was used

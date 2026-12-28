@@ -21,45 +21,22 @@
 #include "fs-kernel/ia/trackedthreats.h"
 
 #include <algorithm>
-#include <utility>
 
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
-#include "fs-kernel/model/vehicle.h"
 
 namespace fs_knl {
 
-TrackedThreats::TrackedThreats() : timeSinceScan_(0), pAggressor_(nullptr), timeSinceAggression_(0) {}
+TrackedThreats::TrackedThreats() {}
 
-void TrackedThreats::update(uint32_t elapsed, Mission *pMission, PedInstance *pObserver) {
-    if (pObserver->isInVehicle()) {
-        // A ped in a vehicle does not scan: once out, its first scan comes after its scan interval
-        threats_.clear();
-        pAggressor_ = nullptr;
-        timeSinceScan_ = 0;
+void TrackedThreats::update([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        PedInstance *pObserver) {
+    threats_.clear();
+    if (pObserver->isDead() || pObserver->isInVehicle()) {
+        // A ped in a vehicle does not scan.
         return;
     }
-
-    if (pAggressor_ != nullptr) {
-        timeSinceAggression_ += elapsed;
-        if (timeSinceAggression_ >= kAggressorForgetDelay) {
-            pAggressor_ = nullptr;
-        }
-    }
-    removeLostThreats(pObserver);
-
-    // A scan interval of 0 means "scan on every update" (the original
-    // person_intel sensor runs each tick).
-    const auto scanInterval = static_cast<uint32_t>(pObserver->getScanInterval());
-    timeSinceScan_ += elapsed;
-    if (scanInterval == 0) {
-        timeSinceScan_ = 0;
-        scan(pMission, pObserver);
-    } else if (timeSinceScan_ >= scanInterval) {
-        // Keep the overshoot so that scans keep their rhythm whatever the frame duration
-        timeSinceScan_ = (timeSinceScan_ - scanInterval) % scanInterval;
-        scan(pMission, pObserver);
-    }
+    scan(pMission, pObserver);
 }
 
 bool TrackedThreats::contains(PedInstance *pPed) const {
@@ -71,101 +48,6 @@ PedInstance *TrackedThreats::firstWithin(PedInstance *pObserver, int range) cons
         return pObserver->isCloseTo(pPed, range);
     });
     return it == threats_.end() ? nullptr : *it;
-}
-
-PedInstance *TrackedThreats::firstNotEngagedWithin(Mission *pMission, PedInstance *pObserver, int range,
-        const std::vector<PedInstance *> &engaged) const {
-    const std::vector<PedInstance *> teammatesAggressorsInDetection = teammatesAggressors(pMission, pObserver);
-
-    PedInstance *pFirstWithin = nullptr;
-    for (PedInstance *pPed : threats_) {
-        if (!pObserver->isCloseTo(pPed, range)) {
-            continue;
-        }
-        if (priorityOf(pPed, pObserver, teammatesAggressorsInDetection) != Priority::kOrdinary ||
-                std::ranges::find(engaged, pPed) == engaged.end()) {
-            return pPed;
-        }
-        if (pFirstWithin == nullptr) {
-            pFirstWithin = pPed;
-        }
-    }
-    return pFirstWithin;
-}
-
-void TrackedThreats::setAggressor(Mission *pMission, PedInstance *pObserver, PedInstance *pShooter) {
-    pAggressor_ = pShooter;
-    timeSinceAggression_ = 0;
-    rank(pMission, pObserver);
-}
-
-void TrackedThreats::removeLostThreats(PedInstance *pObserver) {
-    std::erase_if(threats_, [pObserver](PedInstance *pPed) { return !pObserver->isThreat(pPed); });
-    if (pAggressor_ != nullptr && !pObserver->isThreat(pAggressor_)) {
-        pAggressor_ = nullptr;
-    }
-}
-
-void TrackedThreats::scan(Mission *pMission, PedInstance *pObserver) {
-    threats_.clear();
-    // func_318fe builds its candidate list from the people within 0xe00 (3584)
-    // units: `if rdist >= 0xe00: skip`, *before* the Perception-scaled range
-    // test. Only the agent sensor caps its candidates; the guard arc
-    // (agent_check_arc_for_enemy 0x316d0) scans to its full range.
-    constexpr int kIntelCandidateRange = 0xe00;
-    int detectionRange = pObserver->getDetectionRange();
-    if (pObserver->type() == PedInstance::kPedTypeAgent) {
-        detectionRange = std::min(detectionRange, kIntelCandidateRange);
-    }
-    // The candidate rule is the port's `isThreat`, which encodes `person_danger`
-    // (0x31df0)'s class filter plus `func_318fe`'s per-observer rule. The port
-    // keeps a live scan (rather than consuming the global `data_60674` list built
-    // by `Mission::buildDangerList`) so a ped that just became a threat is seen
-    // on the same tick; the list is modelled for C12 (see 12-fidelity-inventory).
-    for (size_t i = 0; i < pMission->numPeds(); i++) {
-        PedInstance *pPed = pMission->ped(i);
-        if (pPed != pObserver && pObserver->isThreat(pPed) && pObserver->isCloseTo(pPed, detectionRange)
-                && hasLineOfSight(pMission, pObserver, pPed, detectionRange)) {
-            threats_.push_back(pPed);
-        }
-    }
-
-    rank(pMission, pObserver);
-}
-
-bool TrackedThreats::hasLineOfSight(Mission *pMission, PedInstance *pObserver, PedInstance *pTarget, int range) const {
-    // Shared with the CP AI visibility test (mission.cpp).
-    return pMission->isLineOfSightClear(pObserver, pTarget, range);
-}
-
-std::vector<PedInstance *> TrackedThreats::teammatesAggressors(Mission *pMission, PedInstance *pObserver) const {
-    std::vector<PedInstance *> aggressors;
-    if (!pMission->isTacticalNetworkMember(pObserver)) {
-        return aggressors;
-    }
-
-    const int detectionRange = pObserver->getDetectionRange();
-    for (PedInstance *pMember : pMission->tacticalNetwork()) {
-        PedInstance *pAggressor = pMember->trackedThreats().aggressor();
-        if (pMember != pObserver && pAggressor != nullptr && pObserver->isThreat(pAggressor) &&
-                pObserver->isCloseTo(pAggressor, detectionRange)) {
-            aggressors.push_back(pAggressor);
-        }
-    }
-    return aggressors;
-}
-
-TrackedThreats::Priority TrackedThreats::priorityOf(PedInstance *pPed, PedInstance *pObserver,
-        const std::vector<PedInstance *> &teammatesAggressorsInDetection) const {
-    // Within the perception range, the aggressor has priority over the others, then come
-    // the aggressors of the other members of the tactical network, then the other threats
-    if (pPed == pAggressor_ && pObserver->isCloseTo(pAggressor_, pObserver->getPerceptionRange())) {
-        return Priority::kOwnAggressor;
-    }
-    if (std::ranges::find(teammatesAggressorsInDetection, pPed) != teammatesAggressorsInDetection.end()) {
-        return Priority::kTeammateAggressor;
-    }
-    return Priority::kOrdinary;
 }
 
 PedInstance *TrackedThreats::nearest(PedInstance *pObserver) const {
@@ -181,35 +63,34 @@ PedInstance *TrackedThreats::nearest(PedInstance *pObserver) const {
     return pNearest;
 }
 
-void TrackedThreats::rank(Mission *pMission, PedInstance *pObserver) {
-    if (pAggressor_ != nullptr && !contains(pAggressor_)) {
-        threats_.push_back(pAggressor_);
+void TrackedThreats::scan(Mission *pMission, PedInstance *pObserver) {
+    // func_318fe (0x318fe) builds its candidate list from the people within
+    // 0xe00 (3584) units: `if rdist >= 0xe00: skip`, *before* the
+    // Perception-scaled range test. Only the agent sensor caps its candidates;
+    // the guard arc (agent_check_arc_for_enemy 0x316d0) scans to its full range.
+    constexpr int kIntelCandidateRange = 0xe00;
+    int detectionRange = pObserver->getDetectionRange();
+    if (pObserver->type() == PedInstance::kPedTypeAgent) {
+        detectionRange = std::min(detectionRange, kIntelCandidateRange);
     }
-    const std::vector<PedInstance *> teammatesAggressorsInDetection = teammatesAggressors(pMission, pObserver);
-    for (PedInstance *pPed : teammatesAggressorsInDetection) {
-        if (!contains(pPed)) {
+
+    // person_intel walks the global `data_60674` list built by `person_danger`
+    // at the end of the previous tick (the original's one-tick lag). Each entry
+    // is re-filtered live: `isThreat` ports the class/group rule plus
+    // `func_318fe`'s per-observer rule, and drops a ped persuaded after the
+    // list was built (`person[0x20] != 0`).
+    for (size_t i = 0; i < pMission->numDangerousPeds(); ++i) {
+        PedInstance *pPed = pMission->dangerEntry(i).pPed;
+        if (pPed != pObserver && pObserver->isThreat(pPed)
+                && pObserver->isCloseTo(pPed, detectionRange)
+                && pMission->isLineOfSightClear(pObserver, pPed, detectionRange)) {
             threats_.push_back(pPed);
         }
     }
 
-    std::ranges::stable_sort(threats_, {},
-            [this, pObserver, &teammatesAggressorsInDetection](PedInstance *pPed) {
-        return std::make_pair(priorityOf(pPed, pObserver, teammatesAggressorsInDetection),
-            pObserver->distanceToPosition(WorldPoint(pPed->position())));
+    std::ranges::stable_sort(threats_, {}, [pObserver](PedInstance *pPed) {
+        return pObserver->distanceToPosition(WorldPoint(pPed->position()));
     });
-
-    // The number of threats tracked is never below 1
-    const auto maxThreats = static_cast<size_t>(pObserver->getNumberOfThreatsTracked());
-    if (threats_.size() > maxThreats) {
-        // The aggressor is always kept: ranked beyond the limit, it replaces the last kept threat
-        const auto keptEnd = threats_.begin() + static_cast<std::ptrdiff_t>(maxThreats);
-        const bool isAggressorLeftOut = pAggressor_ != nullptr &&
-            std::find(threats_.begin(), keptEnd, pAggressor_) == keptEnd;
-        threats_.resize(maxThreats);
-        if (isAggressorLeftOut) {
-            threats_.back() = pAggressor_;
-        }
-    }
 }
 
 }

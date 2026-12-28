@@ -334,9 +334,9 @@ const WeaponDefinition kWeaponDefinitions[] = {
     /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0, 15000,  800, 512,   0.0,     0,  0, 378, -1},
     /*AccessCard*/     {"WEAPON_ACCESS_CARD",     26, 76,  1000,    0,   0,  256,  0,     0,    1,   0,   0.0,     0,  0, 379, -1},
     /*EnergyShield*/   {"WEAPON_ENERGY_SHIELD",   28, 78,  8000,  200,  15,  768,  1,     0,    0,   0,   0.0,     0,  1, 381, -1},
-    // FreeSynd value 100 (the original data_5a6c2[1] is 256); persuade range
-    // not yet re-verified against the original.
-    /*Persuadatron*/   {"WEAPON_PERSUADERTRON",   14, 64,  5000,    0,   0,  100,  0,     0,   25,   0,   0.0,     0,  0, 367, -1},
+    // Original data_5a6c2[1] = 0x100 = 256 (the Persuadatron is original
+    // weapon code 0x01). FreeSynd used 100.
+    /*Persuadatron*/   {"WEAPON_PERSUADERTRON",   14, 64,  5000,    0,   0,  256,  0,     0,   25,   0,   0.0,     0,  0, 367, -1},
 };
 }  // namespace
 

@@ -127,6 +127,9 @@ TEST_CASE( "Weapon range follows the original data_5a6c2 table", "[kernel][weapo
     // FreeSynd's 1152 / 1000.
     REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).range() == 512 );
     REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Flamer).cost() == 1500 );
+    // R1: the Persuadatron is original weapon code 0x01, so its range is
+    // data_5a6c2[1] = 0x100 = 256, not FreeSynd's 100.
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Persuadatron).range() == 0x100 );
 }
 
 /*!

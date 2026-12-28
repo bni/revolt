@@ -224,19 +224,6 @@ public:
      * Returns the current squad.
      */
     Squad * getSquad() const { return squad_.get(); }
-    /*!
-     * @brief Returns the members of the player's tactical network.
-     * A member is one of the player's agents that is alive, not persuaded,
-     * not in a vehicle and has a Brain V3. Enemy agents are never members.
-     * @return The members, in squad order
-     */
-    std::vector<PedInstance *> tacticalNetwork() const;
-    /*!
-     * @brief Tells whether the given ped is a member of the player's tactical network.
-     * @param pPed The ped
-     * @return true if pPed is one of the members returned by tacticalNetwork()
-     */
-    bool isTacticalNetworkMember(PedInstance *pPed) const;
     ///@}
 
     /**

@@ -20,6 +20,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "fs-kernel/ia/behaviour.h"
+#include "fs-kernel/ia/actions.h"
 #include "testcase.h"
 
 namespace {
@@ -128,5 +129,93 @@ TEST_CASE( "Mission scenario", "[kernel][scenario]" ) {
             REQUIRE( pSpy->timeExecuted >= 1000 );
             REQUIRE( pSpy->timeExecuted <= 1000 + MissionScenario::kTickDuration );
         }
+    }
+}
+
+/*!
+ * R2: the scenario command chain. Each type is pinned to the action that ports
+ * its original `fn_S_PERSON_NEXT_COMMAND` handler.
+ */
+TEST_CASE( "Scenario commands", "[kernel][scenario]" ) {
+    SECTION( "R2: every shipped command type has a handler" ) {
+        for (uint8_t type = 1; type <= 11; ++type) {
+            REQUIRE( fs_knl::MissionManager::isKnownScenarioCommand(type) );
+        }
+        REQUIRE_FALSE( fs_knl::MissionManager::isKnownScenarioCommand(0) );
+        REQUIRE_FALSE( fs_knl::MissionManager::isKnownScenarioCommand(12) );
+        REQUIRE_FALSE( fs_knl::MissionManager::isKnownScenarioCommand(255) );
+    }
+
+    SECTION( "R2 type 8: the trigger scans a 5-tile band over six rows" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pWatcher = scenario.addPed(fs_knl::PedInstance::kPedTypeGuard, 20, 20);
+        scenario.addPed(fs_knl::PedInstance::kPedTypeAgent, 12, 12);
+
+        fs_knl::TriggerAction trigger(
+            fs_knl::TilePoint(10, 10, MissionScenario::kWalkLevel));
+        // The agent sits at x=12 (in [10,14]) and y=12 (in [10,15]): the
+        // scanning row reaches it within six ticks.
+        for (int i = 0; i < 6 && !trigger.isFinished(); ++i) {
+            trigger.execute(MissionScenario::kTickDuration, &scenario.mission(), pWatcher);
+        }
+        REQUIRE( trigger.isFinished() );
+        REQUIRE_FALSE( trigger.hasFailed() );
+    }
+
+    SECTION( "R2 type 8: an agent outside the band does not trigger" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pWatcher = scenario.addPed(fs_knl::PedInstance::kPedTypeGuard, 20, 20);
+        scenario.addPed(fs_knl::PedInstance::kPedTypeAgent, 16, 16);
+
+        fs_knl::TriggerAction trigger(
+            fs_knl::TilePoint(10, 10, MissionScenario::kWalkLevel));
+        for (int i = 0; i < 6; ++i) {
+            trigger.execute(MissionScenario::kTickDuration, &scenario.mission(), pWatcher);
+        }
+        REQUIRE_FALSE( trigger.isFinished() );
+    }
+
+    SECTION( "R2 type 3: a ped leaves its vehicle" ) {
+        MissionScenario scenario;
+        fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+        fs_knl::PedInstance *pPed = scenario.addPed(fs_knl::PedInstance::kPedTypeAgent, 5, 5);
+        pCar->setDriver(pPed);
+        REQUIRE( pPed->inVehicle() == pCar );
+
+        fs_knl::ExitVehicleAction action;
+        action.execute(MissionScenario::kTickDuration, &scenario.mission(), pPed);
+
+        REQUIRE( action.isFinished() );
+        REQUIRE_FALSE( action.hasFailed() );
+        REQUIRE( pPed->inVehicle() == nullptr );
+    }
+
+    SECTION( "R2 type 6: a ped walks to the goto-structure target" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pWalker =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeAgent, 5, 5);
+        fs_knl::PedInstance *pTarget =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 9, 5);
+
+        fs_knl::GotoStructureAction action(pTarget->id());
+        for (int i = 0; i < 500 && !action.isFinished(); ++i) {
+            action.execute(MissionScenario::kTickDuration, &scenario.mission(), pWalker);
+        }
+        REQUIRE( action.isFinished() );
+        REQUIRE_FALSE( action.hasFailed() );
+        REQUIRE( pWalker->isCloseTo(pTarget, 256) );
+    }
+
+    SECTION( "R2 type 4: wait-for-model ends on the target's tile" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pPed =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeAgent, 5, 5);
+        fs_knl::PedInstance *pTarget =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+
+        fs_knl::WaitForModelAction action(pTarget->id());
+        action.execute(MissionScenario::kTickDuration, &scenario.mission(), pPed);
+        REQUIRE( action.isFinished() );
+        REQUIRE_FALSE( action.hasFailed() );
     }
 }

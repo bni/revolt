@@ -820,6 +820,33 @@ TEST_CASE( "a fleeing ped slides along a wall instead of moonwalking",
     REQUIRE( fs_knl::WorldPoint(pPed->position()).y != startY );
 }
 
+/*!
+ * R5: the civilian panic is the RUN_AWAY branch of `func_318fe` (0x318fe),
+ * run from `person_intel`: an armed ped (`fatal_weapon`) within
+ * `get_person_perception(civilian, 0xa00)` sets state 0x1f. There is no scout
+ * distance, no poll timer and no weapon-search delay.
+ */
+TEST_CASE( "A civilian panics near an armed ped", "[kernel][movement]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *pCivilian =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 10);
+
+    // No armed ped nearby: the civilian stays calm.
+    scenario.advance(2 * MissionScenario::kTickDuration);
+    REQUIRE( pCivilian->currentStatePerson()
+        != fs_knl::PedInstance::kPersonStateRunAway );
+
+    // An armed guard 1024 units away triggers the flee.
+    fs_knl::PedInstance *pArmed = scenario.addPed(fs_knl::PedInstance::kPedTypeGuard, 14, 10);
+    scenario.giveWeapon(pArmed, fs_knl::Weapon::Pistol);
+    // One tick builds the armed-ped view, one runs the panic, and the state is
+    // resolved at the start of the next tick.
+    scenario.advance(3 * MissionScenario::kTickDuration);
+    REQUIRE( pCivilian->targetPerson() == pArmed );
+    REQUIRE( pCivilian->currentStatePerson()
+        == fs_knl::PedInstance::kPersonStateRunAway );
+}
+
 TEST_CASE( "The state dispatch starts the state action", "[kernel][movement]" ) {
     MissionScenario scenario;
     fs_knl::PedInstance *pPed =

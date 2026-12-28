@@ -738,6 +738,11 @@ void MissionManager::createPeds(const LevelData::LevelDataAll &level_data, DataI
     }
 }
 
+bool MissionManager::isKnownScenarioCommand(uint8_t type) {
+    // vtable_31f8c: index (type - 1) in 0..10 -> func_3200b..func_32105.
+    return type >= 1 && type <= 11;
+}
+
 void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &di, const LevelData::LevelDataAll &level_data, PedInstance *pPed) {
     const LevelData::People & peopleData = level_data.people[pPed->id()];
     uint16_t offset_start = fs_utl::READ_LE_UINT16(peopleData.offset_scenario_start);
@@ -751,18 +756,40 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
     }
 #endif
 
+    // A type-5/6 command stores a value in `person[0x2c]`: a tick count for
+    // WAIT_FOR_TIME (type 5) but a thing offset for GOTO_STRUCTURE (type 6).
+    // The shipped type-6 offsets are People indices (things_base =
+    // level__People - 2, People stride 92).
+    auto commandTargetPeopleIndex = [](const LevelData::Scenarios &cmd) -> uint16_t {
+        uint16_t offset = fs_utl::READ_LE_UINT16(cmd.offset_object);
+        if (offset < 2) {
+            return 0xFFFF;
+        }
+        offset = static_cast<uint16_t>(offset - 2);
+        if (offset % 92 != 0) {
+            return 0xFFFF;
+        }
+        return static_cast<uint16_t>(offset / 92);
+    };
+    // `person[0x2c]` is a simulation-tick countdown.
+    auto ticksToMs = [](uint16_t ticks) -> uint32_t {
+        return static_cast<uint32_t>(ticks) * Mission::kSimulationTickMs;
+    };
+
     while (offset_nxt) {
-        // sc.type
-        // 1 - walking/driving to pos, x,y defined
-        // 2 - vehicle to use and goto
-        // 3?(south africa)
-        // 5?(kenya)
-        // 6 (kenya) - ped offset when in vehicle, and? (TODO)
-        // 7 - assasinate target escaped, mission failed (TODO properly)
-        // 8 - walking to pos, triggers on our agents in range, x,y defined
-        // 9 - repeat from start, actually this might be end of script
-        // 10 - train stops and waits
-        // 11 - protected target reached destination(kenya) (TODO properly)
+        // Original command semantics (`fn_S_PERSON_NEXT_COMMAND`, 0x31fc0,
+        // dispatched through vtable_31f8c):
+        //   1  GOTO_POINT (state 2/3): walk/drive to the command location
+        //   2  USE_VEHICLE (state 5/6): enter the vehicle then drive
+        //   3  MOVE_OUT_OF_VEHICLE (state 7)
+        //   4  WAIT_FOR_MODEL (state 0xc)
+        //   5  WAIT_FOR_TIME (state 0xd) + command timer
+        //   6  GOTO_STRUCTURE (state 5) to the command object
+        //   7  ESCAPE -> level_failed
+        //   8  WAIT_FOR_TRIGGER (state 0x28)
+        //   9  WANDER (state 0x1d)
+        //   10 ALLOW_PASSENGERS (state 0x2a) then WAIT_FOR_TIME (0x32 ticks)
+        //   11 level_complete
         LevelData::Scenarios sc = level_data.scenarios[offset_nxt / 8];
         LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", ("At offset %d, type : %d", offset_nxt, sc.type))
 
@@ -771,86 +798,117 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
             throw LoadMissionException("Bad scenario offset");
         }
 
-        if (sc.tilex != 0 && sc.tiley != 0) {
-            // This scenario defines something that uses a location
-            TilePoint locT(sc.tilex >> 1, sc.tiley >> 1, sc.tilez,
-                (sc.tilex & 0x01) << 7, (sc.tiley & 0x01) << 7);
-            WorldPoint locW(locT);
-            if (sc.type == LevelData::kScenarioTypeTrigger) {
-                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Trigger at (%d, %d, %d)", locT.tx, locT.ty, locT.tz))
-                pPed->addToDefaultActions(new TriggerAction(6 * 256, locW));
-            }
-            if (v) {
-                if (v->isCar()) {
-                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
-                    auto pCar = dynamic_cast<GenericCar *>(v);
-                    pPed->addToDefaultActions(new DriveVehicleAction(pCar, locT));
+        switch (sc.type) {
+            case 1: {  // GOTO_POINT: walk / drive to the command location
+                // Original func_3200b copies cmd x/y/z into person[0x2e..0x32].
+                TilePoint locT(sc.tilex >> 1, sc.tiley >> 1, sc.tilez,
+                    (sc.tilex & 0x01) << 7, (sc.tiley & 0x01) << 7);
+                if (v) {
+                    if (v->isCar()) {
+                        LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
+                        auto pCar = dynamic_cast<GenericCar *>(v);
+                        pPed->addToDefaultActions(new DriveVehicleAction(pCar, locT));
+                    } else {
+                        LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive train (a) %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
+                        auto pTrain = dynamic_cast<TrainHead *>(v);
+                        pPed->addToDefaultActions(new DriveTrainAction(pTrain, locT));
+                    }
                 } else {
-                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive train (a) %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))
-                    auto pTrain = dynamic_cast<TrainHead *>(v);
-                    pPed->addToDefaultActions(new DriveTrainAction(pTrain, locT));
+                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Walk toward location (%d, %d, %d)", locT.tx, locT.ty, locT.tz))
+                    pPed->addToDefaultActions(new WalkAction(locT));
                 }
-            } else {
-                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Walk toward location (%d, %d, %d)", locT.tx, locT.ty, locT.tz))
-                pPed->addToDefaultActions(new WalkAction(locT));
-            }
-            if (isInVehicle && offset_nxt == 0) {
-                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Repeat driving scenario"))
-                pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
-            }
-        } else if (sc.type == LevelData::kScenarioTypeUseVehicle) {
-            if (!isInVehicle) {
-                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Enter vehicle"))
-                uint16_t bindx = fs_utl::READ_LE_UINT16(sc.offset_object);
-                // TODO: test all maps for objects other then vehicle
-                assert(bindx >= 0x5C02 && bindx < 0x6682);
-                bindx -= 0x5C02;
-                bindx /= 42;
-                if (di.vindx[bindx] != 0xFFFF) {
-                    v = pMission->vehicle(di.vindx[bindx]);
-                    isInVehicle = true; // set this to true so next scenarios knows we are in a car
-                    // go to car and enter inside
-                    MovementAction *pAction =
-                        pPed->createActionEnterVehicle(v);
-                    pPed->addToDefaultActions(pAction);
+                if (isInVehicle && offset_nxt == 0) {
+                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Repeat driving scenario"))
+                    pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
                 }
-            } else {
-                if (v->isCar()) {
-                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), v->tileX(), v->tileY(), v->tileZ(), v->offX(), v->offY()))
-                    auto pCar = dynamic_cast<GenericCar *>(v);
-                    pPed->addToDefaultActions(
-                        new DriveVehicleAction(pCar, v->position()));
+                break;
+            }
+            case LevelData::kScenarioTypeUseVehicle: {
+                if (!isInVehicle) {
+                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Enter vehicle"))
+                    uint16_t bindx = fs_utl::READ_LE_UINT16(sc.offset_object);
+                    // TODO: test all maps for objects other then vehicle
+                    assert(bindx >= 0x5C02 && bindx < 0x6682);
+                    bindx -= 0x5C02;
+                    bindx /= 42;
+                    if (di.vindx[bindx] != 0xFFFF) {
+                        v = pMission->vehicle(di.vindx[bindx]);
+                        isInVehicle = true; // set this to true so next scenarios knows we are in a car
+                        // go to car and enter inside
+                        MovementAction *pAction =
+                            pPed->createActionEnterVehicle(v);
+                        pPed->addToDefaultActions(pAction);
+                    }
                 } else {
-                    LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive train (b) %d to (%d, %d, %d) (%d, %d)", v->id(), v->tileX(), v->tileY(), v->tileZ(), v->offX(), v->offY()))
-                    // NOTE : this action is redundant with action of type 1
+                    if (v->isCar()) {
+                        LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), v->tileX(), v->tileY(), v->tileZ(), v->offX(), v->offY()))
+                        auto pCar = dynamic_cast<GenericCar *>(v);
+                        pPed->addToDefaultActions(
+                            new DriveVehicleAction(pCar, v->position()));
+                    } else {
+                        LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive train (b) %d to (%d, %d, %d) (%d, %d)", v->id(), v->tileX(), v->tileY(), v->tileZ(), v->offX(), v->offY()))
+                        // NOTE : this action is redundant with action of type 1
+                    }
                 }
+                break;
             }
-        } else if (sc.type == LevelData::kScenarioTypeEscape) {
-            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Escape"))
-            pPed->addToDefaultActions(new EscapeAction());
-            // Original scenario type 7 issues `fn_S_PERSON_NEXT_COMMAND` command
-            // 0x07, which calls level_failed directly, independently of any
-            // objective. Add the explicit failure so non-assassinate scripts
-            // behave faithfully too.
-            pPed->addToDefaultActions(new MissionFailedAction());
-        } else if (sc.type == LevelData::kScenarioTypeReset) {
-            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Reset actions"))
-            pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
-        } else if (sc.type == 10) {
-            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" scenario type 10"))
-            pPed->addToDefaultActions(new WaitAction(WaitAction::kWaitTime, 7000));
-            if (offset_nxt == 0) {
-                // on the last action, add a reset
-                pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
+            case 3:  // MOVE_OUT_OF_VEHICLE (func_32066)
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Exit vehicle"))
+                pPed->addToDefaultActions(new ExitVehicleAction());
+                v = nullptr;
+                isInVehicle = false;
+                break;
+            case 4:  // WAIT_FOR_MODEL (func_32073, never shipped)
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Wait for model"))
+                pPed->addToDefaultActions(new WaitForModelAction(commandTargetPeopleIndex(sc)));
+                break;
+            case 5:  // WAIT_FOR_TIME (func_32088)
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Wait for time (%d ticks)", fs_utl::READ_LE_UINT16(sc.offset_object)))
+                pPed->addToDefaultActions(new WaitAction(WaitAction::kWaitTime,
+                    ticksToMs(fs_utl::READ_LE_UINT16(sc.offset_object))));
+                break;
+            case 6:  // GOTO_STRUCTURE (func_3209d)
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Goto structure (ped %d)", commandTargetPeopleIndex(sc)))
+                pPed->addToDefaultActions(new GotoStructureAction(commandTargetPeopleIndex(sc)));
+                break;
+            case LevelData::kScenarioTypeEscape:  // func_320af
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Escape"))
+                pPed->addToDefaultActions(new EscapeAction());
+                // Original scenario type 7 issues `fn_S_PERSON_NEXT_COMMAND` command
+                // 0x07, which calls level_failed directly, independently of any
+                // objective. Add the explicit failure so non-assassinate scripts
+                // behave faithfully too.
+                pPed->addToDefaultActions(new MissionFailedAction());
+                break;
+            case LevelData::kScenarioTypeTrigger: {  // func_320cd
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Trigger at (%d, %d, %d)", sc.tilex >> 1, sc.tiley >> 1, sc.tilez))
+                TilePoint center(sc.tilex >> 1, sc.tiley >> 1, sc.tilez, 0, 0);
+                pPed->addToDefaultActions(new TriggerAction(center));
+                break;
             }
-        } else if (sc.type == 11) {
-            // Original scenario type 11 emits `fn_S_PERSON_NEXT_COMMAND` command
-            // 0x0B, which calls level_complete: the protected target reached
-            // its destination, the mission is won.
-            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" scenario type 11 (protected target reached destination)"))
-            pPed->addToDefaultActions(new MissionCompleteAction());
-        } else {
-            LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - unknown type %d", sc.type))
+            case LevelData::kScenarioTypeReset:  // func_320f9: WANDER
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Wander"))
+                pPed->addToDefaultActions(new WanderAction());
+                break;
+            case 10:  // ALLOW_PASSENGERS (func_32105), then WAIT_FOR_TIME
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Allow passengers"))
+                pPed->addToDefaultActions(new WaitAction(WaitAction::kWaitTime, ticksToMs(2 * 0x32)));
+                if (offset_nxt == 0) {
+                    // on the last action, add a reset
+                    pPed->addToDefaultActions(new ResetScriptedAction(Action::kActionDefault));
+                }
+                break;
+            case 11:  // func_320be: level_complete
+                // Original scenario type 11 emits `fn_S_PERSON_NEXT_COMMAND` command
+                // 0x0B, which calls level_complete: the protected target reached
+                // its destination, the mission is won.
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" scenario type 11 (protected target reached destination)"))
+                pPed->addToDefaultActions(new MissionCompleteAction());
+                break;
+            default:
+                // Types 1..11 above; 0 is the unset terminator.
+                LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - unknown type %d", sc.type))
+                break;
         }
     } // end while
 

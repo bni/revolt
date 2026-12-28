@@ -625,22 +625,11 @@ void PedInstance::hostileTick(uint32_t elapsed, Mission *pMission) {
     }
 }
 
-void PedInstance::hostileHitBy(PedInstance *pShooter) {
-    // Former PlayerHostileBehaviourComponent::handleHitBy + the kBehvEvtHit part.
-    PedInstance *pPreviousTarget = targetPerson();
-    if (pShooter->isPersuaded() && isCloseTo(pShooter, getPerceptionRange())) {
-        recordThreat(pShooter);
-    }
-    if (isThreat(pShooter)) {
-        TrackedThreats &threats = trackedThreats();
-        threats.setAggressor(g_missionCtrl.mission(), this, pShooter);
-        if (threats.first() != targetPerson()) {
-            hostileEngage(threats.first());
-        }
-    }
-    // A shot makes the ped lose its aim. A new target already restarts the
-    // engagement cycle with an aim.
-    if (combatStatus_ == 1 && targetPerson() == pPreviousTarget) {
+void PedInstance::hostileHitBy([[maybe_unused]] PedInstance *pShooter) {
+    // The original has no per-victim "aggressor" link: being hit only
+    // interrupts the current aim. The next `person_intel` pass re-picks the
+    // target from the global dangerous-ped list.
+    if (combatStatus_ == 1) {
         loseAim();
     }
 }
@@ -798,19 +787,6 @@ PedInstance *PedInstance::agentChooseTarget(bool keepTarget) {
             && isCloseTo(pTarget, pWeapon->range())) {
         return pTarget;
     }
-    Mission *pMission = g_missionCtrl.mission();
-    if (pMission->isTacticalNetworkMember(this)) {
-        // Members spread their fire over the threats that no other member engages.
-        PedInstance *pOwn = targetPerson();
-        std::vector<PedInstance *> others;
-        for (PedInstance *pMember : pMission->tacticalNetwork()) {
-            PedInstance *pThreat = pMember->targetPerson();
-            if (pMember != this && pThreat != nullptr && pThreat != pOwn) {
-                others.push_back(pThreat);
-            }
-        }
-        return threats.firstNotEngagedWithin(pMission, this, pWeapon->range(), others);
-    }
     return threats.firstWithin(this, pWeapon->range());
 }
 
@@ -850,26 +826,6 @@ void PedInstance::agentDisengage() {
     setCurrentActionWithSource(Action::kActionDefault);
 }
 
-void PedInstance::agentSetAggressorAndWarnNetwork(PedInstance *pShooter) {
-    Mission *pMission = g_missionCtrl.mission();
-    trackedThreats().setAggressor(pMission, this, pShooter);
-    if (!pMission->isTacticalNetworkMember(this)) {
-        return;
-    }
-    for (PedInstance *pMember : pMission->tacticalNetwork()) {
-        if (pMember != this) {
-            pMember->behaviour().handleBehaviourEvent(Behaviour::kBehvEvtTeammateHit, this);
-        }
-    }
-}
-
-void PedInstance::agentCoverTeammate(PedInstance *pHitMember) {
-    pHitMember->trackedThreats().rank(g_missionCtrl.mission(), pHitMember);
-    if (pHitMember->reactsToThreats() && !pHitMember->isCarryingOutOrder()) {
-        pHitMember->agentUpdateTarget(false);
-    }
-}
-
 void PedInstance::agentTick(uint32_t elapsed, Mission *pMission) {
     // Former PlayerAgentBehaviourComponent::execute.
     if (targetPerson() != nullptr) {
@@ -902,26 +858,14 @@ void PedInstance::agentEvent(const Behaviour::BehaviourEvent &event) {
     if (!isOurAgent()) {
         return;
     }
-    if (event.evtType == Behaviour::kBehvEvtTeammateHit) {
-        agentCoverTeammate(event.pPed);
-        return;
-    }
     if (event.evtType != Behaviour::kBehvEvtHit || isDead() || isInVehicle()) {
         return;
-    }
-    auto pShooter = static_cast<ShootableMapObject *>(event.pCtxt);
-    if (pShooter == nullptr) {
-        return;
-    }
-    if (pShooter->nature() == kNaturePed) {
-        auto pShooterPed = static_cast<PedInstance *>(pShooter);
-        if (isThreat(pShooterPed)) {
-            agentSetAggressorAndWarnNetwork(pShooterPed);
-        }
     }
     if (isCarryingOutOrder()) {
         return;
     }
+    // Being hit no longer forces a target (the original has no aggressor link):
+    // re-pick from the dangerous-ped list, and lose the aim if none is left.
     if (!agentUpdateTarget(false) && targetPerson() != nullptr) {
         loseAim();
     }
@@ -2187,22 +2131,10 @@ int PedInstance::getPerceptionRange() const {
     return range < 0 ? 0 : range;
 }
 
-int PedInstance::getNumberOfThreatsTracked() const {
-    // The original has no per-agent threat limit: `person_intel` scans every
-    // visible person on each tick. Return a value large enough to keep them all.
-    return kUnlimitedThreatsTracked;
-}
-
 int PedInstance::getDetectionRange() {
     // The detection range is the Perception-scaled best held weapon range for
     // every ped (func_318fe for agents, GUARD_AREA 0x33120 for guards).
     return getPerceptionRange();
-}
-
-int PedInstance::getScanInterval() const {
-    // The original's `person_intel` sensor runs every tick (there is no
-    // per-agent scan interval). 0 means "scan on every update".
-    return 0;
 }
 
 int PedInstance::getAutonomousReactionDelay() const {
@@ -2434,10 +2366,6 @@ static bool isUnpersuadedGuard(const PedInstance *pPed) {
     return pPed->type() == PedInstance::kPedTypeGuard && !pPed->isPersuaded();
 }
 
-void PedInstance::recordThreat(PedInstance *pPed) {
-    recordedThreats_.insert(pPed);
-}
-
 bool PedInstance::isThreat(PedInstance *pPed) {
     if (pPed == this || pPed->isDead() || isPersuaded() || !isCombatant()) {
         return false;
@@ -2446,11 +2374,6 @@ bool PedInstance::isThreat(PedInstance *pPed) {
         return false;
     }
     if (!pPed->isCombatant()) {
-        // A non-combatant remembered as an aggressor stays a threat (the port
-        // records persuaded shooters, `hostileHitBy`).
-        if (recordedThreats_.contains(pPed)) {
-            return true;
-        }
         // person_danger (0x31df0) admits agent / police / guard candidates
         // (`person[0x1c] & 0xe`) and skips persuaded peds; police and guards
         // are added only when they carry a lethal weapon (`fatal_weapon`),
@@ -2461,7 +2384,8 @@ bool PedInstance::isThreat(PedInstance *pPed) {
         if (pPed->type() == kPedTypePolice && !pPed->isPersuaded()) {
             return pPed->fatalWeaponRating() != 0;
         }
-        // Civilians, criminals and persuaded police stay neutral.
+        // Civilians, criminals and persuaded peds stay neutral (the original
+        // skips `person[0x20] != 0`; there is no aggressor exception).
         return false;
     }
     // Guards take no part in the rivalry between syndicates: they fight only the player's group

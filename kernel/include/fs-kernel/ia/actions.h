@@ -456,19 +456,79 @@ protected:
 };
 
 /*!
- * A trigger is an action that ends only when one of our agent
- * enter a zone defined by a center and a radius.
+ * Ports the original scenario command type 8 -> `fn_S_PERSON_WAIT_FOR_TRIGGER`
+ * (state 0x28, 0x33dc0): it waits until an agent is found in the 5-tile wide
+ * band `x in [cx, cx+4]` scanned one row per tick (`y` cycles `cy..cy+5`) at
+ * the command's z. The original walks the `level__MapWho` list for people with
+ * `type_ped & 2` (agents); the port iterates the mission's peds.
  */
 class TriggerAction : public MovementAction {
 public:
-    TriggerAction(int32_t range, const WorldPoint &loc);
+    explicit TriggerAction(const TilePoint &center);
 protected:
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
 
-    /*! Center of trigger zone.*/
-    WorldPoint centerLoc_;
-    /*! The range of trigger zone.*/
-    int32_t range_;
+    /*! Command centre tile (original person[0x2e]/[0x30]/[0x32]).*/
+    int centerTx_;
+    int centerTy_;
+    int centerTz_;
+    //! Original person[0x42]: the scanned row offset, cycles 0..5.
+    int yOffset_ = 0;
+};
+
+/*!
+ * Ports the original scenario command type 3 -> `fn_S_PERSON_MOVE_OUT_OF_VEHICLE`
+ * (state 0x07, 0x32480): the ped leaves the vehicle it is riding. The original
+ * unlinks `person[0x24]`, clears the linked/passenger flags and restores the
+ * walking speed; the port reuses `Vehicle::dropPassenger`/`leaveVehicle`,
+ * which already model this. The action is a no-op when the ped is on foot.
+ */
+class ExitVehicleAction : public MovementAction {
+public:
+    ExitVehicleAction() : MovementAction(kActTypeUndefined, false, true) {}
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+};
+
+/*!
+ * Ports the original scenario command type 6 -> `fn_S_PERSON_GOTO_STRUCTURE`
+ * (state 0x05, 0x321c0): the ped walks to the thing referenced by the
+ * command's `offset_object` (in the shipped levels a person index). When the
+ * ped is in a vehicle the original drives it toward the target
+ * (`person_goto_in_vehicle`); the port does the same for a car.
+ */
+class GotoStructureAction : public MovementAction {
+public:
+    //! \param targetPedId Original thing offset (person index base, see ctor).
+    explicit GotoStructureAction(uint16_t targetPedId);
+protected:
+    void doStart(Mission *pMission, PedInstance *pPed) override;
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+private:
+    //! Original People index of the target (from the thing offset).
+    uint16_t targetPedId_;
+    //! The target ped, resolved on the first tick (forward references).
+    PedInstance *pTarget_ = nullptr;
+    //! Destination currently given to the vehicle (when the ped is driving).
+    TilePoint driveDest_;
+    //! True once `driveDest_` has been set.
+    bool hasDriveDest_ = false;
+};
+
+/*!
+ * Ports the original scenario command type 4 -> `fn_S_PERSON_WAIT_FOR_MODEL`
+ * (state 0x0c, 0x32890): the ped waits until it shares the target's tile, then
+ * the original switches to WAIT_FOR_TIME (timer 0x14). No shipped scenario
+ * uses type 4; the port models the tile wait only.
+ */
+class WaitForModelAction : public MovementAction {
+public:
+    explicit WaitForModelAction(uint16_t targetPedId);
+protected:
+    bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
+private:
+    uint16_t targetPedId_;
+    PedInstance *pTarget_ = nullptr;
 };
 
 /*!

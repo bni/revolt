@@ -149,7 +149,7 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
         }
     }
 
-    SECTION( "a persuaded civilian, police officer or criminal is a threat only to the observers that recorded it") {
+    SECTION( "a persuaded civilian, police officer or criminal is never a threat to anyone") {
         PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         PedInstance *pPersuadedCivilian = scenario.addPersuadedPed(PedInstance::kPedTypeCivilian, 6, 5, pAgent);
         PedInstance *pPersuadedPolice = scenario.addPersuadedPed(PedInstance::kPedTypePolice, 7, 5, pAgent);
@@ -158,6 +158,8 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 22, 20);
         std::initializer_list<PedInstance *> persuadedPeds {pPersuadedCivilian, pPersuadedPolice, pPersuadedCriminal};
 
+        // func_318fe skips `person[0x20] != 0`: a persuaded ped is never a
+        // candidate, not even for the observer that persuaded it.
         for (PedInstance *pPersuaded : persuadedPeds) {
             REQUIRE_FALSE( pGuard->isThreat(pPersuaded) );
             REQUIRE_FALSE( pEnemyAgent->isThreat(pPersuaded) );
@@ -165,19 +167,10 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
             REQUIRE_FALSE( pAgent->isThreat(pPersuaded) );
         }
 
-        for (PedInstance *pPersuaded : persuadedPeds) {
-            pGuard->recordThreat(pPersuaded);
-        }
-
-        for (PedInstance *pPersuaded : persuadedPeds) {
-            REQUIRE( pGuard->isThreat(pPersuaded) );
-            REQUIRE_FALSE( pEnemyAgent->isThreat(pPersuaded) );
-        }
-
-        // it stays a threat for the rest of the mission
         scenario.advance(10000);
         for (PedInstance *pPersuaded : persuadedPeds) {
-            REQUIRE( pGuard->isThreat(pPersuaded) );
+            REQUIRE_FALSE( pGuard->isThreat(pPersuaded) );
+            REQUIRE_FALSE( pEnemyAgent->isThreat(pPersuaded) );
         }
     }
 
@@ -189,7 +182,6 @@ TEST_CASE( "Who is a threat to whom", "[kernel][scenario][threat]" ) {
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 20, 20);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Minigun);
         PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 22, 20);
-        pEnemyAgent->recordThreat(pPersuadedCivilian);
         // let the civilian start following its persuader, which clears its actions
         scenario.advance(scenario.kTickDuration);
 
@@ -278,4 +270,31 @@ TEST_CASE( "person_danger builds the global dangerous-ped list", "[kernel][scena
         mission.buildDangerList();
         REQUIRE( flagsOf(pArmedGuard) == -1 );
     }
+}
+
+/*!
+ * R3: the observer's threat list is built from the previous tick's global
+ * dangerous-ped list (`data_60674`), so a ped that only just became dangerous
+ * is seen one tick later, exactly as in `person_intel` (0x31830).
+ */
+TEST_CASE( "person_intel consumes the previous tick's dangerous-ped list",
+        "[kernel][scenario][threat]" ) {
+    MissionScenario scenario;
+    PedInstance *pObserver = scenario.addPlayerAgent(12, 10);
+    scenario.giveWeapon(pObserver, fs_knl::Weapon::Pistol);
+    PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 14, 10);
+
+    // An unarmed guard is not a person_danger candidate.
+    scenario.advance(2 * MissionScenario::kTickDuration);
+    REQUIRE_FALSE( pObserver->trackedThreats().contains(pGuard) );
+
+    // Arm the guard: the list is rebuilt at the end of this tick, after the
+    // observer's scan, so it is not tracked yet.
+    scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE_FALSE( pObserver->trackedThreats().contains(pGuard) );
+
+    // The next tick's scan reads the list that now holds the armed guard.
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( pObserver->trackedThreats().contains(pGuard) );
 }

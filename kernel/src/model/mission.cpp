@@ -109,23 +109,6 @@ Mission::~Mission()
     }
 }
 
-std::vector<PedInstance *> Mission::tacticalNetwork() const {
-    std::vector<PedInstance *> members;
-    for (auto it = squad_->alive_begin(); it != squad_->alive_end(); ++it) {
-        if (isTacticalNetworkMember(*it)) {
-            members.push_back(*it);
-        }
-    }
-    return members;
-}
-
-bool Mission::isTacticalNetworkMember(PedInstance *pPed) const {
-    // The squad holds the player's agents, but one of them may have been persuaded
-    return pPed->isOurAgent() && pPed->type() == PedInstance::kPedTypeAgent && !pPed->isDead() &&
-        !pPed->isPersuaded() && !pPed->isInVehicle() &&
-        pPed->hasMinimumVersionOfMod(Mod::MOD_BRAIN, Mod::MOD_V3);
-}
-
 /*!
  * Sets the given map for the mission.
  * If p_map is not null, creates a minimap from it.

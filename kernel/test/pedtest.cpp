@@ -223,11 +223,9 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // A neutral Perception level gives the full shot deviation and no range.
             REQUIRE( accuracyDeviation(cut) == 15 );
             REQUIRE( cut.getPerceptionRange() == 0 );
-            REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
             REQUIRE_FALSE( cut.reactsToThreats() );
             REQUIRE( cut.getTimeBetweenShoots(&pistol)
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getScanInterval() == 0 );
             // Original: 50 - get_person_adrenlin(50) ticks, ~14 ms each.
             REQUIRE( cut.getAutonomousReactionDelay()
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
@@ -247,11 +245,9 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( accuracyDeviation(cut) == 15 );
             // Holds no weapon: the faithful detection range is 0.
             REQUIRE( cut.getPerceptionRange() == 0 );
-            REQUIRE( cut.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
             REQUIRE_FALSE( cut.reactsToThreats() );
             REQUIRE( cut.getTimeBetweenShoots(&pistol)
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getScanInterval() == 0 );
             // The autonomous reaction no longer depends on the Brain mod.
             REQUIRE( cut.getAutonomousReactionDelay()
                 == 50 * static_cast<int>(MissionScenario::kTickDuration) );
@@ -268,8 +264,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             cut.addWeapon(&pistol);
             REQUIRE( cut.getPerceptionRange()
                 == perceptionRangeOf(cut, pistolClass.range()) );
-            REQUIRE( cut.getNumberOfThreatsTracked()
-                == fs_knl::PedInstance::kUnlimitedThreatsTracked );
         }
 
         SECTION ("A full boost removes the delays") {
@@ -278,7 +272,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.getTimeBetweenShoots(&pistol)
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getScanInterval() == 0 );
             REQUIRE( cut.getAutonomousReactionDelay()
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
@@ -300,7 +293,6 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.getTimeBetweenShoots(&pistol)
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
-            REQUIRE( cut.getScanInterval() == 0 );
             REQUIRE( cut.getAutonomousReactionDelay()
                 == std::max(0, 50 - cut.getPersonAdrenaline(50))
                     * static_cast<int>(MissionScenario::kTickDuration) );
@@ -322,13 +314,10 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             // so an unarmed guard detects nothing (the range is 0), and it fires
             // through person_use_weapon without an aim or reaction delay.
             REQUIRE( guard.getPerceptionRange() == 0 );
-            REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
-            REQUIRE( guard.getScanInterval() == 0 );
             REQUIRE( guard.getAutonomousReactionDelay() == 0 );
             setHighestIPA(guard, IPAStim::Intelligence);
             setHighestAdrenaline(guard);
             REQUIRE( guard.getPerceptionRange() == 0 );
-            REQUIRE( guard.getNumberOfThreatsTracked() == fs_knl::PedInstance::kUnlimitedThreatsTracked );
 
             // A civilian's speed does not depend on IPA; its shot deviation does,
             // driven by the Perception level like any other ped.

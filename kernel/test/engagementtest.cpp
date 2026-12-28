@@ -68,7 +68,9 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
 
-        scenario.advance(MissionScenario::kTickDuration);
+        // person_intel consumes the dangerous-ped list built at the end of the
+        // previous tick (the original one-tick lag).
+        scenario.advance(2 * MissionScenario::kTickDuration);
         REQUIRE( pEnemyAgent->trackedThreats().contains(pAgent) );
         REQUIRE( pGuard->trackedThreats().contains(pAgent) );
     }
@@ -81,7 +83,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         // GUARD_AREA (0x33120) uses the Perception-scaled best weapon range.
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
 
-        scenario.advance(MissionScenario::kTickDuration);
+        // One tick builds the dangerous-ped list, the next one scans it.
+        scenario.advance(2 * MissionScenario::kTickDuration);
 
         // The original has no per-agent threat limit: all three are tracked.
         REQUIRE( pGuard->trackedThreats().size() == 3 );
@@ -192,6 +195,8 @@ TEST_CASE( "Enemy scans and tracked threats", "[kernel][scenario][engagement]" )
         PedInstance *pAgent = scenario.addPlayerAgent(10, 10);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 11, 10);
+        scenario.giveWeapon(pGuard, fs_knl::Weapon::Pistol);
+        scenario.advance(2 * MissionScenario::kTickDuration);
         // The original person_intel sensor runs every tick
         fs_knl::TrackedThreats &threats = pAgent->trackedThreats();
         threats.update(520, &scenario.mission(), pAgent);
@@ -294,7 +299,7 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         REQUIRE( pGuard->isCurrentActionFromSource(fs_knl::Action::kActionDefault) );
     }
 
-    SECTION( "persuaded enemy agents are engaged by guards and enemy agents; unpersuaded police and civilians are not") {
+    SECTION( "a persuaded ped is not engaged by anyone (func_318fe skips person[0x20] != 0)") {
         PedInstance *pAgent = scenario.addPlayerAgent(2, 30);
         PedInstance *pPersuadedAgent = scenario.addPersuadedPed(PedInstance::kPedTypeAgent, 3, 30, pAgent);
         // Survive the immediate fire of the guard and the enemy agent
@@ -313,10 +318,8 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
 
         scenario.advance(320);
 
-        REQUIRE( pGuard->trackedThreats().size() == 1 );
-        REQUIRE( targetOf(pGuard) == pPersuadedAgent );
-        REQUIRE( pEnemyAgent->trackedThreats().size() == 1 );
-        REQUIRE( targetOf(pEnemyAgent) == pPersuadedAgent );
+        REQUIRE_FALSE( pGuard->trackedThreats().contains(pPersuadedAgent) );
+        REQUIRE_FALSE( pEnemyAgent->trackedThreats().contains(pPersuadedAgent) );
     }
 }
 
@@ -356,213 +359,6 @@ TEST_CASE( "GUARD_AREA fires in place", "[kernel][scenario][engagement]" ) {
         REQUIRE( pGuard->position().ty == 10 );
         REQUIRE( pGuard->position().ox == 128 );
         REQUIRE( pGuard->position().oy == 128 );
-    }
-}
-
-TEST_CASE( "Being hit: the aggressor", "[kernel][scenario][engagement]" ) {
-    MissionScenario scenario;
-
-    SECTION( "a guard hit by a player agent beyond its detection range tracks that agent and engages it") {
-        // 2560 units away: beyond the 1500 of a guard's perception and the 1280 of its pistol
-        PedInstance *pAgent = scenario.addPlayerAgent(20, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-        REQUIRE( pGuard->trackedThreats().isEmpty() );
-
-        scenario.hit(pGuard, pAgent);
-        scenario.advance(320);
-
-        REQUIRE( pGuard->trackedThreats().aggressor() == pAgent );
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-        REQUIRE( targetOf(pGuard) == pAgent );
-    }
-
-    SECTION( "an aggressor within the perception range leads the tracked threats and is engaged first") {
-        PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        // 768 units away: within the guard's Perception-scaled pistol range (1024)
-        PedInstance *pAgent = scenario.addPlayerAgent(13, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-        REQUIRE( targetOf(pGuard) == pNearAgent );
-
-        scenario.hit(pGuard, pAgent);
-
-        REQUIRE( pGuard->trackedThreats().first() == pAgent );
-        REQUIRE( pGuard->trackedThreats().contains(pNearAgent) );
-        REQUIRE( targetOf(pGuard) == pAgent );
-    }
-
-    SECTION( "an aggressor is kept even when the list is full of closer threats, replacing the farthest one") {
-        PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        PedInstance *pMiddleAgent = scenario.addPlayerAgent(10, 13);
-        // Beyond the guard's detection range
-        PedInstance *pAgent = scenario.addPlayerAgent(20, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-
-        scenario.hit(pGuard, pAgent);
-        scenario.advance(320);
-
-        // A guard tracks every threat in range (the aggressor and the others).
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-        REQUIRE( pGuard->trackedThreats().contains(pNearAgent) );
-        REQUIRE( pGuard->trackedThreats().contains(pMiddleAgent) );
-    }
-
-    SECTION( "being hit updates the tracked threats without waiting for the next scan") {
-        PedInstance *pAgent = scenario.addPlayerAgent(20, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-
-        scenario.hit(pGuard, pAgent);
-
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-        REQUIRE( targetOf(pGuard) == pAgent );
-    }
-
-    SECTION( "when a second threat hits the ped, it becomes the aggressor and the first one becomes an ordinary threat") {
-        // Both agents are beyond the guard's detection range
-        PedInstance *pFirstAgent = scenario.addPlayerAgent(20, 10);
-        scenario.giveWeapon(pFirstAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pSecondAgent = scenario.addPlayerAgent(10, 22);
-        scenario.giveWeapon(pSecondAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-        scenario.hit(pGuard, pFirstAgent);
-        scenario.advance(320);
-        REQUIRE( pGuard->trackedThreats().aggressor() == pFirstAgent );
-
-        scenario.hit(pGuard, pSecondAgent);
-        REQUIRE( pGuard->trackedThreats().aggressor() == pSecondAgent );
-
-        // At the next scan, the first agent is no longer kept beyond the detection range
-        scenario.advance(320);
-        REQUIRE( pGuard->trackedThreats().contains(pSecondAgent) );
-        REQUIRE_FALSE( pGuard->trackedThreats().contains(pFirstAgent) );
-        REQUIRE( targetOf(pGuard) == pSecondAgent );
-    }
-
-    SECTION( "5 s without a new hit, the aggressor becomes an ordinary threat, and is dropped if beyond the detection range") {
-        PedInstance *pAgent = scenario.addPlayerAgent(20, 10);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-        scenario.hit(pGuard, pAgent);
-        scenario.advance(4000);
-
-        // A new hit restarts the forget delay
-        scenario.hit(pGuard, pAgent);
-        scenario.advance(4800);
-        REQUIRE( pGuard->trackedThreats().aggressor() == pAgent );
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-
-        scenario.advance(520);
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
-        REQUIRE_FALSE( pGuard->trackedThreats().contains(pAgent) );
-        REQUIRE( targetOf(pGuard) == nullptr );
-    }
-
-    SECTION( "a forgotten aggressor within the detection range stays tracked as an ordinary threat") {
-        PedInstance *pNearAgent = scenario.addPlayerAgent(12, 10);
-        PedInstance *pAgent = scenario.addPlayerAgent(13, 12);
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-        scenario.hit(pGuard, pAgent);
-        REQUIRE( pGuard->trackedThreats().first() == pAgent );
-
-        scenario.advance(5320);
-
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
-        REQUIRE( pGuard->trackedThreats().first() == pNearAgent );
-        REQUIRE( pGuard->trackedThreats().contains(pAgent) );
-    }
-
-    SECTION( "a persuaded civilian that hits a guard from within its perception range becomes its threat and aggressor for the rest of the mission") {
-        PedInstance *pAgent = scenario.addPlayerAgent(2, 30);
-        PedInstance *pCivilian = scenario.addPersuadedPed(PedInstance::kPedTypeCivilian, 3, 30, pAgent);
-        scenario.giveWeapon(pCivilian, fs_knl::Weapon::Pistol);
-        // The civilian survives the guard's shots
-        pCivilian->setStartHealth(255, true);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        PedInstance *pOtherGuard = addArmedGuard(scenario, 10, 9);
-        // 768 units away: within the 1500 of a guard's perception
-        pCivilian->setPosition(TilePoint(13, 10, MissionScenario::kWalkLevel));
-        scenario.advance(320);
-        REQUIRE( pGuard->trackedThreats().isEmpty() );
-
-        scenario.hit(pGuard, pCivilian);
-        REQUIRE( pGuard->isThreat(pCivilian) );
-        REQUIRE( pGuard->trackedThreats().aggressor() == pCivilian );
-        REQUIRE( targetOf(pGuard) == pCivilian );
-
-        // Once forgotten as aggressor, it is still a threat to the guard, and only to it
-        scenario.advance(5320);
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
-        REQUIRE( pGuard->isThreat(pCivilian) );
-        REQUIRE_FALSE( pOtherGuard->isThreat(pCivilian) );
-
-        // The civilian follows its persuader: back near the guard, it is tracked at the next scan
-        pCivilian->setPosition(TilePoint(13, 10, MissionScenario::kWalkLevel));
-        scenario.advance(320);
-        REQUIRE( pGuard->trackedThreats().contains(pCivilian) );
-        REQUIRE_FALSE( pOtherGuard->trackedThreats().contains(pCivilian) );
-    }
-
-    SECTION( "a persuaded civilian that hits a guard from beyond its perception range does not become a threat") {
-        PedInstance *pAgent = scenario.addPlayerAgent(2, 30);
-        PedInstance *pCivilian = scenario.addPersuadedPed(PedInstance::kPedTypeCivilian, 3, 30, pAgent);
-        scenario.giveWeapon(pCivilian, fs_knl::Weapon::LongRange);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        // 2560 units away: beyond the 1500 of a guard's perception
-        pCivilian->setPosition(TilePoint(20, 10, MissionScenario::kWalkLevel));
-        scenario.advance(320);
-
-        scenario.hit(pGuard, pCivilian);
-        scenario.advance(320);
-
-        REQUIRE_FALSE( pGuard->isThreat(pCivilian) );
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
-        REQUIRE( pGuard->trackedThreats().isEmpty() );
-        REQUIRE( targetOf(pGuard) == nullptr );
-    }
-
-    SECTION( "an armed police officer that hits a guard becomes its aggressor, an unpersuaded civilian does not") {
-        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 12, 10);
-        scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
-        pPolice->setStartHealth(100000, true);
-        PedInstance *pCivilian = scenario.addPed(PedInstance::kPedTypeCivilian, 10, 12);
-        scenario.giveWeapon(pCivilian, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        scenario.advance(320);
-
-        scenario.hit(pGuard, pPolice);
-        scenario.advance(320);
-
-        // person_danger (0x31df0) admits an armed police officer to the
-        // candidate list (person[0x1c] & 0xe with fatal_weapon set).
-        REQUIRE( pGuard->isThreat(pPolice) );
-        REQUIRE( pGuard->trackedThreats().aggressor() == pPolice );
-
-        scenario.hit(pGuard, pCivilian);
-        scenario.advance(320);
-
-        REQUIRE_FALSE( pGuard->isThreat(pCivilian) );
-        REQUIRE( pGuard->trackedThreats().aggressor() == pPolice );
-        REQUIRE( targetOf(pGuard) == pPolice );
-    }
-
-    SECTION( "a guard persuaded with the Persuadotron does not take the persuader as its aggressor") {
-        PedInstance *pAgent = scenario.addPlayerAgent(10, 10);
-        PedInstance *pGuard = addArmedGuard(scenario, 11, 10);
-
-        scenario.persuade(pGuard, pAgent);
-
-        REQUIRE( pGuard->trackedThreats().aggressor() == nullptr );
     }
 }
 
@@ -914,31 +710,17 @@ static uint32_t advanceThroughRecoil(MissionScenario &scenario, PedInstance *pPe
 }
 
 /*!
- * @brief Hits the target with a shot from the shooter, then takes all the shooter's
- * weapons away so that it fires no real shot afterwards.
+ * @brief Hits the target with a shot from the shooter.
+ *
+ * The shooter keeps its weapon: the faithful `person_intel` only tracks armed
+ * `person_danger` candidates, so disarming it would immediately remove it from
+ * the dangerous-ped list.
  * @param scenario The scenario where the peds are placed
  * @param pTarget The ped that is hit
  * @param pShooter The ped that shot, with a weapon in hand
  */
-static void hitThenDisarm(MissionScenario &scenario, PedInstance *pTarget, PedInstance *pShooter) {
+static void hitBy(MissionScenario &scenario, PedInstance *pTarget, PedInstance *pShooter) {
     scenario.hit(pTarget, pShooter);
-    while (pShooter->numWeapons() > 0) {
-        delete pShooter->removeWeaponAtIndex(0);
-    }
-}
-
-/*!
- * @brief Arms a guard just long enough to hit, then disarms it.
- *
- * A faithful GUARD_AREA (fn_S_PERSON_GUARD_AREA 0x33120) fires from where it
- * stands, so a guard armed before the scan-advance would shoot the observer and
- * become its aggressor before the intended hit. The tactical-network sections
- * below only need the guard to be the *shooter* of one hit, so they keep it
- * unarmed until then (an unarmed guard is still a threat to the player's group).
- */
-static void armHitThenDisarm(MissionScenario &scenario, PedInstance *pTarget, PedInstance *pShooter) {
-    scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
-    hitThenDisarm(scenario, pTarget, pShooter);
 }
 
 /*!
@@ -960,9 +742,11 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
 
-        // Disarm the guard after the hit: with the faithful immediate guard fire
-        // (and no reaction timer) it would otherwise keep the agent in recoil.
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
+        // The armed guard would keep the agent in recoil, so it moves out of
+        // range; a passive (unarmed) enemy agent stays as the tracked threat.
+        pGuard->setPosition(TilePoint(30, 30, MissionScenario::kWalkLevel));
+        scenario.addPed(PedInstance::kPedTypeAgent, 13, 10);
         advanceThroughRecoil(scenario, pAgent);
 
         // No aiming delay: the agent fires as soon as the recoil is over.
@@ -1001,8 +785,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.hit(pAgent, pGuard);
         scenario.advance(4000);
 
-        // The guard is its aggressor, but the agent does nothing about it
-        REQUIRE( pAgent->trackedThreats().aggressor() == pGuard );
+        // The unreactive agent does nothing about the threat.
         REQUIRE( pPistol->ammoRemaining() == ammo );
     }
 
@@ -1020,8 +803,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->selectedWeapon() == pPistol );
     }
 
-    SECTION( "an agent whose aggressor is beyond its weapon's range waits and does not move") {
-        // 2560 units away: beyond the 1280 of the agent's pistol, within the guard's long-range rifle
+    SECTION( "an agent hit by a threat beyond its weapon's range waits and does not move") {
+        // 2560 units away: beyond the 1280 of the agent's pistol
         PedInstance *pAgent = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
@@ -1032,7 +815,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.hit(pAgent, pGuard);
         scenario.advance(4000);
 
-        REQUIRE( pAgent->trackedThreats().aggressor() == pGuard );
+        REQUIRE_FALSE( pAgent->trackedThreats().contains(pGuard) );
         REQUIRE( pPistol->ammoRemaining() == ammo );
         REQUIRE( pAgent->position().tx == position.tx );
         REQUIRE( pAgent->position().ty == position.ty );
@@ -1041,15 +824,15 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
     SECTION( "an agent fires at a tracked threat that has not hit it") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        // An unarmed guard within pistol range never hits the agent
-        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
-        pGuard->setStartHealth(100000, true);
+        // A passive (unarmed) enemy agent within pistol range never hits the agent
+        PedInstance *pThreat = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+        pThreat->setStartHealth(100000, true);
 
         advanceUntilShot(scenario, pAgent);
 
         // Without an autonomy tier, any tracked threat is engaged.
-        REQUIRE( pAgent->trackedThreats().contains(pGuard) );
-        REQUIRE( agentTargetOf(pAgent) == pGuard );
+        REQUIRE( pAgent->trackedThreats().contains(pThreat) );
+        REQUIRE( agentTargetOf(pAgent) == pThreat );
     }
 
     SECTION( "an agent under a move order does not stop to fire back, but still tracks threats; once it arrives, it fires back at once") {
@@ -1063,13 +846,15 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         pAgent->addActionWalk(TilePoint(14, 10, MissionScenario::kWalkLevel), false);
         scenario.advance(MissionScenario::kTickDuration);
 
-        hitThenDisarm(scenario, pAgent, pGuard);
-        REQUIRE( pAgent->trackedThreats().aggressor() == pGuard );
+        hitBy(scenario, pAgent, pGuard);
+        // One tick builds the dangerous-ped list, the next one scans it.
+        scenario.advance(2 * MissionScenario::kTickDuration);
+        REQUIRE( pAgent->trackedThreats().contains(pGuard) );
 
         // The agent walks to its destination without firing
         uint32_t walkTime = 0;
         while (pAgent->currentAction() != nullptr) {
-            REQUIRE( walkTime < 4000 );
+            REQUIRE( walkTime < 5000 );
             REQUIRE( pPistol->ammoRemaining() == ammo );
             scenario.advance(MissionScenario::kTickDuration);
             walkTime += MissionScenario::kTickDuration;
@@ -1085,7 +870,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
         advanceUntilShot(scenario, pAgent);
         const fs_knl::WorldPoint guardLocW(pGuard->position());
 
@@ -1113,7 +898,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
         advanceThroughRecoil(scenario, pAgent);
         const fs_knl::WorldPoint guardLocW(pGuard->position());
 
@@ -1144,7 +929,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
         scenario.mission().buildNavigationGraph();
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
         advanceUntilShot(scenario, pAgent);
 
         pAgent->addActionWalk(TilePoint(14, 12, MissionScenario::kWalkLevel), false);
@@ -1166,8 +951,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.advance(1000);
         REQUIRE( pAgent->selectedWeapon() == nullptr );
 
-        // An unarmed guard within the agent's perception range
-        scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // A passive (unarmed) enemy agent within the agent's perception range
+        scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.advance(1000);
 
         REQUIRE( pAgent->selectedWeapon() == pUzi );
@@ -1179,8 +964,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         fs_knl::WeaponInstance *pEmptyUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi, 0);
         REQUIRE( pAgent->selectedWeapon() == pEmptyUzi );
 
-        // An unarmed guard never hits the agent
-        scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // A passive (unarmed) enemy agent never hits the agent
+        scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         uint32_t elapsed = 0;
         while (pAgent->selectedWeapon() != pPistol) {
             REQUIRE( elapsed < 2000 );
@@ -1196,8 +981,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Minigun);
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        // An unarmed guard never hits the agent
-        scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // A passive (unarmed) enemy agent never hits the agent
+        scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
 
         advanceUntilShot(scenario, pAgent);
 
@@ -1213,9 +998,9 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         pAgent->deselectWeapon();
         pAgent->selectWeapon(pPistol);
 
-        // A guard 1792 units away: beyond the pistol (1280) but within the
-        // long-range rifle (6144) and the agent's Eyes V3 perception (2048).
-        scenario.addPed(PedInstance::kPedTypeGuard, 19, 10);
+        // A passive enemy agent 1792 units away: beyond the pistol (1280) but
+        // within the long-range rifle (6144) and the agent's Eyes V3 perception.
+        scenario.addPed(PedInstance::kPedTypeAgent, 19, 10);
 
         uint32_t elapsed = 0;
         while (pAgent->selectedWeapon() != pRifle) {
@@ -1229,11 +1014,11 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pPersuadotron = scenario.giveWeapon(pAgent, fs_knl::Weapon::Persuadatron);
-        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        PedInstance *pThreat = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
 
         scenario.advance(4000);
 
-        REQUIRE( pAgent->trackedThreats().contains(pGuard) );
+        REQUIRE( pAgent->trackedThreats().contains(pThreat) );
         REQUIRE( pAgent->selectedWeapon() == pPersuadotron );
         REQUIRE( agentTargetOf(pAgent) == nullptr );
     }
@@ -1243,8 +1028,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // Eyes V1 track 2 threats
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pTarget = scenario.addPed(PedInstance::kPedTypeGuard, 11, 10);
-        PedInstance *pOther = scenario.addPed(PedInstance::kPedTypeGuard, 15, 10);
+        PedInstance *pTarget = scenario.addPed(PedInstance::kPedTypeAgent, 11, 10);
+        PedInstance *pOther = scenario.addPed(PedInstance::kPedTypeAgent, 15, 10);
         pOther->setStartHealth(100000, true);
         advanceUntilShot(scenario, pAgent);
         REQUIRE( agentTargetOf(pAgent) == pTarget );
@@ -1260,14 +1045,13 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
     SECTION( "an agent fires at the nearest threat within its weapon's range without having been hit") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        // Unarmed guards never hit the agent
-        scenario.addPed(PedInstance::kPedTypeGuard, 16, 10);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // Passive (unarmed) enemy agents never hit the agent
+        scenario.addPed(PedInstance::kPedTypeAgent, 16, 10);
+        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
 
         advanceUntilShot(scenario, pAgent);
 
         REQUIRE( agentTargetOf(pAgent) == pNearest );
-        REQUIRE( pAgent->trackedThreats().aggressor() == nullptr );
     }
 
     SECTION( "an agent keeps its target while it is tracked and in range, even when another threat comes closer") {
@@ -1275,12 +1059,12 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // Eyes V1 track 2 threats
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pTarget = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        PedInstance *pTarget = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         pTarget->setStartHealth(100000, true);
         advanceUntilShot(scenario, pAgent);
         REQUIRE( agentTargetOf(pAgent) == pTarget );
 
-        PedInstance *pCloser = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
+        PedInstance *pCloser = scenario.addPed(PedInstance::kPedTypeAgent, 13, 10);
         pCloser->setStartHealth(100000, true);
         const uint32_t autonomousDelay =
             static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
@@ -1297,12 +1081,10 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // Eyes V1 track 2 threats within 1536 units
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Shotgun);
-        // 1280 units away, the aggressor leads the tracked threats but is beyond shotgun range
-        PedInstance *pAggressor = addArmedGuard(scenario, 7, 10);
-        PedInstance *pCloser = scenario.addPed(PedInstance::kPedTypeGuard, 14, 10);
+        // 1280 units away: beyond the shotgun's 1024 range, still tracked
+        scenario.addPed(PedInstance::kPedTypeAgent, 7, 10);
+        PedInstance *pCloser = scenario.addPed(PedInstance::kPedTypeAgent, 14, 10);
         pCloser->setStartHealth(100000, true);
-        hitThenDisarm(scenario, pAgent, pAggressor);
-        REQUIRE( pAgent->trackedThreats().first() == pAggressor );
 
         advanceUntilShot(scenario, pAgent);
 
@@ -1316,7 +1098,7 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         const int ammo = pPistol->ammoRemaining();
         // 1536 units away: beyond the faithful pistol detection range (1098)
-        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, 6, 10);
+        PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeAgent, 6, 10);
         const TilePoint position = pAgent->position();
 
         scenario.advance(4000);
@@ -1328,30 +1110,29 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         REQUIRE( pAgent->position().ty == position.ty );
     }
 
-    SECTION( "an agent engaging a threat switches to its aggressor when hit by another threat within its perception range") {
+    SECTION( "an agent keeps its target when another threat appears farther away") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
         // Eyes V1 track 2 threats within 1536 units
         pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 11, 10);
+        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeAgent, 11, 10);
         pNearest->setStartHealth(100000, true);
         advanceUntilShot(scenario, pAgent);
         REQUIRE( agentTargetOf(pAgent) == pNearest );
 
-        // 1024 units away: within the perception range and pistol range
-        PedInstance *pAggressor = addArmedGuard(scenario, 16, 10);
-        hitThenDisarm(scenario, pAgent, pAggressor);
-
-        REQUIRE( agentTargetOf(pAgent) == pAggressor );
-        advanceThroughRecoil(scenario, pAgent);
-        advanceUntilShot(scenario, pAgent);
-        REQUIRE( agentTargetOf(pAgent) == pAggressor );
+        // A farther threat does not steal the target while it is still tracked.
+        scenario.addPed(PedInstance::kPedTypeAgent, 16, 10);
+        scenario.advance(MissionScenario::kTickDuration * 4);
+        REQUIRE( agentTargetOf(pAgent) == pNearest );
     }
 
     SECTION( "an agent's automatic burst kills a weak enemy in a single burst") {
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
+        // An armed guard is a person_danger candidate (an unarmed one is not);
+        // with 1 HP and no armour it dies in the first burst.
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeGuard, 11, 10);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
         pEnemy->setStartHealth(1, true);
 
         // Original move_weapons (0x3a970): the weapon fires one trigger per game
@@ -1378,9 +1159,9 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         // game loop, so the burst is not time-bounded.
         PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V1);
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
-        // A sturdy unarmed guard: the target survives, so the burst runs until
-        // the magazine is empty.
-        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        // A sturdy unarmed enemy agent: the target survives, so the burst runs
+        // until the magazine is empty.
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         pEnemy->setStartHealth(100000, true);
 
         const int fullAmmo = pUzi->ammoRemaining();
@@ -1411,8 +1192,8 @@ TEST_CASE( "Player agent autonomy", "[kernel][scenario][engagement]" ) {
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
         pAgent->deselectWeapon();
-        scenario.addPed(PedInstance::kPedTypeGuard, 16, 10);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 10, 10);
+        scenario.addPed(PedInstance::kPedTypeAgent, 16, 10);
+        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         pNearest->setStartHealth(100000, true);
 
         // The agent draws its weapon at its first scan
@@ -1453,7 +1234,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             12, 11, pAgent, fs_knl::Weapon::Pistol);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
 
         const uint32_t autonomousDelay =
             static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
@@ -1528,7 +1309,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             12, 11, pAgent, fs_knl::Weapon::Uzi);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Uzi);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
 
         // The original (move_weapons 0x3a970) fires one trigger per game loop
         // while the owner's aim gate is open: an automatic burst is not
@@ -1551,7 +1332,7 @@ TEST_CASE( "Persuaded peds firing", "[kernel][scenario][engagement]" ) {
             12, 11, pAgent, fs_knl::Weapon::Uzi);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
         PedInstance *pGuard = addArmedGuard(scenario, 10, 10);
-        hitThenDisarm(scenario, pAgent, pGuard);
+        hitBy(scenario, pAgent, pGuard);
 
         const uint32_t autonomousDelay =
             static_cast<uint32_t>(pAgent->getAutonomousReactionDelay());
@@ -1684,435 +1465,6 @@ TEST_CASE( "Peds in vehicles", "[kernel][scenario][engagement]" ) {
     }
 }
 
-/*!
- * @brief Tells whether a ped is one of the members of the mission's tactical network.
- * @param scenario The scenario where the ped is placed
- * @param pPed The ped
- * @return true if the network query returns pPed
- */
-static bool isNetworkMember(MissionScenario &scenario, PedInstance *pPed) {
-    std::vector<PedInstance *> members = scenario.mission().tacticalNetwork();
-    return std::ranges::find(members, pPed) != members.end();
-}
-
-/*!
- * @brief Adds a guard that never fires and survives many shots.
- * @param scenario The scenario where the guard is placed
- * @param tx Tile coordinate on the X axis
- * @param ty Tile coordinate on the Y axis
- * @return The new guard
- */
-static PedInstance *addUnarmedSturdyGuard(MissionScenario &scenario, int tx, int ty) {
-    PedInstance *pGuard = scenario.addPed(PedInstance::kPedTypeGuard, tx, ty);
-    pGuard->setStartHealth(100000, true);
-    return pGuard;
-}
-
-/*!
- * @brief Adds a guard with a pistol that survives many shots.
- * @param scenario The scenario where the guard is placed
- * @param tx Tile coordinate on the X axis
- * @param ty Tile coordinate on the Y axis
- * @return The new guard
- */
-static PedInstance *addArmedSturdyGuard(MissionScenario &scenario, int tx, int ty) {
-    PedInstance *pGuard = addArmedGuard(scenario, tx, ty);
-    pGuard->setStartHealth(100000, true);
-    return pGuard;
-}
-
-TEST_CASE( "Tactical network", "[kernel][scenario][engagement]" ) {
-    MissionScenario scenario;
-
-    SECTION( "a player's agent with a Brain V3 is a member; with a Brain V2 or dead, it is not") {
-        PedInstance *pMember = addAgentWithBrain(scenario, 10, 10, fs_knl::Mod::MOD_V3);
-        PedInstance *pBrainV2 = addAgentWithBrain(scenario, 10, 12, fs_knl::Mod::MOD_V2);
-        PedInstance *pDead = addAgentWithBrain(scenario, 10, 14, fs_knl::Mod::MOD_V3);
-
-        pDead->setHealth(0);
-
-        REQUIRE( isNetworkMember(scenario, pMember) );
-        REQUIRE_FALSE( isNetworkMember(scenario, pBrainV2) );
-        REQUIRE_FALSE( isNetworkMember(scenario, pDead) );
-    }
-
-    SECTION( "a persuaded player's agent, one in a vehicle and an enemy agent with a Brain V3 are not members") {
-        PedInstance *pPersuaded = addAgentWithBrain(scenario, 20, 20, fs_knl::Mod::MOD_V3);
-        PedInstance *pDriver = addAgentWithBrain(scenario, 10, 18, fs_knl::Mod::MOD_V3);
-        // An enemy agent has a Brain V3
-        PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 21, 20);
-        REQUIRE( pEnemyAgent->hasMinimumVersionOfMod(fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3) );
-        REQUIRE( isNetworkMember(scenario, pPersuaded) );
-        REQUIRE( isNetworkMember(scenario, pDriver) );
-
-        scenario.persuade(pPersuaded, pEnemyAgent);
-        fs_knl::GenericCar *pCar = scenario.addCar(10, 18);
-        pCar->setDriver(pDriver);
-
-        REQUIRE_FALSE( isNetworkMember(scenario, pPersuaded) );
-        REQUIRE_FALSE( isNetworkMember(scenario, pDriver) );
-        REQUIRE_FALSE( isNetworkMember(scenario, pEnemyAgent) );
-    }
-
-    SECTION( "when a member is hit, another member targets the aggressor at once, without waiting for its scan, and fires at once") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        // With a Brain V3, the member scans every 200 ms: at 200 and 400 ms
-        scenario.advance(240);
-
-        // About 1145 units from the member: within its detection range and pistol range
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
-
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-        REQUIRE( advanceUntilShot(scenario, pMember) <= 3 * MissionScenario::kTickDuration );
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-    }
-
-    SECTION( "a member engaging a closer threat switches to the aggressor of a member that is hit") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        // An unarmed guard next to the member never hits it
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        // Unarmed so that it does not shoot the member before the scripted hit
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        advanceUntilShot(scenario, pMember);
-        REQUIRE( agentTargetOf(pMember) == pNearest );
-
-        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
-
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-        advanceUntilShot(scenario, pMember);
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-    }
-
-    SECTION( "a member that already targets the aggressor of a member that is hit keeps its aim") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pAggressor = addArmedGuard(scenario, 10, 13);
-        pAggressor->setStartHealth(100000, true);
-        advanceUntilShot(scenario, pMember);
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-
-        hitThenDisarm(scenario, pHitMember, pAggressor);
-
-        // State timer (50 - adrenaline ticks) and no reload, without a new aim
-        REQUIRE( agentTargetOf(pMember) == pAggressor );
-        requireTimeBetweenShots(advanceUntilShot(scenario, pMember),
-            static_cast<uint32_t>(pMember->getAutonomousReactionDelay()));
-    }
-
-    SECTION( "a member's own aggressor within its perception range comes before the aggressor of a member that is hit") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        // 1024 units from the member: within its perception range
-        PedInstance *pOwnAggressor = addArmedGuard(scenario, 16, 10);
-        // 512 units from the member: closer than its own aggressor
-        PedInstance *pTeammateAggressor = addArmedGuard(scenario, 12, 12);
-        hitThenDisarm(scenario, pMember, pOwnAggressor);
-        REQUIRE( agentTargetOf(pMember) == pOwnAggressor );
-
-        hitThenDisarm(scenario, pHitMember, pTeammateAggressor);
-
-        REQUIRE( pMember->trackedThreats().first() == pOwnAggressor );
-        REQUIRE( pMember->trackedThreats().contains(pTeammateAggressor) );
-        REQUIRE( agentTargetOf(pMember) == pOwnAggressor );
-    }
-
-    SECTION( "the aggressor of a member that is hit is ignored beyond another member's detection range") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 25, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        scenario.advance(240);
-
-        // 4608 units from the member: beyond the 1280 of its perception and its pistol
-        PedInstance *pAggressor = addArmedGuard(scenario, 30, 10);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
-
-        REQUIRE_FALSE( pMember->trackedThreats().contains(pAggressor) );
-        REQUIRE( agentTargetOf(pMember) == nullptr );
-    }
-
-    SECTION( "the priority on the aggressor of a member that is hit ends with that member's forget delay") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        scenario.advance(240);
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-
-        armHitThenDisarm(scenario, pHitMember, pAggressor);
-        // The member scans several times before the 5 s forget delay is over
-        scenario.advance(4800);
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-
-        // At the first scan after the forget delay, the nearest threat comes first again
-        scenario.advance(440);
-        REQUIRE( pHitMember->trackedThreats().aggressor() == nullptr );
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-    }
-
-    SECTION( "the aggressor of a hit agent without a Brain V3 gets no priority from the members") {
-        PedInstance *pHitAgent = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V2);
-        scenario.giveWeapon(pHitAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        // Unarmed so that it does not shoot the member before the scripted hit
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        advanceUntilShot(scenario, pMember);
-        REQUIRE( agentTargetOf(pMember) == pNearest );
-
-        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
-        hitThenDisarm(scenario, pHitAgent, pAggressor);
-        scenario.advance(400);
-
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-        REQUIRE( agentTargetOf(pMember) == pNearest );
-    }
-
-    SECTION( "an agent without a Brain V3 gives no priority to the aggressor of a member that is hit") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V2);
-        REQUIRE( pAgent->reactsToThreats() );
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        // Unarmed so that it does not shoot the agent before the scripted hit
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        advanceUntilShot(scenario, pAgent);
-        REQUIRE( agentTargetOf(pAgent) == pNearest );
-
-        scenario.giveWeapon(pAggressor, fs_knl::Weapon::Pistol);
-        hitThenDisarm(scenario, pHitMember, pAggressor);
-        scenario.advance(400);
-
-        REQUIRE( pAgent->trackedThreats().first() == pNearest );
-        REQUIRE( agentTargetOf(pAgent) == pNearest );
-    }
-
-    SECTION( "a non-reacting member still ranks the aggressor of a member that is hit, but never fires") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        fs_knl::WeaponInstance *pPistol = scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        const int ammo = pPistol->ammoRemaining();
-        // A negative Intelligence effect disables the func_318fe reaction gate
-        pMember->initAllLevelsForIPAType(IPAStim::Intelligence, 0, 255, 0);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        // Calmed, the member scans every 400 ms
-        scenario.advance(440);
-        REQUIRE( !pMember->reactsToThreats() );
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-
-        armHitThenDisarm(scenario, pHitMember, pAggressor);
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-        scenario.advance(1000);
-
-        REQUIRE( !pMember->reactsToThreats() );
-        REQUIRE( agentTargetOf(pMember) == nullptr );
-        REQUIRE( pPistol->ammoRemaining() == ammo );
-    }
-
-    SECTION( "the priority on the aggressor of a member that is hit ends when that member leaves the network") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        scenario.advance(240);
-        armHitThenDisarm(scenario, pHitMember, pAggressor);
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-
-        fs_knl::GenericCar *pCar = scenario.addCar(20, 10);
-        pCar->setDriver(pHitMember);
-        scenario.advance(240);
-
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-    }
-
-    SECTION( "the priority on the aggressor of a member that is hit ends when another threat hits that member") {
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pHitMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearest = scenario.addPed(PedInstance::kPedTypeGuard, 13, 10);
-        pNearest->setStartHealth(100000, true);
-        PedInstance *pAggressor = addUnarmedSturdyGuard(scenario, 10, 13);
-        // 4608 units from the member: beyond its detection range
-        PedInstance *pNewAggressor = addUnarmedSturdyGuard(scenario, 30, 10);
-        scenario.advance(240);
-        armHitThenDisarm(scenario, pHitMember, pAggressor);
-        REQUIRE( pMember->trackedThreats().first() == pAggressor );
-
-        armHitThenDisarm(scenario, pHitMember, pNewAggressor);
-
-        REQUIRE( pMember->trackedThreats().first() == pNearest );
-        REQUIRE( pMember->trackedThreats().contains(pAggressor) );
-    }
-
-    SECTION( "two members facing two guards in range engage different guards") {
-        PedInstance *pMember1 = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
-        PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        // Unarmed guards, at the same distance from both members: the nearest is the same for both
-        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-        PedInstance *pFarGuard = addUnarmedSturdyGuard(scenario, 15, 11);
-
-        scenario.advance(240);
-
-        std::vector<PedInstance *> targets{agentTargetOf(pMember1), agentTargetOf(pMember2)};
-        REQUIRE( std::ranges::find(targets, pNearGuard) != targets.end() );
-        REQUIRE( std::ranges::find(targets, pFarGuard) != targets.end() );
-    }
-
-    SECTION( "two members facing a single guard in range both engage it") {
-        PedInstance *pMember1 = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
-        PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        PedInstance *pGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-
-        scenario.advance(240);
-
-        REQUIRE( agentTargetOf(pMember1) == pGuard );
-        REQUIRE( agentTargetOf(pMember2) == pGuard );
-    }
-
-    SECTION( "a member keeps its target when another member picks it later, even when hit") {
-        PedInstance *pMember1 = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
-        // Unarmed for now, so that it engages no one
-        PedInstance *pMember2 = addAgentWithBrain(scenario, 14, 10, fs_knl::Mod::MOD_V3);
-        PedInstance *pGuard = addUnarmedSturdyGuard(scenario, 13, 10);
-        scenario.advance(240);
-        REQUIRE( agentTargetOf(pMember1) == pGuard );
-        REQUIRE( agentTargetOf(pMember2) == nullptr );
-        // The guard is the only threat in range: once armed, the other member picks it too
-        scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        scenario.advance(240);
-        REQUIRE( agentTargetOf(pMember2) == pGuard );
-        // Another guard, in range of both members but farther than the first one
-        PedInstance *pOtherGuard = addUnarmedSturdyGuard(scenario, 12, 12);
-        scenario.advance(240);
-        REQUIRE( pMember1->trackedThreats().contains(pOtherGuard) );
-        REQUIRE( pMember2->trackedThreats().contains(pOtherGuard) );
-
-        // Hit from 4608 units away: the aggressor is beyond the range of every member,
-        // so both members choose their target again among the guards
-        PedInstance *pFarAggressor = addArmedGuard(scenario, 30, 10);
-        hitThenDisarm(scenario, pMember1, pFarAggressor);
-
-        REQUIRE( agentTargetOf(pMember1) == pGuard );
-        REQUIRE( agentTargetOf(pMember2) == pGuard );
-    }
-
-    SECTION( "a member takes its own aggressor even when another member engages it") {
-        PedInstance *pMember1 = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
-        PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-        PedInstance *pFarGuard = addUnarmedSturdyGuard(scenario, 15, 11);
-        scenario.advance(240);
-        PedInstance *pEngagingNear = agentTargetOf(pMember1) == pNearGuard ? pMember1 : pMember2;
-        PedInstance *pEngagingFar = pEngagingNear == pMember1 ? pMember2 : pMember1;
-        REQUIRE( agentTargetOf(pEngagingNear) == pNearGuard );
-        REQUIRE( agentTargetOf(pEngagingFar) == pFarGuard );
-
-        scenario.giveWeapon(pNearGuard, fs_knl::Weapon::Pistol);
-        hitThenDisarm(scenario, pEngagingFar, pNearGuard);
-
-        REQUIRE( agentTargetOf(pEngagingFar) == pNearGuard );
-        REQUIRE( agentTargetOf(pEngagingNear) == pNearGuard );
-    }
-
-    SECTION( "a member covers a member that is hit even when another member engages the aggressor") {
-        // Unarmed, so that it engages no one
-        PedInstance *pHitMember = addAgentWithBrain(scenario, 20, 10, fs_knl::Mod::MOD_V3);
-        PedInstance *pMember1 = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember1, fs_knl::Weapon::Pistol);
-        PedInstance *pMember2 = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember2, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-        PedInstance *pFarGuard = addUnarmedSturdyGuard(scenario, 15, 11);
-        scenario.advance(240);
-        PedInstance *pEngagingNear = agentTargetOf(pMember1) == pNearGuard ? pMember1 : pMember2;
-        PedInstance *pEngagingFar = pEngagingNear == pMember1 ? pMember2 : pMember1;
-        REQUIRE( agentTargetOf(pEngagingFar) == pFarGuard );
-
-        scenario.giveWeapon(pNearGuard, fs_knl::Weapon::Pistol);
-        hitThenDisarm(scenario, pHitMember, pNearGuard);
-
-        REQUIRE( agentTargetOf(pEngagingFar) == pNearGuard );
-        REQUIRE( agentTargetOf(pEngagingNear) == pNearGuard );
-    }
-
-    SECTION( "a member engages the threat that another member is ordered to shoot at") {
-        PedInstance *pOrderedMember = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pOrderedMember, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-        addUnarmedSturdyGuard(scenario, 15, 11);
-        const fs_knl::WorldPoint nearGuardLocW(pNearGuard->position());
-
-        for (uint32_t elapsed = 0; elapsed < 240; elapsed += MissionScenario::kTickDuration) {
-            pOrderedMember->addActionShootAt(nearGuardLocW);
-            scenario.advance(MissionScenario::kTickDuration);
-        }
-
-        REQUIRE( pOrderedMember->isCarryingOutOrder() );
-        REQUIRE( pOrderedMember->autonomousTarget() == nullptr );
-        REQUIRE( agentTargetOf(pMember) == pNearGuard );
-    }
-
-    SECTION( "an agent without a Brain V3 and a member ignore each other's target") {
-        PedInstance *pAgent = addAgentWithBrain(scenario, 12, 10, fs_knl::Mod::MOD_V2);
-        REQUIRE( pAgent->reactsToThreats() );
-        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
-        PedInstance *pMember = addAgentWithBrain(scenario, 12, 12, fs_knl::Mod::MOD_V3);
-        scenario.giveWeapon(pMember, fs_knl::Weapon::Pistol);
-        PedInstance *pNearGuard = addUnarmedSturdyGuard(scenario, 13, 11);
-        addUnarmedSturdyGuard(scenario, 15, 11);
-
-        // With a Brain V2, the agent scans every 300 ms
-        scenario.advance(340);
-
-        REQUIRE( agentTargetOf(pAgent) == pNearGuard );
-        REQUIRE( agentTargetOf(pMember) == pNearGuard );
-    }
-}
-
-/*!
- * @brief Port of sight_colide (0x12150): the column type at the sample cell is
- * looked up in the original data_5a510 table. Slopes (0x01..0x04) and the
- * light handrail (0x0C) are transparent; floors/roads/walls/roofs block.
- * Verified against the running original (re/docs/13-oracle.md).
- */
 TEST_CASE( "sight_colide uses the original data_5a510 column table", "[kernel][scenario][los]" ) {
     MissionScenario scenario;
     fs_knl::Mission &mission = scenario.mission();

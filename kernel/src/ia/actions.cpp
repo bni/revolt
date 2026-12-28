@@ -662,28 +662,145 @@ bool WalkToDirectionAction::doExecute([[maybe_unused]] uint32_t elapsed,
 
 /*!
  * Constructor.
- * \param range Radius of the trigger zone
- * \param loc Center of the trigger zone
+ * \param center Command centre tile (original person[0x2e]/[0x30]/[0x32]).
  */
-TriggerAction::TriggerAction(int32_t range, const WorldPoint &loc) :
+TriggerAction::TriggerAction(const TilePoint &center) :
         MovementAction(kActTypeUndefined, false, true) {
-    range_ = range;
-    centerLoc_ = loc;
+    centerTx_ = center.tx;
+    centerTy_ = center.ty;
+    centerTz_ = center.tz;
 }
 
 /*!
- * Check that at least one agent enters the zone.
+ * Port of `fn_S_PERSON_WAIT_FOR_TRIGGER` (0x33dc0): scan the mapwho row
+ * `y = centerTy + person[0x42]` for `x in [cx, cx+4]` and succeed on the first
+ * loaded agent (`type_ped & 2`) at the command's z. The row offset cycles
+ * 0..5, so the whole 5x6 band is covered over six ticks, exactly as the
+ * original does.
  * \param elapsed Time elapsed since last frame
  * \param pMission Mission data
  * \param pPed The ped executing the action.
  */
-bool TriggerAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
-    for (auto it = pMission->getSquad()->alive_begin(); it != pMission->getSquad()->alive_end(); ++it) {
-        PedInstance *pAgent = *it;
-        if(pAgent->isCloseTo(centerLoc_, range_)) {
+bool TriggerAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
+        [[maybe_unused]] PedInstance *pPed) {
+    const int ty = centerTy_ + yOffset_;
+    for (size_t i = 0; i < pMission->numPeds(); ++i) {
+        PedInstance *pOther = pMission->ped(i);
+        // The original walks level__MapWho, which holds the peds on the map
+        // (location 0x04): a ped inside a vehicle (0x05) is not there.
+        if (pOther->type() != PedInstance::kPedTypeAgent || pOther->isDead()
+                || pOther->inVehicle() != nullptr) {
+            continue;
+        }
+        if (pOther->tileZ() != centerTz_ || pOther->tileY() != ty) {
+            continue;
+        }
+        if (pOther->tileX() < centerTx_ || pOther->tileX() > centerTx_ + 4) {
+            continue;
+        }
+        setSucceeded();
+        return true;
+    }
+    // person[0x42]: 0..5 then wrap.
+    yOffset_ = (yOffset_ >= 5) ? 0 : yOffset_ + 1;
+    return false;
+}
+
+/*!
+ * Port of `fn_S_PERSON_MOVE_OUT_OF_VEHICLE` (0x32480): leave the vehicle. The
+ * original unlinks `person[0x24]` and restores the walking speed, which the
+ * port's `Vehicle::dropPassenger`/`PedInstance::leaveVehicle` already do.
+ */
+bool ExitVehicleAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+    Vehicle *pVehicle = pPed->inVehicle();
+    if (pVehicle != nullptr) {
+        pVehicle->dropPassenger(pPed);
+        pPed->dropPersuadedFromCar(pVehicle);
+    }
+    setSucceeded();
+    return true;
+}
+
+/*!
+ * Port of `fn_S_PERSON_GOTO_STRUCTURE` (0x321c0): walk (or drive) to the thing
+ * referenced by the command. The `offset_object` of the shipped type-6
+ * commands is a person index (things_base = level__People - 2, stride 92).
+ */
+GotoStructureAction::GotoStructureAction(uint16_t targetPedId) :
+        MovementAction(kActTypeWalk, false, true) {
+    targetPedId_ = targetPedId;
+    targetState_ = kPedActionStateWalking;
+}
+
+void GotoStructureAction::doStart(Mission *pMission, [[maybe_unused]] PedInstance *pPed) {
+    // The target may be loaded after this ped (forward reference): resolve it
+    // on the first tick by its original People index (`MapObject::id`).
+    pTarget_ = nullptr;
+    for (size_t i = 0; i < pMission->numPeds(); ++i) {
+        if (pMission->ped(i)->id() == targetPedId_) {
+            pTarget_ = pMission->ped(i);
+            break;
+        }
+    }
+}
+
+bool GotoStructureAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    if (pTarget_ == nullptr || pTarget_->isDead()) {
+        setFailed();
+        return true;
+    }
+    if (pPed->inVehicle() != nullptr) {
+        // Original drives the vehicle toward the target (`person_goto_in_vehicle`).
+        auto *pCar = dynamic_cast<GenericCar *>(pPed->inVehicle());
+        if (pCar == nullptr || pPed->isCloseTo(pTarget_, 0x80)) {
+            if (pCar != nullptr) {
+                pCar->clearDestination();
+            }
             setSucceeded();
             return true;
         }
+        // `initMovementToDestination` stops and clears the current path, so
+        // only (re)issue it when the car has no destination or the target
+        // moved: calling it every tick would keep the car stopped.
+        const TilePoint dest = pTarget_->position();
+        if (!pCar->hasDestination() || !hasDriveDest_
+                || driveDest_.tx != dest.tx || driveDest_.ty != dest.ty
+                || driveDest_.tz != dest.tz) {
+            pCar->initMovementToDestination(pMission, dest);
+            driveDest_ = dest;
+            hasDriveDest_ = true;
+        }
+        return true;
+    }
+    if (pPed->gotoPointStep(pMission, pTarget_->position(), 0x1f4)) {
+        setSucceeded();
+    }
+    return true;
+}
+
+WaitForModelAction::WaitForModelAction(uint16_t targetPedId) :
+        MovementAction(kActTypeUndefined, false, true) {
+    targetPedId_ = targetPedId;
+}
+
+bool WaitForModelAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    if (pTarget_ == nullptr) {
+        for (size_t i = 0; i < pMission->numPeds(); ++i) {
+            if (pMission->ped(i)->id() == targetPedId_) {
+                pTarget_ = pMission->ped(i);
+                break;
+            }
+        }
+    }
+    if (pTarget_ == nullptr) {
+        setFailed();
+        return true;
+    }
+    if (pPed->sameTile(pTarget_->position())) {
+        setSucceeded();
     }
     return false;
 }

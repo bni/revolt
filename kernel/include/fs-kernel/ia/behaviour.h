@@ -62,8 +62,6 @@ public:
         kBehvEvtEnterVehicle,
         //! Car driver has been shot so he is ejected from the car
         kBehvEvtEjectedFromVehicle,
-        //! Another member of the tactical network has a new aggressor : the context is that member
-        kBehvEvtTeammateHit,
     };
 
     struct BehaviourEvent {
@@ -199,32 +197,26 @@ private:
 };
 
 /*!
- * Component for civilians who can panic when a gun is out.
- * Civilians in cars and which have scripted actions don't panic.
- * Civilians who have this component should only have one defaut action:
- * walk continuously.
+ * Component for civilians who panic when an armed ped is near.
+ *
+ * Ports the civilian branch of the original `func_318fe` (0x318fe), run from
+ * `person_intel` (0x31830): a candidate with the `fatal_weapon` flag
+ * (`data_60676` bit 0) within `get_person_perception(p, 0xa00)` sets the
+ * RUN_AWAY state (0x1f) and `person[0x2a]`. There is no scout distance, no poll
+ * timer and no weapon-search delay; the scan runs every tick.
  */
 class PanicComponent : public BehaviourComponent {
 public:
-    //! Range for looking for armed ped
-    static const int kScoutDistance;
-    //! The distance a panicking ped walks before calming down
-    static const int kDistanceToRun;
-
     PanicComponent();
 
     void execute(const Behaviour::BehaviourParam &param) override;
-
-    void handleBehaviourEvent(const Behaviour::BehaviourEvent &event) override;
 private:
-    //! Checks whether there is an armed ped next to the ped : returns that ped
+    //! Returns an armed ped within the civilian's panic perception, or nullptr
     PedInstance * findNearbyArmedPed(Mission *pMission, PedInstance *pPed);
-    //! Makes the ped runs in the opposite direction from the armed ped
+    //! Makes the ped run away from the linked armed ped
     void  runAway(PedInstance *pPed);
 
-    /*!
-     * Status of police behaviour.
-     */
+    //! Status of the panic reaction.
     enum PanicStatus {
         //! Default status : not panicking
         kPanicStatusCalm,
@@ -233,12 +225,7 @@ private:
     };
 
     PanicStatus status_;
-    /*! This timer is used to delay checking by the ped in order to
-     * not consume too much CPU.*/
-    fs_utl::Timer scoutTimer_;
-    /*! Use to detect if ped is getting from panic to not panic.*/
-    bool backFromPanic_;
-    /*! The ped that frightened this civilian.*/
+    /*! The ped that frightened this civilian (`person[0x2a]`).*/
     PedInstance *pArmedPed_;
 };
 
