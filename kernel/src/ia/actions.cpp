@@ -229,7 +229,9 @@ WalkAction::WalkAction(ShootableMapObject *smo) : MovementAction(kActTypeWalk) {
 }
 
 void WalkAction::setDestination(ShootableMapObject *smo) {
-    // Set destination point
+    // Set destination point and remember the object so the destination can be
+    // refreshed while the target moves (a train, a slowly rolling car).
+    pTarget_ = smo;
     destLocT_ = smo->position();
 }
 
@@ -265,6 +267,12 @@ void WalkAction::doStart([[maybe_unused]] Mission *pMission,
  */
 bool WalkAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission,
         PedInstance *pPed) {
+    // A target object (vehicle) is tracked live: the original resolves the
+    // thing index every tick, so the ped keeps walking to where the target
+    // currently is instead of to a stale snapshot.
+    if (pTarget_ != nullptr) {
+        destLocT_ = pTarget_->position();
+    }
     // Faithful GOTO step (same as fn_S_PERSON_GOTO_POINT), no A* path.
     if (pPed->gotoPointStep(pMission, WorldPoint(destLocT_), 0x1f4)) {
         // Ped has arrived at destination
@@ -1023,16 +1031,35 @@ void EnterVehicleAction::doStart([[maybe_unused]] Mission *pMission, [[maybe_unu
     }
 }
 
-bool EnterVehicleAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
-    // Ped needs to be near vehicle to get in
-    if (pPed->samePosition(pVehicle_)) {
-        // state of ped is set in addPassenger
+bool EnterVehicleAction::doExecute([[maybe_unused]] uint32_t elapsed,
+        Mission *pMission, PedInstance *pPed) {
+    // Original fn_S_PERSON_MOVE_INTO_VEHICLE (0x32300) boards when the
+    // horizontal distance (getdist, here the Chebyshev distance) is under
+    // 0x80 and the height gap is at most 0x80, i.e. one z-level. An exact
+    // `samePosition` was too strict: a ped on a platform (tz 1) can never
+    // match a train on its rails (tz 2), so it stood on the tracks until the
+    // train ran it over.
+    const WorldPoint pedPos(pPed->position());
+    const WorldPoint vehPos(pVehicle_->position());
+    const int dist = movement::getDist(vehPos.x - pedPos.x, vehPos.y - pedPos.y);
+    const int dz = std::abs(pedPos.z - vehPos.z);
+
+    if (dist < 0x80 && dz <= 0x80) {
+        // Boarding links the ped to the vehicle and moves it onto it.
         pVehicle_->addPassenger(pPed);
         setSucceeded();
-    } else {
-        // Vehicle is no longer where the ped expected it to be
-        setFailed();
+        return true;
     }
+
+    // Not in reach yet: keep following the vehicle (the original stays in
+    // state 5/6 and retries every tick) so a moving train does not strand the
+    // ped on the tracks.
+    if (pVehicle_->isAlive()) {
+        pPed->gotoPointStep(pMission, vehPos, 0x1f4);
+        return true;
+    }
+
+    setFailed();
     return true;
 }
 

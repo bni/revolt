@@ -145,10 +145,8 @@ MapMenu::MapMenu(fs_eng::MenuManager * m)
     txtTaxPctId_ = addStatic(350, 346, "@   30%", FontManager::SIZE_1, true);
     decrTaxButId_ = addImageOption(375, 346, fs_eng::Sprite::MSPR_TAX_DECR,
         fs_eng::Sprite::MSPR_TAX_DECR, false);
-    registerHotKey(fs_eng::kKeyCode_Down, decrTaxButId_);
     incrTaxButId_ = addImageOption(435, 346, fs_eng::Sprite::MSPR_TAX_INCR,
         fs_eng::Sprite::MSPR_TAX_INCR, false);
-    registerHotKey(fs_eng::kKeyCode_Up, incrTaxButId_);
 }
 
 MapMenu::~MapMenu() {

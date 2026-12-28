@@ -57,9 +57,9 @@ public:
     size_t getNumberOfGameSounds() { return sounds_.size(); }
 
     //! Plays the sound a number a time on the given channel
-    void play(size_t sample, int channel = -1, int loops = 0);
+    virtual void play(size_t sample, int channel = -1, int loops = 0);
     //! Plays the sound a number a time on the given channel
-    void playIntro(size_t sample, int channel = -1, int loops = 0);
+    virtual void playIntro(size_t sample, int channel = -1, int loops = 0);
     //! Stops a channel or all channel if -1
     void stop(int channel = -1);
 

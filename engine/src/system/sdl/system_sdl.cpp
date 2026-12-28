@@ -914,6 +914,9 @@ FS_Lang SystemSDL::getLanguageFromSystem() {
             } else if (lang.compare("de") == 0) {
                 resLang = GERMAN;
                 break;
+            } else if (lang.compare("es") == 0) {
+                resLang = SPANISH;
+                break;
             }
         }
         SDL_free(locales);

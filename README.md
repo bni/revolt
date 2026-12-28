@@ -93,7 +93,7 @@ Run `./revolt --help` for the available command-line options. Parameters:
 - `fullscreen` (true/false) — run in fullscreen mode. Default `true`.
 - `scale_factor` — integer pixel scale. `0` (default) picks a factor from the
   screen resolution.
-- `language` — 0: OS locale, 1: français, 2: italiano, 3: deutsch, 4: english.
+- `language` — 0: OS locale, 1: français, 2: italiano, 3: deutsch, 4: english, 5: español.
 - `sound_volume` — 0 to 128.
 - `play_intro` (true/false) — play the introduction. Turned off automatically
   after the first launch.
@@ -130,7 +130,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Cannot enter train.
 * version.h.in and related. Why does this exist?
 * Why do .lng files exists, this data can be read from inside game files? Same for cursors.
 * Syndicate's logo on the world map look strange, not scaled?

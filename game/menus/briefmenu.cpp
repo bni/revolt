@@ -48,9 +48,7 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
 
     // Briefing scroll button
     nextButId_ = addImageOption(461, 316, fs_eng::Sprite::MSPR_RIGHT_ARROW2_D, fs_eng::Sprite::MSPR_RIGHT_ARROW2_L);
-    registerHotKey(fs_eng::kKeyCode_Right, nextButId_);
     prevButId_ = addImageOption(427, 316, fs_eng::Sprite::MSPR_LEFT_ARROW2_D, fs_eng::Sprite::MSPR_LEFT_ARROW2_L);
-    registerHotKey(fs_eng::kKeyCode_Left, prevButId_);
 
     // Accept button
     addOption(17, 347, 128, 25, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdSelect);

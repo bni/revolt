@@ -187,47 +187,6 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
     to_ = to;
     darkWidget_ = nullptr;
     lightWidget_ = nullptr;
-    hotKeyCode_ = kKeyCode_Unknown;
-
-    // If button label contains a '&' character, then the next
-    // character is the acceleration key for that button
-    // only 'a-zA-Z' characters are available
-    std::string newText;
-    std::string::iterator b = text_.getText().begin();
-    std::string::iterator e = text_.getText().end();
-
-    bool foundAmp = false;
-    while ( b != e ) {
-        try {
-            auto codePoint = utf8::next(b,e);
-            if (codePoint == 0x0026) {
-                if (!foundAmp) {
-                    // found '&' : skip it
-                    foundAmp = true;
-                    continue;
-                }
-            } else if (foundAmp && hotKeyCode_ == kKeyCode_Unknown) {
-                // if keyCode is a letter
-                if ((codePoint >= 0x0041 && codePoint <= 0x005A) || (codePoint >= 0x0061 && codePoint <= 0x007A)) {
-                    // Only take capital letter
-                    if (codePoint >= 0x0061) {
-                        codePoint -= 32;
-                    }
-                    hotKeyCode_ = static_cast < FS_KeyCode >(kKeyCode_A + (codePoint - 0x0041));
-                }
-            }
-            // copy char
-            utf8::append(codePoint, newText);
-        } catch (const utf8::invalid_utf8& exc) {
-            LOG(Log::k_FLG_IO, "Option", "Option", ("Invalid utf8 character in %s", text_.getText().c_str()));
-
-        }
-    }
-    text_.setText(newText.c_str());
-
-    //////////////////////////
-
-
 
     // Position the button text in the middle of height
     // add 1 pixel to height to compensate lost of division

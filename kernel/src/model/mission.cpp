@@ -802,6 +802,16 @@ void Mission::escape(PedInstance *pPed) {
  * \param status The ending status
  */
 void Mission::endWithStatus(Status status) {
+    // Original level_failed (0x104c0) / level_complete (0x10510) bail out when
+    // `byte_60AFC` already carries bit 0x2 (complete) or 0x4 (failed): the end
+    // is latched and its sample/fanfare fires once. Without the latch a single
+    // death reported from several sources (the train runs the last agent over
+    // with several car bodies, checkObjectives also sees the squad dead)
+    // replays the end event, sample and music.
+    if (status_ != kMissionStatusRunning) {
+        return;
+    }
+
     status_ = status;
     EventManager::fire<MissionEndedEvent>(status);
 

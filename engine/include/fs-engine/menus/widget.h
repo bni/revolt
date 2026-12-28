@@ -226,11 +226,6 @@ public:
 
     ~Option();
 
-    //! Return the KeyCode that serves as a hot key (if not set, kKeyCode_Unknown)
-    FS_KeyCode getHotKeyCode() { return hotKeyCode_; }
-    //! Return true if an acceleration key has been defined
-    bool isHotKeyDefined() { return hotKeyCode_ != kKeyCode_Unknown; }
-
     //! Draw the widget on screen
     void draw() override;
 
@@ -257,10 +252,6 @@ protected:
      * When id is zero, there is no widget.
      */
     Sprite *lightWidget_;
-    /*!
-     * This button can have an acceleration key.
-     */
-    FS_KeyCode hotKeyCode_;
 };
 
 class ToggleAction;

@@ -78,24 +78,38 @@ MissionManager::MissionManager(fs_eng::TileManager *pTileManager) : mapManager_(
  * \return NULL if mission could not be loaded
  */
 MissionBriefing *MissionManager::loadBriefing(int n) {
-    std::string filename;
-    // Briefing file depends on the current language
-    switch(g_Ctx.currLanguage()) {
-        case fs_eng::ENGLISH:
-            filename = std::format("miss{}{:02}.dat", "", n);
-            break;
+    // Briefing file depends on the current language. The leading digit of the
+    // file name selects the language (miss01 = English, miss101 = French,
+    // miss201 = Italian, miss301 = German, miss401 = Spanish).
+    const char *prefix = "";
+    switch (g_Ctx.currLanguage()) {
         case fs_eng::FRENCH:
-            filename = std::format("miss{}{:02}.dat", "1", n);
+            prefix = "1";
             break;
         case fs_eng::ITALIAN:
-            filename = std::format("miss{}{:02}.dat", "2", n);
+            prefix = "2";
             break;
         case fs_eng::GERMAN:
-            filename = std::format("miss{}{:02}.dat", "3", n);
+            prefix = "3";
+            break;
+        case fs_eng::SPANISH:
+            prefix = "4";
+            break;
+        default:
+            prefix = "";
             break;
     }
-    size_t size;
+
+    std::string filename = std::format("miss{}{:02}.dat", prefix, n);
+    size_t size = 0;
     uint8_t *data = fs_utl::File::loadOriginalFile(filename, size);
+    if (data == nullptr && prefix[0] != '\0') {
+        // Not every data set ships every language (e.g. the floppy release has
+        // no Spanish briefings). Fall back to the English briefing instead of
+        // failing to show the mission.
+        filename = std::format("miss{}{:02}.dat", "", n);
+        data = fs_utl::File::loadOriginalFile(filename, size);
+    }
     if (data == nullptr) {
         return nullptr;
     }

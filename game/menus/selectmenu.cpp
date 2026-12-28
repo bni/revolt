@@ -337,7 +337,7 @@ void SelectMenu::drawSelectedModInfos(int x, int y)
     char tmp[100];
     snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedMod_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(504, y + 14, tmp, true);
-    getMenuFont(FontManager::SIZE_1)->drawText(504, y + 28, pSelectedMod_->desc(), true);
+    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(504, y + 28, pSelectedMod_->desc(), 122, true);
 }
 
 bool SelectMenu::handleBeforeShow() {
@@ -345,7 +345,11 @@ bool SelectMenu::handleBeforeShow() {
     updateClock();
 
     if (g_gameCtrl.agents().squadMember(cur_agent_)) {
-        getStatic(txtAgentId_)->setTextFormated("#SELECT_SUBTITLE", g_gameCtrl.agents().squadMember(cur_agent_)->getName());
+        // The original stores only "SPECIAL AGENT" and appends the name.
+        std::string lbl = getMessage("SELECT_SUBTITLE");
+        lbl += " ";
+        lbl += g_gameCtrl.agents().squadMember(cur_agent_)->getName();
+        getStatic(txtAgentId_)->setText(lbl.c_str());
     } else {
         getStatic(txtAgentId_)->setText("");
     }
@@ -613,8 +617,10 @@ void SelectMenu::handleClickOnAgentSelector(const size_t agent_no, int button) {
         updateSelectedWeapon();
         cur_agent_ = agent_no;
         if (g_gameCtrl.agents().squadMember(agent_no)) {
-            getStatic(txtAgentId_)->setTextFormated("#SELECT_SUBTITLE",
-                g_gameCtrl.agents().squadMember(agent_no)->getName());
+            std::string lbl = getMessage("SELECT_SUBTITLE");
+            lbl += " ";
+            lbl += g_gameCtrl.agents().squadMember(agent_no)->getName();
+            getStatic(txtAgentId_)->setText(lbl.c_str());
         } else {
             getStatic(txtAgentId_)->setText("");
         }
@@ -689,7 +695,10 @@ void SelectMenu::handleAction(const ActionDesc &action)
             // adds him to the squad
             g_gameCtrl.agents().setSquadMember(cur_agent_, pNewAgent);
             // Update current agent name
-            getStatic(txtAgentId_)->setTextFormated("#SELECT_SUBTITLE", pNewAgent->getName());
+            std::string lbl = getMessage("SELECT_SUBTITLE");
+            lbl += " ";
+            lbl += pNewAgent->getName();
+            getStatic(txtAgentId_)->setText(lbl.c_str());
             pTeamLBox_->setSquadLine(cur_agent_, pPair->first);
             updateAcceptEnabled();
         }

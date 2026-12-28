@@ -117,8 +117,6 @@ public:
     ActionWidget * getActionWidget(int buttonId);
     //! Returns the Option with the given id
     Option * getOption(int buttonId);
-    //! Adds a mapping between a Key and an Option
-    void registerHotKey(FS_KeyCode key, int optId);
 
     //! Does common actions before leaving
     void leave();
@@ -226,8 +224,6 @@ protected:
     std::list<MenuText> statics_;
     /*! The list of all dynamic widgets (Option).*/
     std::list<std::unique_ptr<ActionWidget>> actions_;
-    /*! An association between key and option for hotkeys.*/
-    std::map<FS_KeyCode, int> hotKeys_;
     /*! A group of mutual exclusive ToggleAction.*/
     Group group_;
     /*! The id of the widget that currently has focus.*/

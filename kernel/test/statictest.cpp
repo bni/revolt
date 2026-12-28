@@ -59,6 +59,33 @@ std::unique_ptr<fs_knl::Static> loadStatic(MissionScenario &scenario,
             id, scenario.mission().map()));
 }
 
+/*!
+ * @brief Places a closed door and a ped on its tile, marks the door on/off
+ * screen and advances one tick so the door opens. Returns true if the DOOR
+ * sample was requested.
+ */
+bool doorSoundRequested(MissionScenario &scenario, bool visible) {
+    scenario.addPlayerAgent(5, 6);
+    LevelData::Statics s = makeStatic(0x0C);
+    auto pStatic = loadStatic(scenario, s);
+    auto *pDoor = dynamic_cast<fs_knl::Door *>(pStatic.get());
+    REQUIRE( pDoor != nullptr );
+    pDoor->setPosition(fs_knl::TilePoint(5, 6, MissionScenario::kWalkLevel));
+    pDoor->setVisibleOnScreen(visible);
+    scenario.mission().addStatic(std::move(pStatic));
+    scenario.soundManager().clearPlayed();
+
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( pDoor->state() == fs_knl::Door::kStateDoorOpening );
+
+    for (size_t sample : scenario.soundManager().played()) {
+        if (sample == fs_eng::DOOR) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 /*!
@@ -221,6 +248,25 @@ TEST_CASE( "Door shot volume follows the door state", "[kernel][static][door][hi
             REQUIRE( halfY == 0x80 );
             REQUIRE( zHeight == 0x180 );
         }
+    }
+}
+
+/*!
+ * @brief The `DOOR` sample is carried by the door animation frame and the
+ * original requests it while drawing the object (`draw_pelement` /
+ * `func_1d5b3` walk the visible draw list). A door that opens or closes off
+ * screen must therefore stay silent. The port plays the sample on the state
+ * transition, so it has to check the renderer's on-screen flag.
+ */
+TEST_CASE( "Door sound is only requested for an on-screen door",
+        "[kernel][static][door][sound]" ) {
+    SECTION( "off screen" ) {
+        MissionScenario scenario;
+        REQUIRE_FALSE( doorSoundRequested(scenario, false) );
+    }
+    SECTION( "on screen" ) {
+        MissionScenario scenario;
+        REQUIRE( doorSoundRequested(scenario, true) );
     }
 }
 

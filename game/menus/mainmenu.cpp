@@ -38,16 +38,11 @@ MainMenu::MainMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuIdMain, 
     cursorOnShow_ = kMenuCursor;
     addStatic(0, 40, fs_eng::kScreenWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
 
-    int id = addOption(201, 130, 300, 25, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
-    registerHotKey(fs_eng::kKeyCode_F1, id);
-    id = addOption(201, 164, 300, 25, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
-    registerHotKey(fs_eng::kKeyCode_F2, id);
-    id = addOption(201, 198, 300, 25, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
-    registerHotKey(fs_eng::kKeyCode_F3, id);
+    addOption(201, 130, 300, 25, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
+    addOption(201, 164, 300, 25, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
+    addOption(201, 198, 300, 25, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
     resetButId_ = addOption(201, 232, 300, 25, "#MAIN_RESET", FontManager::SIZE_3, fs_game_menus::kMenuIdMain, true, false);
-    registerHotKey(fs_eng::kKeyCode_F4, resetButId_);
     quitButId_ = addOption(201, 266, 300, 25, "#MAIN_QUIT", FontManager::SIZE_3, kMenuIdNoMenu, true, false);
-    registerHotKey(fs_eng::kKeyCode_F5, quitButId_);
 }
 
 void MainMenu::handleAction(const ActionDesc &action)

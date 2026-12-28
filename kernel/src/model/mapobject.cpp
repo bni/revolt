@@ -51,6 +51,7 @@ MapObject::MapObject(uint16_t anId, Map *pMap, ObjectNature aNature):
     dir_(0),
     animationPlayer_(createAnimationPlayer()),
     isDrawable_(true),
+    isVisibleOnScreen_(false),
     isBlocking_(true)
 {}
 

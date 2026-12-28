@@ -124,6 +124,10 @@ SilentSoundManager::SilentSoundManager() {
     audio_ = nullptr;
 }
 
+void SilentSoundManager::play(size_t sample, int, int) {
+    played_.push_back(sample);
+}
+
 OneFrameAnimationManager::OneFrameAnimationManager() {
     addFrameElement(fs_eng::GameSpriteFrameElement());
     // A frame whose next frame is itself
@@ -261,6 +265,16 @@ fs_knl::GenericCar *MissionScenario::addCar(int tx, int ty) {
     pCar->setPosition(fs_knl::TilePoint(tx, ty, kWalkLevel));
     mission_.addVehicle(pCar);
     return pCar;
+}
+
+fs_knl::TrainHead *MissionScenario::addTrain(int tx, int ty, int tz) {
+    // north-south train: moveOnXAxis false, the per-tick step is the max speed
+    fs_knl::TrainHead *pTrain = new fs_knl::TrainHead(nextId_++,
+        fs_knl::Vehicle::kVehicleTypeTrainHead, &map_, 100, false, 8);
+    pTrain->setPosition(fs_knl::TilePoint(tx, ty, tz, 128, 128, 0));
+    pTrain->setStartHealth(100, true);
+    mission_.addVehicle(pTrain);
+    return pTrain;
 }
 
 fs_knl::Mod *MissionScenario::mod(fs_knl::Mod::EModType type, fs_knl::Mod::EModVersion version) {

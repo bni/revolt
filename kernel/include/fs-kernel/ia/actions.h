@@ -282,6 +282,13 @@ protected:
 
     /*! Where to walk to.*/
     TilePoint destLocT_;
+    /*!
+     * When non-null the destination follows this object's live position each
+     * tick, as the original `fn_S_PERSON_MOVE_INTO_VEHICLE` (0x32300)
+     * resolves the target thing (`person[0x2c]`) on every pass. A snapshot
+     * would leave a ped walking to where a moving train used to be.
+     */
+    ShootableMapObject *pTarget_ = nullptr;
 };
 
 /*!

@@ -58,8 +58,19 @@ public:
 
     void dropAllPassengers(const Mission &mission, const TilePoint &dropPos);
 
+    //! Removes a passenger, placing him on the station platform when present
+    void dropPassenger(PedInstance *pPed) override;
+
+    /*!
+     * World position of the station platform beside the rails: two tiles to
+     * the side of the movement axis and one level up (the original station
+     * drop, `fn_S_PERSON_ALLOW_PASSENGERS` / `escape_passengers`).
+     * \param side +1 or -1: which side of the track to use.
+     */
+    TilePoint platformExitPosition(int side = 1) const;
+
 protected:
-    bool isMovementOnXAxis() {
+    bool isMovementOnXAxis() const {
         return moveOnXaxis_;
     }
     //! add given amount to train position and updates passengers position

@@ -320,6 +320,22 @@ public:
     }
 
     /*!
+     * Records whether the object currently lies inside the map renderer's
+     * drawing area. Set by the renderer on each pass. The original plays a
+     * frame's sample only while drawing the object (draw_pelement /
+     * func_1d5b3 iterate the visible draw list), so objects that are not on
+     * screen must stay silent.
+     */
+    void setVisibleOnScreen(bool onScreen) {
+        isVisibleOnScreen_ = onScreen;
+    }
+
+    //! Returns true if the object lies inside the drawing area (on screen)
+    bool isVisibleOnScreen() const {
+        return isVisibleOnScreen_;
+    }
+
+    /*!
      * Draw this object at the given screen position.
      * Subclasses need to implement this method
      * @param screenPos Position on the screen
@@ -363,6 +379,8 @@ protected:
 private:
     //! Object should be drawn only if visible
     bool isDrawable_;
+    //! True when the object was inside the drawing area on the last render
+    bool isVisibleOnScreen_;
     /*! This flag is used to activate/deactivate the ability for the Object
      * to block or not.
      */

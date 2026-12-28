@@ -337,11 +337,58 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
 }
 
 /*!
+ * Greedily word-wraps the given UTF-8 text so that no rendered line is wider
+ * than maxWidth pixels. Existing '\n' are preserved.
+ */
+std::string MenuFont::wrapText(const std::string& text, int maxWidth, bool x2) {
+    // Greedy word wrap. Splitting only happens on ASCII space/newline, so
+    // multi-byte UTF-8 sequences inside a word are never broken.
+    std::string result;
+    std::string line;
+    std::string word;
+    auto flushWord = [&]() {
+        if (word.empty()) {
+            return;
+        }
+        std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(candidate, x2) > maxWidth) {
+            result += line;
+            result += '\n';
+            line = word;
+        } else {
+            line = candidate;
+        }
+        word.clear();
+    };
+
+    for (char c : text) {
+        if (c == '\n') {
+            flushWord();
+            result += line;
+            result += '\n';
+            line.clear();
+        } else if (c == ' ') {
+            flushWord();
+        } else {
+            word += c;
+        }
+    }
+    flushWord();
+    result += line;
+    return result;
+}
+
+void MenuFont::drawTextWrapped(int x, int y, const std::string& text, int maxWidth,
+                               bool lighted, bool x2) {
+    drawText(x, y, wrapText(text, maxWidth, x2), lighted, x2);
+}
+
+/*!
  * Constructor for the class.
  * \param sprites SpriteManager that holds the font sprites
  * \param offset The first sprite in the sprite set for this font
  * \param base
- * \param validChars List of characters that are displayable in this font
+ * \param validChars List of characters that are displayable with this font
  */
 GameFont::GameFont(SpriteManager *sprites, int offset, char base,
             const std::string& validChars) :Font(sprites, offset, base, validChars) {}

@@ -19,6 +19,9 @@
  *   - a '#' starts a comment that runs to the end of the line;
  *   - whitespace around the key and the value is ignored;
  *   - the value keeps its inner whitespace and any '=' characters.
+ *   - an indented non-blank line without an '=' continues the previous
+ *     value; the pieces are joined with '\n' (used to wrap long strings in
+ *     the language files). A blank line or a comment-only line ends it.
  *
  * Values are read with read<T>() or readInto<T>(). A missing key either
  * throws (read without a default) or falls back to the supplied default

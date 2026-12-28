@@ -163,6 +163,9 @@ void AppContext::readLanguage(const int languageId) {
     case 4:
         curr_language_ = ENGLISH;
         break;
+    case 5:
+        curr_language_ = SPANISH;
+        break;
     default: // In this case, we use the OS locale to define the language
         curr_language_ = g_System.getLanguageFromSystem();
         break;
@@ -178,6 +181,9 @@ void AppContext::readLanguage(const int languageId) {
         case GERMAN:
             filename = "lang/german.lng";
             break;
+        case SPANISH:
+            filename = "lang/spanish.lng";
+            break;
         default:
             filename = "lang/english.lng";
             break;
@@ -187,6 +193,19 @@ void AppContext::readLanguage(const int languageId) {
         language_ = new ConfigFile(fs_utl::File::getRevoltDataFullPath(filename));
     } catch (...) {
         language_ = nullptr;
+        // A missing translation must not prevent the game from starting: fall
+        // back to English rather than aborting (e.g. Spanish on a data set
+        // that does not ship it).
+        if (curr_language_ != ENGLISH) {
+            LOG(Log::k_FLG_IO, "AppContext", "readLanguage", ("Unable to load language file %s, falling back to English", filename.c_str()));
+            curr_language_ = ENGLISH;
+            try {
+                language_ = new ConfigFile(fs_utl::File::getRevoltDataFullPath("lang/english.lng"));
+                return;
+            } catch (...) {
+                language_ = nullptr;
+            }
+        }
         throw InitializationFailedException(std::format("Unable to load language file : {}", filename));
     }
 }

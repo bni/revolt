@@ -19,6 +19,7 @@
  */
 
  #include <string>
+#include <vector>
 
  #include "fs-utils/io/configfile.h"
  #include "fs-engine/appcontext.h"
@@ -32,6 +33,7 @@
  #include "fs-kernel/model/map.h"
  #include "fs-kernel/model/mission.h"
  #include "fs-kernel/model/ped.h"
+ #include "fs-kernel/model/train.h"
  #include "fs-kernel/model/vehicle.h"
 
 /*!
@@ -89,10 +91,23 @@ public:
 
     MemoryTileManager();
 };
-/*! Test-only sound manager that never plays anything, so weapons can fire without audio.*/
+/*! Test-only sound manager that never plays anything, so weapons can fire without audio.
+ * It records the in-game samples that were requested so tests can assert that a
+ * sound is (or is not) emitted by a gameplay transition.*/
 class SilentSoundManager : public fs_eng::SoundManager {
 public:
     SilentSoundManager();
+
+    //! Records the requested sample instead of playing it
+    void play(size_t sample, int channel = -1, int loops = 0) override;
+
+    //! In-game samples requested since the last clearPlayed()
+    const std::vector<size_t> &played() const { return played_; }
+    //! Forgets the samples requested so far
+    void clearPlayed() { played_.clear(); }
+
+private:
+    std::vector<size_t> played_;
 };
 
 /*! Test-only animation manager where every animation is a single frame, so map objects can play animations without game data.*/
@@ -145,6 +160,9 @@ public:
      */
     fs_knl::Mission &mission() { return mission_; }
 
+    //! Test sound manager, so tests can assert which samples were requested
+    SilentSoundManager &soundManager() { return soundMgr_; }
+
     /*!
      * @brief Places one of the player's agents on the walk level of the map.
      * Agents must be placed before any other ped, as in a real mission.
@@ -191,6 +209,16 @@ public:
      * @return The new car, owned by the mission
      */
     fs_knl::GenericCar *addCar(int tx, int ty);
+
+    /*!
+     * @brief Places a train head at the given tile and z, on a north-south
+     * track, and registers it in the mission.
+     * @param tx Tile coordinate on the X axis
+     * @param ty Tile coordinate on the Y axis
+     * @param tz Tile coordinate on the Z axis (defaults to the walk level)
+     * @return The new train, owned by the mission
+     */
+    fs_knl::TrainHead *addTrain(int tx, int ty, int tz = kWalkLevel);
 
     /*!
      * @brief Returns a mod, to be given to a ped with PedInstance::addMod().

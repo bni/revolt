@@ -235,7 +235,9 @@ ObjEliminate::ObjEliminate(PedInstance::PedType pedType) :
         msg = g_Ctx.getMessage("GOAL_ELIMINATE_AGENTS");
         groupId_ = PedInstance::kEnemyAgentGroupId;
     } else if (pedType == PedInstance::kPedTypePolice) {
-        msg = g_Ctx.getMessage("GOAL_ELIMINATE_POLICE");
+        // The original has a single "eliminate" label; there is no separate
+        // police string.
+        msg = g_Ctx.getMessage("GOAL_ELIMINATE_AGENTS");
         groupId_ = PedInstance::kPoliceGroupId;
     }
 }

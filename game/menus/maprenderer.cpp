@@ -223,7 +223,9 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
     // Include peds
     for (size_t i = 0; i < pMission_->numPeds(); i++) {
         fs_knl::PedInstance *pPed = pMission_->ped(i);
-        if (pPed->isDrawable() && isObjectInsideDrawingArea(pPed, viewport)) {
+        bool onScreen = isObjectInsideDrawingArea(pPed, viewport);
+        pPed->setVisibleOnScreen(onScreen);
+        if (pPed->isDrawable() && onScreen) {
             addObjectToDraw(pPed);
         }
     }
@@ -231,7 +233,9 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
     // vehicles
     for (size_t i = 0; i < pMission_->numVehicles(); i++) {
         fs_knl::Vehicle *pVehicle = pMission_->vehicle(i);
-        if (isObjectInsideDrawingArea(pVehicle, viewport)) {
+        bool onScreen = isObjectInsideDrawingArea(pVehicle, viewport);
+        pVehicle->setVisibleOnScreen(onScreen);
+        if (onScreen) {
             addObjectToDraw(pVehicle);
         }
     }
@@ -239,7 +243,9 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
     // weapons
     for (size_t i = 0; i < pMission_->numWeaponsOnGround(); i++) {
         fs_knl::WeaponInstance *pWeapon = pMission_->weaponOnGround(i);
-        if (pWeapon->isDrawable() && isObjectInsideDrawingArea(pWeapon, viewport)) {
+        bool onScreen = isObjectInsideDrawingArea(pWeapon, viewport);
+        pWeapon->setVisibleOnScreen(onScreen);
+        if (pWeapon->isDrawable() && onScreen) {
             addObjectToDraw(pWeapon);
         }
     }
@@ -247,7 +253,9 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
     // statics
     for (size_t i = 0; i < pMission_->numStatics(); i++) {
         fs_knl::Static *pStatic = pMission_->statics(i);
-        if (isObjectInsideDrawingArea(pStatic, viewport)) {
+        bool onScreen = isObjectInsideDrawingArea(pStatic, viewport);
+        pStatic->setVisibleOnScreen(onScreen);
+        if (onScreen) {
             addObjectToDraw(pStatic);
         }
     }
@@ -255,7 +263,9 @@ void MapRenderer::listObjectsToDraw(const Point2D &viewport) {
     // sfx objects
     for (size_t i = 0; i < pMission_->numSfxObjects(); i++) {
         fs_knl::SFXObject *pSfx = pMission_->sfxObjects(i);
-        if (pSfx->isDrawable() && isObjectInsideDrawingArea(pSfx, viewport)) {
+        bool onScreen = isObjectInsideDrawingArea(pSfx, viewport);
+        pSfx->setVisibleOnScreen(onScreen);
+        if (pSfx->isDrawable() && onScreen) {
             addObjectToDraw(pSfx);
         }
     }

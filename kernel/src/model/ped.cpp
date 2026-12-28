@@ -1562,8 +1562,11 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
             } else {
                 playDeadBurnAnimation();
                 // Original: the burning-death animation frames carry the
-                // `FLAMING_DEATH` sample (`frames[..].+4` = original sample 6).
-                g_SoundMgr.play(fs_eng::FLAMING_DEATH);
+                // `FLAMING_DEATH` sample (`frames[..].+4` = original sample 6),
+                // requested while the ped is drawn - so only when on screen.
+                if (isVisibleOnScreen()) {
+                    g_SoundMgr.play(fs_eng::FLAMING_DEATH);
+                }
             }
             break;
         case kDmgTypeCollision:

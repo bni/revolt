@@ -95,6 +95,20 @@ TEST_CASE("ConfigFile reads key/value pairs", "[configfile]") {
 }
 
 
+TEST_CASE("ConfigFile folds indented continuation lines", "[configfile]") {
+    ConfigFile config = parse(
+        "DESC = FIRST LINE\n"
+        "\t\tSECOND LINE\n"
+        "\tTHIRD LINE\n"
+        "\n"
+        "OTHER = value\n"
+        "not a pair\n");
+
+    REQUIRE(config.read<std::string>("DESC", "") == "FIRST LINE\nSECOND LINE\nTHIRD LINE");
+    REQUIRE(config.read<std::string>("OTHER", "") == "value");
+}
+
+
 TEST_CASE("ConfigFile preserves the file when a key is written", "[configfile]") {
     ConfigFile config = parse(
         "# top comment\n"

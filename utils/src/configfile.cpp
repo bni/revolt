@@ -52,6 +52,11 @@ void ConfigFile::parse(std::istream &in) {
     values_.clear();
     lineIndex_.clear();
 
+    //! Key whose value is currently being read. Non-blank lines without an
+    //! '=' are folded into it (line feeds preserved) so that long values can
+    //! be wrapped over several lines in the language files.
+    std::string currentKey;
+
     std::string line;
     while (std::getline(in, line)) {
         const std::size_t index = lines_.size();
@@ -61,22 +66,36 @@ void ConfigFile::parse(std::istream &in) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        // A comment runs from '#' to the end of the line.
+        // A comment runs from '#' to the end of the line. A line that is only
+        // a comment (or blank) terminates the value being folded.
         const std::size_t comment = line.find('#');
         if (comment != std::string::npos) {
             line.erase(comment);
         }
-        // Split on the first '='; a line without one is not a key/value pair.
+        // Split on the first '='; a line with one starts a new key/value pair.
         const std::size_t equals = line.find('=');
-        if (equals == std::string::npos) {
+        if (equals != std::string::npos) {
+            const std::string key = trim(line.substr(0, equals));
+            if (key.empty()) {
+                currentKey.clear();
+                continue;
+            }
+            values_[key] = trim(line.substr(equals + 1));
+            lineIndex_[key] = index;
+            currentKey = key;
             continue;
         }
-        const std::string key = trim(line.substr(0, equals));
-        if (key.empty()) {
+        // No '=': either a blank/comment line (end of value) or an indented
+        // continuation of the previous value.
+        const bool indented = !line.empty() && (line[0] == ' ' || line[0] == '\t');
+        const std::string continued = trim(line);
+        if (continued.empty()) {
+            currentKey.clear();
             continue;
         }
-        values_[key] = trim(line.substr(equals + 1));
-        lineIndex_[key] = index;
+        if (!currentKey.empty() && indented) {
+            values_[currentKey] += "\n" + continued;
+        }
     }
 }
 

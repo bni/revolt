@@ -350,7 +350,9 @@ void Door::setStateTo(StateDoors newState) {
     // Original: a door's animation frames carry the `DOOR` sample
     // (`frames[..].+4` = original sample 25), played once when the door starts
     // moving. Only play on a real transition: `doUpdateState` re-arms OPEN
-    // every tick while a ped is on the tile.
+    // every tick while a ped is on the tile. The sample is requested while the
+    // door is drawn (`draw_pelement`/`func_1d5b3` walk the visible draw list),
+    // so a door moving off screen must stay silent.
     bool changed = (newState != state_);
     state_ = newState;
     if (newState == kStateDoorOpen) {
@@ -359,11 +361,11 @@ void Door::setStateTo(StateDoors newState) {
     } else if (newState == kStateDoorClosing) {
         activateBlocking();
         playAnimation(closingAnim_);
-        if (changed) { g_SoundMgr.play(fs_eng::DOOR); }
+        if (changed && isVisibleOnScreen()) { g_SoundMgr.play(fs_eng::DOOR); }
     } else if (newState == kStateDoorOpening) {
         activateBlocking();
         playAnimation(openingAnim_);
-        if (changed) { g_SoundMgr.play(fs_eng::DOOR); }
+        if (changed && isVisibleOnScreen()) { g_SoundMgr.play(fs_eng::DOOR); }
     } else if (newState == kStateDoorClosed) {
         activateBlocking();
         playAnimation(closedAnim_);
@@ -475,7 +477,8 @@ LargeDoor::LargeDoor(uint16_t anId, Map *pMap, uint16_t baseAnim):
  */
 void LargeDoor::setStateTo(StateDoors newState) {
     // Original: the large door animation carries the `DOOR_2` sample
-    // (`frames[..].+4` = original sample 27).
+    // (`frames[..].+4` = original sample 27), requested while the door is
+    // drawn, so an off-screen large door stays silent.
     bool changed = (newState != state_);
     state_ = newState;
     if (newState == kStateDoorOpen) {
@@ -486,11 +489,11 @@ void LargeDoor::setStateTo(StateDoors newState) {
     } else if (newState == kStateDoorClosing) {
         activateBlocking();
         playAnimation(closingAnim_);
-        if (changed) { g_SoundMgr.play(fs_eng::DOOR_2); }
+        if (changed && isVisibleOnScreen()) { g_SoundMgr.play(fs_eng::DOOR_2); }
     } else if (newState == kStateDoorOpening) {
         activateBlocking();
         playAnimation(openingAnim_);
-        if (changed) { g_SoundMgr.play(fs_eng::DOOR_2); }
+        if (changed && isVisibleOnScreen()) { g_SoundMgr.play(fs_eng::DOOR_2); }
     } else if (newState == kStateDoorClosed) {
         activateBlocking();
         playAnimation(closedAnim_);
@@ -843,8 +846,11 @@ void WindowObj::handleHit(DamageToInflict &d) {
             deactivateBlocking();
             playAnimation(breakingAnim_);
             // Original: the window-break animation frames carry the
-            // `GLASS_BREAKING` sample (`frames[..].+4` = original sample 7).
-            g_SoundMgr.play(fs_eng::GLASS_BREAKING);
+            // `GLASS_BREAKING` sample (`frames[..].+4` = original sample 7),
+            // requested while the window is drawn - so only when on screen.
+            if (isVisibleOnScreen()) {
+                g_SoundMgr.play(fs_eng::GLASS_BREAKING);
+            }
         }
     }
 }

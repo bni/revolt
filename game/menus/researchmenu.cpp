@@ -78,9 +78,7 @@ ResearchMenu::ResearchMenu(fs_eng::MenuManager * m):
     fundMaxTxtId_ = addStatic(20, 143, "", FontManager::SIZE_1, true);    // Search maximum
 
     incrFundId_ = addOption(16, 210, 129, 25,  "#RES_INC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
-    registerHotKey(fs_eng::kKeyCode_Up, incrFundId_);
     decrFundId_ = addOption(16, 260, 129, 25,  "#RES_DEC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
-    registerHotKey(fs_eng::kKeyCode_Down, decrFundId_);
     fundCurrLblId_ = addStatic(16, 242, 129, "", FontManager::SIZE_2, true);    // Current Funding label
     searchTitleLblId_ = addStatic(158, 86, "", FontManager::SIZE_2, true);    // Current search title
 
@@ -195,7 +193,8 @@ void ResearchMenu::showResGraph(fs_knl::Research *pRes) {
     fs_eng::MenuText *pTxt = getStatic(fundCurrLblId_);
     pTxt->setVisible(true);
     pTxt->setTextFormated("%d", pResForGraph_->getCurrFunding());
-    getStatic(searchTitleLblId_)->setTextFormated("#RES_GRAP_TITLE", pResForGraph_->getName().c_str());
+    // The original stores only "RESEARCHING" and appends the research name.
+    getStatic(searchTitleLblId_)->setText((getMessage("RES_GRAP_TITLE") + " : " + pResForGraph_->getName()).c_str());
 }
 
 void ResearchMenu::drawSelectedWeaponInfos(int x, int y) {
@@ -225,7 +224,7 @@ void ResearchMenu::drawSelectedModInfos(int x, int y)
     char tmp[100];
     snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedMod_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(504, y + 14, tmp, false);
-    getMenuFont(FontManager::SIZE_1)->drawText(504, y + 28, pSelectedMod_->desc(), false);
+    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(504, y + 28, pSelectedMod_->desc(), 122, false);
 }
 
 bool ResearchMenu::handleTick(uint32_t elapsed)

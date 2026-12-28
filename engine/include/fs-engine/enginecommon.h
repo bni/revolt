@@ -38,7 +38,8 @@ namespace fs_eng
         ENGLISH,
         FRENCH,
         ITALIAN,
-        GERMAN
+        GERMAN,
+        SPANISH
     };
     
     //! The maximum number of colors in a palette

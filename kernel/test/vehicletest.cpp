@@ -209,6 +209,38 @@ public:
     }
 };
 
+/*! Exposes the protected EnterVehicleAction steps. */
+class TestEnterVehicleAction : public fs_knl::EnterVehicleAction {
+public:
+    explicit TestEnterVehicleAction(fs_knl::Vehicle *pVehicle)
+        : EnterVehicleAction(pVehicle) {}
+
+    void start(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doStart(pMission, pPed);
+    }
+
+    bool step(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doExecute(0, pMission, pPed);
+        return isFinished();
+    }
+};
+
+/*! Exposes the protected WalkAction steps. */
+class TestWalkAction : public fs_knl::WalkAction {
+public:
+    explicit TestWalkAction(fs_knl::ShootableMapObject *pTarget)
+        : WalkAction(pTarget) {}
+
+    void start(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doStart(pMission, pPed);
+    }
+
+    bool step(fs_knl::Mission *pMission, fs_knl::PedInstance *pPed) {
+        doExecute(0, pMission, pPed);
+        return isFinished();
+    }
+};
+
 }  // namespace
 
 TEST_CASE( "DriveVehicleAction completes on car arrival (person_goto_in_vehicle)",
@@ -334,6 +366,125 @@ TEST_CASE( "TrainHead::doMove", "[kernel][vehicle]" ) {
         REQUIRE( train.offY() == 132 );   // 128 + 4, south
         REQUIRE( train.offX() == 128 );   // x already at the lane centre
     }
+}
+
+/*!
+ * @brief C6/boarding: the original `fn_S_PERSON_MOVE_INTO_VEHICLE` (0x32300)
+ * boards when the horizontal getdist is under 0x80 and the height gap at most
+ * 0x80, so a ped on a platform can enter a train one z-level above its tile.
+ * The port's exact `samePosition` could never match, leaving the agent on the
+ * tracks to be run over.
+ */
+TEST_CASE( "A ped boards a train from an adjacent level",
+        "[kernel][vehicle][train]" ) {
+    MissionScenario scenario;
+    // Train on its rails one level above the platform.
+    fs_knl::TrainHead *pTrain = scenario.addTrain(5, 5,
+        MissionScenario::kWalkLevel + 1);
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(5, 5);
+    // Same x/y offset as the train, but one z-level lower.
+    pPed->setPosition(fs_knl::TilePoint(5, 5, MissionScenario::kWalkLevel,
+        128, 128, 0));
+    REQUIRE( pPed->tileZ() == MissionScenario::kWalkLevel );
+    REQUIRE( pTrain->tileZ() == MissionScenario::kWalkLevel + 1 );
+    REQUIRE_FALSE( pPed->samePosition(pTrain) );
+
+    TestEnterVehicleAction action(pTrain);
+    action.start(&scenario.mission(), pPed);
+    action.step(&scenario.mission(), pPed);
+
+    REQUIRE( pTrain->containsPed(pPed) );
+    REQUIRE( pPed->isInVehicle() );
+}
+
+/*!
+ * @brief Exiting a train must put the agent on the station platform, not on
+ * the rails under the cars. Mission 22 (Siberia) runs its train at z 2 with
+ * the platform (`Roof`) one level up, two tiles to the side; the old
+ * `leaveVehicle` dropped the agent on the lower rail tile and the train then
+ * ran it over.
+ */
+TEST_CASE( "Exiting a train places the agent on the platform",
+        "[kernel][vehicle][train]" ) {
+    MissionScenario scenario;
+    // Train at the walk level. Its exit tile is two tiles to the side and one
+    // level up, standing on the surface at the walk level.
+    fs_knl::TrainHead *pTrain = scenario.addTrain(10, 10,
+        MissionScenario::kWalkLevel);
+    scenario.patchTile(12, 10, MissionScenario::kWalkLevel,
+        MemoryTileManager::kTileIdGround);
+    scenario.mission().buildNavigationGraph();
+
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(12, 10);
+    pTrain->addPassenger(pPed);
+    REQUIRE( pPed->isInVehicle() );
+    // While riding, the passenger is moved onto the train (on the rails).
+    pPed->setPosition(pTrain->position());
+    REQUIRE( pPed->tileX() == 10 );
+    REQUIRE( pPed->tileZ() == MissionScenario::kWalkLevel );
+
+    pTrain->dropPassenger(pPed);
+
+    REQUIRE_FALSE( pPed->isInVehicle() );
+    REQUIRE( pPed->tileX() == 12 );
+    REQUIRE( pPed->tileY() == 10 );
+    // The ped stands on the platform surface one level below, so its tile is
+    // clear of the train's collision box.
+    REQUIRE( pPed->tileZ() == MissionScenario::kWalkLevel + 1 );
+}
+
+/*!
+ * @brief Leaving a train away from a station (no walkable platform tile) must
+ * keep the original rail position instead of teleporting the ped into thin
+ * air.
+ */
+TEST_CASE( "Exiting a train without a platform stays on the rails",
+        "[kernel][vehicle][train]" ) {
+    MissionScenario scenario;
+    fs_knl::TrainHead *pTrain = scenario.addTrain(10, 10,
+        MissionScenario::kWalkLevel);
+    // No platform on either side: both exit tiles are walls.
+    scenario.patchTile(12, 10, MissionScenario::kWalkLevel,
+        MemoryTileManager::kTileIdWall);
+    scenario.patchTile(8, 10, MissionScenario::kWalkLevel,
+        MemoryTileManager::kTileIdWall);
+    scenario.mission().buildNavigationGraph();
+
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(10, 10);
+    pTrain->addPassenger(pPed);
+
+    pTrain->dropPassenger(pPed);
+
+    REQUIRE_FALSE( pPed->isInVehicle() );
+    // No walkable platform, so the original rail position is kept.
+    REQUIRE( pPed->tileX() == 10 );
+    REQUIRE( pPed->tileZ() == MissionScenario::kWalkLevel );
+}
+
+/*!
+ * @brief A walk toward a vehicle refreshes its destination from the target's
+ * live position each tick (the original resolves `person[0x2c]` every pass),
+ * instead of walking to the stale position captured when the order was given.
+ */
+TEST_CASE( "A walk to a moving vehicle follows its live position",
+        "[kernel][vehicle][train]" ) {
+    MissionScenario scenario;
+    fs_knl::TrainHead *pTrain = scenario.addTrain(5, 12);
+    fs_knl::PedInstance *pPed = scenario.addPlayerAgent(5, 5);
+
+    TestWalkAction walk(pTrain);
+    walk.start(&scenario.mission(), pPed);
+
+    // The train moves south while the ped walks toward it.
+    pTrain->setPosition(fs_knl::TilePoint(5, 10, MissionScenario::kWalkLevel,
+        128, 128, 0));
+    walk.step(&scenario.mission(), pPed);
+    REQUIRE( walk.destination().ty == 10 );
+
+    pTrain->setPosition(fs_knl::TilePoint(5, 8, MissionScenario::kWalkLevel,
+        128, 128, 0));
+    walk.step(&scenario.mission(), pPed);
+    REQUIRE( walk.destination().ty == 8 );
 }
 
 TEST_CASE( "movement::centerBlock", "[kernel][movement]" ) {

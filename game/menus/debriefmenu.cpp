@@ -133,7 +133,11 @@ void DebriefMenu::updateStatsFields(fs_knl::Mission *pMission) {
     uint32_t days = 0;
     uint32_t hours = 0;
     g_Session.currentTime().getDayHourFromPeriod(pStats->missionDuration(), days, hours);
-    getStatic(txtTimeId_)->setTextFormated("#DEBRIEF_TIME_FORMAT", hours, days);
+    // The original builds "HH HOURS D DAYS" from the separate HOURS/DAYS
+    // strings: there is no combined format string in the game data.
+    getStatic(txtTimeId_)->setTextFormated("%02d %s %d %s",
+        hours, getMessage("DEBRIEF_HOURS").c_str(),
+        days, getMessage("DEBRIEF_DAYS").c_str());
     getStatic(txtAgentKilledId_)->setTextFormated("%i", pStats->enemyKilled());
     getStatic(txtCrimKilledId_)->setTextFormated("%i", pStats->criminalKilled());
     getStatic(txtCivilKilledId_)->setTextFormated("%i", pStats->civilKilled());
@@ -201,9 +205,21 @@ void DebriefMenu::onResearchEndEvent(fs_knl::ResearchEndEvent *pEvt) {
         assert(pWeap);
 
         // Draw name of it
-        getStatic(txtSearchId_)->setTextFormated("#DEBRIEF_SEARCH", pWeap->getName());
+        // The original builds "RESEARCH ON <name> COMPLETED" from the
+        // separate RESEARCH ON/COMPLETED strings.
+        std::string searchTxt = getMessage("DEBRIEF_RESEARCH_ON");
+        searchTxt += " ";
+        searchTxt += pWeap->getName();
+        searchTxt += " ";
+        searchTxt += getMessage("DEBRIEF_MIS_COMP");
+        getStatic(txtSearchId_)->setText(searchTxt.c_str());
     } else {
         // Must be mods research so draw it
-        getStatic(txtSearchId_)->setTextFormated("#DEBRIEF_SEARCH", pRes->getName().c_str());
+        std::string searchTxt = getMessage("DEBRIEF_RESEARCH_ON");
+        searchTxt += " ";
+        searchTxt += pRes->getName();
+        searchTxt += " ";
+        searchTxt += getMessage("DEBRIEF_MIS_COMP");
+        getStatic(txtSearchId_)->setText(searchTxt.c_str());
     }
 }

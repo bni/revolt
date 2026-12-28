@@ -21,9 +21,18 @@
 
 #include "testcase.h"
 
+#include "fs-engine/events/event.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
 #include "fs-kernel/model/vehicle.h"
+
+namespace {
+//! Counts MissionEndedEvent so a test can assert the end is latched.
+struct MissionEndCounter {
+    int count = 0;
+    void onEnded(fs_knl::MissionEndedEvent *) { ++count; }
+};
+}  // namespace
 
 const int kTestMapMaxTx = 60;
 const int kTestMapMaxTy = 50;
@@ -487,4 +496,29 @@ TEST_CASE( "Police alarm cooldown follows data_55302", "[kernel][mission][alarm]
     scenario.advance(MissionScenario::kTickDuration * (0xc8 - 10));
     REQUIRE( mission.policeAlarmCooldown() == 0 );
     REQUIRE( mission.requestPoliceAlarm() );
+}
+
+/*!
+ * @brief The mission end is latched. The original `level_failed` (0x104c0)
+ * and `level_complete` (0x10510) return early once `byte_60AFC` carries the
+ * complete/failed bit, so the end event (and its mission sample) fires once
+ * even when several sources report the same end (several train cars run the
+ * last agent over, checkObjectives also sees the squad dead).
+ */
+TEST_CASE( "Mission end event is latched", "[kernel][mission][end]" ) {
+    MissionScenario scenario;
+    MissionEndCounter counter;
+    auto handle = EventManager::listen<fs_knl::MissionEndedEvent>(
+        &counter, &MissionEndCounter::onEnded);
+
+    scenario.mission().endWithStatus(fs_knl::Mission::kMissionStatusFailed);
+    REQUIRE( counter.count == 1 );
+
+    // A second report (another car body, checkObjectives, ...) must not fire
+    // the event again.
+    scenario.mission().endWithStatus(fs_knl::Mission::kMissionStatusFailed);
+    REQUIRE( counter.count == 1 );
+    REQUIRE( scenario.mission().failed() );
+
+    EventManager::remove_listener(handle);
 }

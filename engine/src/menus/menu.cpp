@@ -162,11 +162,6 @@ int Menu::addOption(int x, int y, int width, int height, const char *text, FontM
     std::unique_ptr<Option> pOption =
                 std::make_unique<Option>(this, x, y, width, height, text, getMenuFont(size), to, visible, centered, dark_widget, light_widget);
 
-    if (pOption->isHotKeyDefined()) {
-        // The option already has an acceleration key
-        registerHotKey(pOption->getHotKeyCode(), pOption->getId());
-    }
-
     actions_.push_back(std::move(pOption));
 
     return actions_.back()->getId();
@@ -287,18 +282,6 @@ Option * Menu::getOption(int optionId) {
     return nullptr;
 }
 
-/*!
- * Adds an acceleration key to the given option so it can be activated by that key.
- * \param code The hot key. Must be different from kKeyCode_Unknown and kKeyCode_Text
- * \param optId The option id
- */
-void  Menu::registerHotKey(FS_KeyCode code, int optId) {
-    if (code != kKeyCode_Unknown && code != kKeyCode_Text) {
-        hotKeys_[code] = optId;
-    }
-}
-
-
 /*! \brief Set the given TextField as receiving Key events.
  *
  * \param pTextfield TextField*
@@ -328,17 +311,6 @@ void Menu::keyEvent(FS_Key key)
     if (pCaptureInput_ != nullptr) {
         if (pCaptureInput_->handleKey(key)) {
             return;
-        }
-    }
-
-    if (!paused_) {
-        // Then look for a mapped key to execute an action
-        if (auto search = hotKeys_.find(key.keyCode); search != hotKeys_.end()) {
-            Option *pOption = getOption(search->second);
-            if (pOption && pOption->isVisible() && pOption->isWidgetEnabled()) {
-                pOption->executeAction();
-                return;
-            }
         }
     }
 

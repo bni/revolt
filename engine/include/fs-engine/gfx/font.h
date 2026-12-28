@@ -96,6 +96,15 @@ public:
     //! draws a UTF-8 text at the given position
     void drawText(int x, int y, const std::string& text, bool lighted, bool x2 = true);
 
+    //! draws a UTF-8 text, wrapping at word boundaries so that no line is
+    //! wider than maxWidth pixels. Existing '\n' are preserved.
+    void drawTextWrapped(int x, int y, const std::string& text, int maxWidth,
+                         bool lighted, bool x2 = true);
+
+    //! returns text with '\n' inserted at word boundaries so that no line is
+    //! wider than maxWidth pixels
+    std::string wrapText(const std::string& text, int maxWidth, bool x2 = true);
+
 protected:
     //! returns the sprite which can be highlighted or not
     Sprite *getSpriteForCodepoint(utf8::utfchar32_t codePoint, bool highlighted);

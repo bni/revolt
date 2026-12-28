@@ -65,6 +65,52 @@ void TrainBody::dropAllPassengers(const Mission &mission, const TilePoint &dropP
     }
 }
 
+/*!
+ * The original `fn_S_PERSON_ALLOW_PASSENGERS`/`escape_passengers` puts a
+ * passenger on the station platform beside the rails. The rails themselves are
+ * not a walkable surface: leaving the ped on the train drops it under the cars
+ * (mission 22's platform is one level above the train at x+2), where the next
+ * move runs it over.
+ */
+TilePoint TrainBody::platformExitPosition(int side) const {
+    TilePoint exitPos(pos_);
+    // Platform is to the side of the movement axis and one level up. The
+    // engine-style +2 side is tried first; the caller falls back to -1 when
+    // the station was built on the other side of the rails.
+    isMovementOnXAxis() ? exitPos.ty += 2 * side : exitPos.tx += 2 * side;
+    exitPos.tz += 1;  // train stations are higher than the trains
+    exitPos.ox = 128;
+    exitPos.oy = 128;
+    exitPos.oz = 0;
+    return exitPos;
+}
+
+void TrainBody::dropPassenger(PedInstance *pPed) {
+    bool wasPassenger = containsPed(pPed);
+    Vehicle::dropPassenger(pPed);
+    if (!wasPassenger || pPed->isInVehicle()) {
+        return;
+    }
+
+    // Place the ped on the platform rather than on the rails, but only when
+    // the platform tile really is walkable (a destroyed train off-station has
+    // no platform): otherwise keep the rail position as the original does.
+    Mission *pMission = MissionManager::singletonPtr() != nullptr
+        ? MissionManager::singleton().mission() : nullptr;
+    if (pMission == nullptr) {
+        return;
+    }
+    // A ped standing at tile z rests on the surface at z - 1. Try the usual
+    // (+2) side first, then the mirrored side of the track.
+    for (int side = 1; side >= -1; side -= 2) {
+        TilePoint exitPos = platformExitPosition(side);
+        if (pMission->isTileWalkableAt(exitPos.tx, exitPos.ty, exitPos.tz - 1)) {
+            pPed->setPosition(exitPos);
+            return;
+        }
+    }
+}
+
 void TrainBody::changeTrainAndPassengersPosition(int distanceX, int distanceY) {
     addOffsetToPosition(distanceX, distanceY);
 
