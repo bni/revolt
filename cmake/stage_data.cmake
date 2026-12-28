@@ -20,7 +20,6 @@
 # Invoked by the "revolt-data" target (see data/CMakeLists.txt).
 #
 # Resulting layout (identical on every platform):
-#   ${FS_DATA_STAGE}/cursors
 #   ${FS_DATA_STAGE}/lang
 #   ${FS_DATA_STAGE}/ref
 #   ${FS_DATA_STAGE}/data       <- selected original data
@@ -35,7 +34,6 @@
 file(REMOVE_RECURSE "${FS_DATA_STAGE}")
 file(MAKE_DIRECTORY "${FS_DATA_STAGE}")
 
-file(COPY "${FS_SOURCE_DATA_DIR}/cursors/" DESTINATION "${FS_DATA_STAGE}/cursors")
 file(COPY "${FS_SOURCE_DATA_DIR}/lang/" DESTINATION "${FS_DATA_STAGE}/lang")
 
 # Revolt's own reference data, including every per-version CRC list

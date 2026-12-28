@@ -97,6 +97,10 @@ protected:
     void updateMissionHint(uint32_t elapsed);
     //! Change cursor based on what the mouse is pointing at
     void updateCursorFromTarget(const Point2D &point);
+    //! Fills origin/size with the in-game HUD panel rectangle (game coordinates)
+    void hudPanelRect(Point2D &origin, Point2D &size) const;
+    //! Returns true when the point (game coordinates) is over the in-game HUD
+    bool isPointerOverHud(const Point2D &point) const;
     ///@}
 
     /**
@@ -135,6 +139,15 @@ protected:
     //! Update the select all button state
     void updateSelectAll();
 
+
+    /*!
+     * Corner of the viewport the in-game HUD panel is anchored to. Change this
+     * (and the HUD widget positions) to move the HUD; the pointer stays yellow
+     * wherever the panel is, because hudPanelRect() is the single source of
+     * truth for its area.
+     */
+    enum HudCorner { kHudTopLeft, kHudTopRight, kHudBottomLeft, kHudBottomRight };
+    static const HudCorner kHudCorner;
 
     /*! Origin of the minimap on the screen.*/
     static const Point2D kMiniMapScreenPos;

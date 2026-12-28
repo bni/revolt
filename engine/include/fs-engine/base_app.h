@@ -69,7 +69,7 @@ private:
     bool disableSound_;
     //! This variable stores the log mask to init log. By default we activate all logs
     std::string logMask_ = "ALL";
-    //! Override for the Revolt asset root (cursors/, lang/, ref/ and original data).
+    //! Override for the Revolt asset root (lang/, ref/ and original data).
     std::string dataDir_;
     //! Override for the UI language (--language), e.g. "en", "fr". Empty = use config/default.
     std::string language_;

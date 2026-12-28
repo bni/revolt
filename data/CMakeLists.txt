@@ -22,11 +22,10 @@
 
 # ------------------------------------------------------------------
 # Stage all runtime data into a single build-tree directory. Revolt's
-# own data (cursors/, lang/, ref/) is copied next to the selected original
+# own data (lang/, ref/) is copied next to the selected original
 # Syndicate data set, which is staged as "data/". Every platform deploys
 # from this directory so the resulting layout is identical everywhere:
 #
-#   ${FS_DATA_STAGE}/cursors
 #   ${FS_DATA_STAGE}/lang
 #   ${FS_DATA_STAGE}/ref
 #   ${FS_DATA_STAGE}/data       <- selected original data

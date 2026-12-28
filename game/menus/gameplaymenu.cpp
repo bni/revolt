@@ -48,6 +48,7 @@
 #endif
 
 const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 2};
+const GameplayMenu::HudCorner GameplayMenu::kHudCorner = GameplayMenu::kHudTopLeft;
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
 
@@ -153,6 +154,49 @@ int GameplayMenu::isMousePositionScrollonY(Point2D point) {
 }
 
 /*!
+ * Fills origin/size with the in-game HUD panel rectangle (game coordinates).
+ * The HUD is currently the left panel column, running from the top of the
+ * screen down to the bottom of the minimap (below it the map is visible).
+ * This is the single source of truth for the HUD area: to move the HUD to
+ * another corner, change kHudCorner here (and reposition the HUD widgets in the
+ * handleRender/draw* methods accordingly).
+ * @param origin receives the top-left corner of the panel
+ * @param size receives the width/height of the panel
+ */
+void GameplayMenu::hudPanelRect(Point2D &origin, Point2D &size) const {
+    size = { MapRenderer::kGameplayPanelWidth,
+             kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx };
+
+    switch (kHudCorner) {
+        case kHudTopRight:
+            origin = { g_System.getGameWidth() - size.x, 0 };
+            break;
+        case kHudBottomLeft:
+            origin = { 0, g_System.getGameHeight() - size.y };
+            break;
+        case kHudBottomRight:
+            origin = { g_System.getGameWidth() - size.x,
+                       g_System.getGameHeight() - size.y };
+            break;
+        case kHudTopLeft:
+        default:
+            origin = { 0, 0 };
+            break;
+    }
+}
+
+/*!
+ * Returns true when the given game-coordinate point is over the in-game HUD.
+ * @param point the mouse position in game coordinates
+ */
+bool GameplayMenu::isPointerOverHud(const Point2D &point) const {
+    Point2D origin, size;
+    hudPanelRect(origin, size);
+    return point.x >= origin.x && point.x < origin.x + size.x &&
+           point.y >= origin.y && point.y < origin.y + size.y;
+}
+
+/*!
  * @brief 
  * @param point 
  */
@@ -160,7 +204,9 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
     bool inrange = false;
     target_ = nullptr;
 
-    if (point.x > 128) {
+    const bool overHud = isPointerOverHud(point);
+
+    if (!overHud) {
         for (size_t i = mission_->getSquad()->size(); mission_ && i < mission_->numPeds(); ++i) {
             fs_knl::PedInstance *p = mission_->ped(i);
             if (p->isAlive() && p->isDrawable()) {
@@ -220,7 +266,7 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
         } else if (target_->is(fs_knl::MapObject::kNatureWeapon)) {
             g_System.usePickupCursor();
         }
-    } else if (point.x > 128) {
+    } else if (!overHud) {
             g_System.usePointerCursor();
     } else {
             g_System.usePointerYellowCursor();
@@ -337,10 +383,10 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 
 void GameplayMenu::handleRender() {
     map_renderer_.render();
-    // Only fill the column black where UI elements actually live.
-    // Below the minimap the map is visible through the panel column.
-    const int kPanelHeight = kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx;
-    g_System.drawFillRect({0,0}, MapRenderer::kGameplayPanelWidth, kPanelHeight, menu_manager_->kMenuColorBlack);
+    // Only fill the HUD area black; below it the map is visible through the column.
+    Point2D hudOrigin, hudSize;
+    hudPanelRect(hudOrigin, hudSize);
+    g_System.drawFillRect(hudOrigin, hudSize.x, hudSize.y, menu_manager_->kMenuColorBlack);
     agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_);
     drawSelectAllButton();
     drawMissionHint();

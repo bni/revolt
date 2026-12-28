@@ -29,22 +29,51 @@
 
 #endif // HAVE_SDL_MIXER
 
-#include <SDL3_image/SDL_image.h>
 #include <algorithm>
+#include <cstdint>
 #include <format>
 #include <string>
+#include <vector>
 #include "utf8.h"
 
 #include "fs-engine/appcontext.h"
 #include "fs-engine/config.h"
 #include "fs-engine/sound/audio.h"
+#include "fs-utils/common.h"
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
 #include "fstexture_sdl.h"
 
 namespace fs_eng {
 
-const int SystemSDL::kCursorWidth = 24;
+const int SystemSDL::kCursorWidth = 32;
+
+namespace {
+// The authentic mouse cursors are the original hpointer.tab / hpointer.dat
+// sprite pair: six 32x32 sprites stored as one mask byte plus four bitplanes
+// per 8-pixel run (the same format as hspr-0.dat). Each slot is preceded by an
+// 8-pixel header row that the original engine skips in
+// ApSpriteSetup_ForceHeight (offset + 0x14, height forced to 32).
+
+// Tab entry index inside hpointer.tab for each pointer type. The original
+// game's change_mouse_pointer() selects these sprites directly.
+enum CursorSprite : int {
+    kCursorSpriteYellow = 1,    // yellow pointer (left half of the screen)
+    kCursorSpriteWhite = 2,     // default / menu pointer
+    kCursorSpriteHand = 4,      // weapon pickup
+    kCursorSpriteTarget = 5,    // target not yet in range
+    kCursorSpriteTargetRed = 6  // target in range
+};
+
+// Palette the original pointer sprites are drawn with. They only use indices
+// 0 (black), 4 (grey), 6 (dark red), 11 (yellow), 12 (white) and 14 (red);
+// hpal02 is the original palette that reproduces those exact colours.
+const char *kCursorPaletteFile = "hpal02.dat";
+
+inline uint8_t expand6bit(uint8_t value) {
+    return static_cast<uint8_t>((value << 2) | (value >> 4));
+}
+}  // namespace
 
 SystemSDL::SystemSDL() {
     keyModState_ = 0;
@@ -719,32 +748,83 @@ void SystemSDL::drawFillRect(Point2D pos, int width, int height, FSColor color) 
 }
 
 /*!
- * This method uses the SDL_Image library to load a file called
- * cursors/cursors.png under the root path.
- * The file is loaded into the cursor surface.
- * \return False if the loading has failed. If it's the case,
- * pCursorSurface_ will be NULL.
+ * Loads the authentic mouse cursors from the original hpointer.tab/hpointer.dat
+ * sprite pair and uploads them into a single texture atlas (one 32x32 cell per
+ * sprite). Falls back to the default SDL cursor when the original data is not
+ * available.
+ * \return False if the loading has failed. If it's the case, pCursorTexture_
+ * will be NULL.
  */
 bool SystemSDL::loadCursorSprites() {
-    LOG(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("loading cursor sprites from file cursors/cursors.png"))
-    cursor_rect_.w = cursor_rect_.h = kCursorWidth;
+    LOG(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("loading authentic cursor sprites from hpointer.tab/dat"))
 
-    SDL_Surface* pLoadedSurface = IMG_Load(fs_utl::File::getRevoltDataFullPath("cursors/cursors.png").c_str());
+    size_t tabSize = 0, dataSize = 0, paletteSize = 0;
+    uint8_t *tabData = fs_utl::File::loadOriginalFile("hpointer.tab", tabSize);
+    uint8_t *data = fs_utl::File::loadOriginalFile("hpointer.dat", dataSize);
+    uint8_t *palette = fs_utl::File::loadOriginalFile(kCursorPaletteFile, paletteSize);
 
-    if (!pLoadedSurface) {
-        FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot load cursors image : %s", SDL_GetError()))
+    if (tabData == nullptr || data == nullptr || palette == nullptr || paletteSize < 16 * 3) {
+        FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot load the original cursor data"))
+        delete[] tabData;
+        delete[] data;
+        delete[] palette;
         return false;
     }
 
-    pCursorTexture_ = SDL_CreateTextureFromSurface( pRenderer_, pLoadedSurface );
+    // One atlas cell per tab entry (hpointer.tab holds 7 entries: a dummy one
+    // plus the six pointer sprites).
+    const int spriteCount = int(tabSize) / 6;
+    const int atlasWidth = kCursorWidth * spriteCount;
+    std::vector<uint8_t> pixels(size_t(atlasWidth) * kCursorWidth * 4, 0);
 
-    //Get rid of old loaded surface
-    SDL_DestroySurface( pLoadedSurface );
+    for (int sprite = 0; sprite < spriteCount; ++sprite) {
+        const uint8_t *entry = tabData + sprite * 6;
+        const uint32_t offset = fs_utl::READ_LE_UINT32(entry);
+        const int width = entry[4];
+        const int height = entry[5];
+        if (width <= 0 || height <= 0 || width > kCursorWidth) {
+            continue;
+        }
 
-    if( pCursorTexture_ == nullptr ) {
+        const int blocksPerRow = width / 8;
+        // Skip the per-sprite header row the original engine ignores.
+        const uint8_t *src = data + offset + blocksPerRow * 5;
+        for (int y = 0; y < height - 1; ++y) {
+            for (int block = 0; block < blocksPerRow; ++block) {
+                const uint8_t mask = src[0];
+                for (int i = 0; i < 8; ++i) {
+                    const int x = block * 8 + i;
+                    if (x >= width || (mask & (1 << (7 - i)))) {
+                        continue;   // transparent pixel
+                    }
+                    int index = 0;
+                    for (int plane = 0; plane < 4; ++plane) {
+                        index |= ((src[1 + plane] >> (7 - i)) & 1) << plane;
+                    }
+                    uint8_t *dst = &pixels[(size_t(y) * atlasWidth + sprite * kCursorWidth + x) * 4];
+                    dst[0] = expand6bit(palette[index * 3]);
+                    dst[1] = expand6bit(palette[index * 3 + 1]);
+                    dst[2] = expand6bit(palette[index * 3 + 2]);
+                    dst[3] = 255;
+                }
+                src += 5;
+            }
+        }
+    }
+
+    delete[] tabData;
+    delete[] data;
+    delete[] palette;
+
+    pCursorTexture_ = SDL_CreateTexture(pRenderer_, SDL_PIXELFORMAT_RGBA32,
+                                        SDL_TEXTUREACCESS_STATIC, atlasWidth, kCursorWidth);
+    if (pCursorTexture_ == nullptr) {
         FSERR(Log::k_FLG_GFX, "SystemSDL", "loadCursorSprites", ("Cannot create cursor texture : %s", SDL_GetError()))
         return false;
     }
+
+    SDL_UpdateTexture(pCursorTexture_, nullptr, pixels.data(), atlasWidth * 4);
+    SDL_SetTextureBlendMode(pCursorTexture_, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(pCursorTexture_, SDL_SCALEMODE_NEAREST);
 
     return true;
@@ -809,45 +889,44 @@ void SystemSDL::warpMouseTo(int gameX, int gameY) {
     SDL_FlushEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION);
 }
 
-void SystemSDL::useMenuCursor() {
+/*!
+ * Selects an hpointer sprite from the atlas and sets its hotspot. The original
+ * cursors are all built on the same 32x32 frame whose centre is the point the
+ * mouse is anchored to, so the hotspot is the frame centre (the arrow tip, the
+ * crosshair aim dot and the pointing finger all sit on it).
+ */
+void SystemSDL::setCursorSprite(int spriteIndex, int hotspotX, int hotspotY) {
     update_cursor_ = true;
-    cursor_rect_.x = cursor_rect_.y = 0;
-    cursor_hs_x_ = cursor_hs_y_ = 0;
+    cursor_rect_.x = spriteIndex * kCursorWidth;
+    cursor_rect_.y = 0;
+    cursor_rect_.w = kCursorWidth;
+    cursor_rect_.h = kCursorWidth;
+    cursor_hs_x_ = hotspotX;
+    cursor_hs_y_ = hotspotY;
+}
+
+void SystemSDL::useMenuCursor() {
+    setCursorSprite(kCursorSpriteWhite, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 void SystemSDL::usePointerCursor() {
-    update_cursor_ = true;
-    cursor_rect_.x = 24;
-    cursor_rect_.y = 0;
-    cursor_hs_x_ = cursor_hs_y_ = 0;
+    setCursorSprite(kCursorSpriteWhite, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 void SystemSDL::usePointerYellowCursor() {
-    update_cursor_ = true;
-    cursor_rect_.x = 24;
-    cursor_rect_.y = 24;
-    cursor_hs_x_ = cursor_hs_y_ = 0;
+    setCursorSprite(kCursorSpriteYellow, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 void SystemSDL::useTargetCursor() {
-    update_cursor_ = true;
-    cursor_rect_.x = 48;
-    cursor_rect_.y = 0;
-    cursor_hs_x_ = cursor_hs_y_ = 10;
+    setCursorSprite(kCursorSpriteTarget, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 void SystemSDL::useTargetRedCursor() {
-    update_cursor_ = true;
-    cursor_rect_.x = 72;
-    cursor_rect_.y = 0;
-    cursor_hs_x_ = cursor_hs_y_ = 10;
+    setCursorSprite(kCursorSpriteTargetRed, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 void SystemSDL::usePickupCursor() {
-    update_cursor_ = true;
-    cursor_rect_.x = 0;
-    cursor_rect_.y = 24;
-    cursor_hs_x_ = cursor_hs_y_ = 2;
+    setCursorSprite(kCursorSpriteHand, kCursorWidth / 2, kCursorWidth / 2);
 }
 
 /*!

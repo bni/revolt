@@ -16,6 +16,7 @@ Make it playable with modern controls and high-resolution screens.
 - Double press key 1-4 to center on agent.
 - Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
 - Accurate game logic verified against the original (In Progress).
+- Spanish localisation that exists in Syndicate Plus, can be used.
 
 ## Credits
 This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
@@ -130,8 +131,7 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* version.h.in and related. Why does this exist?
-* Can cursors be read fom data files?.
+* version.h.in and generated version.h. Why does this exist? Can we just remove it, what wil be lost?
 * Why are agent names not the same as in original game? Especially first 4
 * Syndicate's logo on the world map look strange, not scaled?
 * Enable cheats from user.conf

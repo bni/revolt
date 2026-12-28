@@ -45,7 +45,7 @@ int CliParam::parseCommandLine(int argc, char *argv[]) {
 
     app.add_flag("-n,--nosound",disableSound_, "Disable sound");
 
-    std::string desc = "Specify the Revolt data directory (cursors, lang, ref). ";
+    std::string desc = "Specify the Revolt data directory (lang, ref). ";
 #ifdef _WIN32
     desc.append("Defaults to \"data\" next to revolt.exe; the original game data is searched in GOG install locations otherwise.");
 #elif defined(__APPLE__)

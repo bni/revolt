@@ -127,8 +127,10 @@ protected:
     SDL_Window * createWindow(bool fullscreen);
     //! Sets the opaque color used by the drawing primitives
     void setDrawColor(FSColor color);
-    //! Loads the graphic file that contains the cursor sprites.
+    //! Loads the authentic cursor sprites from the original data files.
     bool loadCursorSprites();
+    //! Selects an hpointer sprite from the cursor atlas and sets its hotspot.
+    void setCursorSprite(int spriteIndex, int hotspotX, int hotspotY);
 
     //! Sets the key arguments with some key codes
     void fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut);
