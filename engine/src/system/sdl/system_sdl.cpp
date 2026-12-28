@@ -891,38 +891,4 @@ std::unique_ptr<FSTexture> SystemSDL::createTexture() {
     return std::make_unique<FSTextureSDL>(pRenderer_);
 }
 
-/*!
- * Call SDL_GetPreferredLocales() to get the locales for the system.
- * If there is an error, return English silently.
- * @return If no language matches the system locales, return English
- */
-FS_Lang SystemSDL::getLanguageFromSystem() {
-    FS_Lang resLang = ENGLISH;
-    SDL_Locale **locales = SDL_GetPreferredLocales(nullptr);
-    if (locales != nullptr) {
-        for (SDL_Locale **it = locales; *it != nullptr; it++) {
-            const std::string lang((*it)->language);
-            if (lang.compare("en") == 0) {
-                resLang = ENGLISH;
-                break;
-            } else if (lang.compare("fr") == 0) {
-                resLang = FRENCH;
-                break;
-            } else if (lang.compare("it") == 0) {
-                resLang = ITALIAN;
-                break;
-            } else if (lang.compare("de") == 0) {
-                resLang = GERMAN;
-                break;
-            } else if (lang.compare("es") == 0) {
-                resLang = SPANISH;
-                break;
-            }
-        }
-        SDL_free(locales);
-    }
-
-    return resLang;
-}
-
 }

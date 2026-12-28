@@ -44,7 +44,8 @@ public:
 
     //! Reads the user configuration and sets up data/save folders.
     //! \param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
-    void readConfiguration(const std::string& dataDir);
+    //! \param language Optional ISO language code override (from --language, e.g. "fr").
+    void readConfiguration(const std::string& dataDir, const std::string& language = std::string());
 
     bool isFullScreen() { return fullscreen_; }
 
@@ -66,9 +67,9 @@ public:
     void getMessage(const std::string & id, std::string & msg);
 
 private:
-    void readLanguage(int languageId);
+    void readLanguage(const std::string& code);
     //! Reads (or creates) the per-user config file and applies its values.
-    void readOrCreateUserConf();
+    void readOrCreateUserConf(const std::string& languageOverride);
     //! Writes the in-memory user configuration back to disk.
     bool saveUserConf();
 

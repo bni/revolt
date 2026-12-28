@@ -55,6 +55,10 @@ int CliParam::parseCommandLine(int argc, char *argv[]) {
 #endif
     app.add_option("--data-dir", dataDir_, desc)->option_text("<path>");
 
+    app.add_option("--language", language_, "UI language (ISO 639-1 code).")
+        ->check(CLI::IsMember({"en", "fr", "it", "de", "es"}))
+        ->option_text("<en|fr|it|de|es>");
+
 #ifdef _DEBUG
     app.add_option("-l,--log", logMask_, "Apply the specified log flags separated by colon.")->option_text("<flag>");
 #endif
@@ -118,7 +122,7 @@ bool BaseApp::initialize() {
     try {
         LOG(Log::k_FLG_INFO, "BaseApp", "initialize", ("App initialization started..."))
         const CliParam& param = getCliParam();
-        context_->readConfiguration(param.getDataDir());
+        context_->readConfiguration(param.getDataDir(), param.getLanguage());
 
         // The original data is checked on every launch so that switching data
         // sets is detected immediately. Set test_data = false in user.conf to

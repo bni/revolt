@@ -25,7 +25,9 @@
  *
  * Values are read with read<T>() or readInto<T>(). A missing key either
  * throws (read without a default) or falls back to the supplied default
- * value. add() updates an existing key in place, preserving the rest of the
+ * value. A value that cannot be parsed as T is treated the same way: the
+ * defaulted forms fall back, and the non-defaulted read() throws
+ * std::invalid_argument. This keeps a malformed user.conf from aborting startup. add() updates an existing key in place, preserving the rest of the
  * file (including comments), or appends the key at the end.
  *
  * Supported value types are std::string, bool and the arithmetic types.
@@ -35,43 +37,53 @@ public:
     ConfigFile();
     explicit ConfigFile(const std::string &filename);
 
-    //! Returns the value for key, or defaultValue if the key is absent.
+    //! Returns the value for key, or defaultValue if the key is absent or its
+    //! value cannot be parsed as T.
     template <typename T>
     T read(const std::string &key, const T &defaultValue) const {
         auto it = values_.find(key);
-        return it == values_.end() ? defaultValue : fromText<T>(it->second);
+        if (it == values_.end()) {
+            return defaultValue;
+        }
+        T value;
+        return tryFromText<T>(it->second, value) ? value : defaultValue;
     }
 
-    //! Returns the value for key. Throws std::out_of_range if it is absent.
+    //! Returns the value for key. Throws std::out_of_range if it is absent and
+    //! std::invalid_argument if its value cannot be parsed as T.
     template <typename T>
     T read(const std::string &key) const {
         auto it = values_.find(key);
         if (it == values_.end()) {
             throw std::out_of_range("ConfigFile: missing key: " + key);
         }
-        return fromText<T>(it->second);
+        T value;
+        if (!tryFromText<T>(it->second, value)) {
+            throw std::invalid_argument("ConfigFile: invalid value for key: " + key);
+        }
+        return value;
     }
 
-    //! Assigns the value for key to var. Returns true if the key was found.
+    //! Assigns the value for key to var. Returns true if the key was found and
+    //! parsed; var is left untouched otherwise.
     template <typename T>
     bool readInto(T &var, const std::string &key) const {
         auto it = values_.find(key);
         if (it == values_.end()) {
             return false;
         }
-        var = fromText<T>(it->second);
-        return true;
+        return tryFromText<T>(it->second, var);
     }
 
-    //! Assigns the value for key, or defaultValue if absent. Returns true if found.
+    //! Assigns the value for key, or defaultValue if absent/unparseable.
+    //! Returns true only when a valid value was found.
     template <typename T>
     bool readInto(T &var, const std::string &key, const T &defaultValue) const {
         auto it = values_.find(key);
-        if (it == values_.end()) {
+        if (it == values_.end() || !tryFromText<T>(it->second, var)) {
             var = defaultValue;
             return false;
         }
-        var = fromText<T>(it->second);
         return true;
     }
 
@@ -101,6 +113,18 @@ private:
     //! Converts a string to the requested type.
     template <typename T>
     static T fromText(const std::string &text);
+
+    //! Parses text into out, returning false (and leaving out untouched) when it
+    //! is not a valid T. Used to keep malformed values from aborting startup.
+    template <typename T>
+    static bool tryFromText(const std::string &text, T &out) {
+        try {
+            out = fromText<T>(text);
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
 
     //! Strips leading and trailing whitespace.
     static std::string trim(const std::string &text);

@@ -93,7 +93,7 @@ Run `./revolt --help` for the available command-line options. Parameters:
 - `fullscreen` (true/false) — run in fullscreen mode. Default `true`.
 - `scale_factor` — integer pixel scale. `0` (default) picks a factor from the
   screen resolution.
-- `language` — 0: OS locale, 1: français, 2: italiano, 3: deutsch, 4: english, 5: español.
+- `language` — `en` (default), `fr`, `it`, `de`, `es`.
 - `sound_volume` — 0 to 128.
 - `play_intro` (true/false) — play the introduction. Turned off automatically
   after the first launch.
@@ -131,7 +131,8 @@ cmake --build build --target all -j 6
 
 ## TODO
 * version.h.in and related. Why does this exist?
-* Why do .lng files exists, this data can be read from inside game files? Same for cursors.
+* Can cursors be read fom data files?.
+* Why are agent names not the same as in original game? Especially first 4
 * Syndicate's logo on the world map look strange, not scaled?
 * Enable cheats from user.conf
 * Using any cheat unlocks all missions on the map.

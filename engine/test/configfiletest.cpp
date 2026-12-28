@@ -95,6 +95,31 @@ TEST_CASE("ConfigFile reads key/value pairs", "[configfile]") {
 }
 
 
+TEST_CASE("ConfigFile falls back on malformed values", "[configfile]") {
+    ConfigFile config = parse("count = xx\nratio = nope\nname = hello\n");
+
+    SECTION("defaulted read falls back to the default") {
+        REQUIRE(config.read<int>("count", 7) == 7);
+        REQUIRE(config.read<double>("ratio", 1.5) == 1.5);
+        REQUIRE(config.read<std::string>("name", "") == "hello");
+    }
+
+    SECTION("read without a default throws on a malformed value") {
+        REQUIRE_THROWS_AS(config.read<int>("count"), std::invalid_argument);
+    }
+
+    SECTION("readInto reports failure and applies the default") {
+        int withDefault = 3;
+        REQUIRE_FALSE(config.readInto(withDefault, "count", 7));
+        REQUIRE(withDefault == 7);
+
+        int noDefault = 3;
+        REQUIRE_FALSE(config.readInto(noDefault, "count"));
+        REQUIRE(noDefault == 3);
+    }
+}
+
+
 TEST_CASE("ConfigFile folds indented continuation lines", "[configfile]") {
     ConfigFile config = parse(
         "DESC = FIRST LINE\n"

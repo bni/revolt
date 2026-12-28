@@ -24,8 +24,10 @@
 #include "fs-engine/appcontext.h"
 
 #include <locale>
+#include <cctype>
 #include <format>
 #include <fstream>
+#include <stdexcept>
 
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
@@ -53,19 +55,19 @@ AppContext::~AppContext() {
  * @param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readConfiguration(const std::string& dataDir) {
+void AppContext::readConfiguration(const std::string& dataDir, const std::string& language) {
     // Resolve the Revolt asset root first: the original data default and the
     // language file are relative to it.
     fs_utl::File::setRevoltDataFolder(dataDir);
 
-    readOrCreateUserConf();
+    readOrCreateUserConf(language);
 }
 
 /** \brief
  * Reads (or creates) the per-user configuration file and applies its values.
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readOrCreateUserConf() {
+void AppContext::readOrCreateUserConf(const std::string& languageOverride) {
     if (!fs_utl::File::getOrCreateUserConfFolder()) {
         throw InitializationFailedException("Failed to create or read the user configuration folder");
     }
@@ -91,7 +93,13 @@ void AppContext::readOrCreateUserConf() {
     test_files_ = userConf_.read("test_data", true);
     soundVolume_ = userConf_.read("sound_volume", 100);
     scaleFactor_ = userConf_.read("scale_factor", 0);
-    const int languageID = userConf_.read("language", 0);
+    // Language is an ISO 639-1 code (en/fr/it/de/es). The command line wins
+    // over the config file; both fall back to English. Malformed values are
+    // handled by readLanguage().
+    std::string language = languageOverride;
+    if (language.empty()) {
+        language = userConf_.read("language", std::string("en"));
+    }
 
     std::string originalDataDir;
     userConf_.readInto(originalDataDir, "original_data_dir", std::string());
@@ -110,7 +118,7 @@ void AppContext::readOrCreateUserConf() {
         userConf_.add("fullscreen", fullscreen_);
         userConf_.add("play_intro", playIntro_);
         userConf_.add("test_data", test_files_);
-        userConf_.add("language", languageID);
+        userConf_.add("language", language);
         userConf_.add("sound_volume", soundVolume_);
         userConf_.add("scale_factor", scaleFactor_);
 
@@ -119,7 +127,7 @@ void AppContext::readOrCreateUserConf() {
         }
     }
 
-    readLanguage(languageID);
+    readLanguage(language);
 }
 
 bool AppContext::saveUserConf() {
@@ -140,37 +148,51 @@ bool AppContext::saveUserConf() {
 }
 
 /*!
- * Loads the right language file based on the given language id.
- * If id is 0, then look in the CTYPE category of the system Locale,
- * to find the language. By default, the language is English.
- * @param languageId const int
+ * Loads the right language file for the given ISO 639-1 code (en/fr/it/de/es).
+ * Legacy numeric values (0..5) from older config files are still accepted.
+ * An unknown code falls back to English.
+ * @param code Language code
  * @throw InitializationFailedException if any problem during reading language file
- *
  */
-void AppContext::readLanguage(const int languageId) {
-    std::string filename;
-        
-    switch (languageId) {
-    case 1:
-        curr_language_ = FRENCH;
-        break;
-    case 2:
-        curr_language_ = ITALIAN;
-        break;
-    case 3:
-        curr_language_ = GERMAN;
-        break;
-    case 4:
-        curr_language_ = ENGLISH;
-        break;
-    case 5:
-        curr_language_ = SPANISH;
-        break;
-    default: // In this case, we use the OS locale to define the language
-        curr_language_ = g_System.getLanguageFromSystem();
-        break;
+void AppContext::readLanguage(const std::string& code) {
+    // Normalize: drop whitespace and lower-case the code.
+    std::string lang;
+    for (char c : code) {
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+            lang += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
     }
 
+    // Accept the legacy numeric form used by older config files.
+    if (lang == "0" || lang == "1") {
+        lang = "en";
+    } else if (lang == "2") {
+        lang = "fr";
+    } else if (lang == "3") {
+        lang = "it";
+    } else if (lang == "4") {
+        lang = "de";
+    } else if (lang == "5") {
+        lang = "es";
+    }
+
+    if (lang == "fr") {
+        curr_language_ = FRENCH;
+    } else if (lang == "it") {
+        curr_language_ = ITALIAN;
+    } else if (lang == "de") {
+        curr_language_ = GERMAN;
+    } else if (lang == "es") {
+        curr_language_ = SPANISH;
+    } else {
+        if (!lang.empty() && lang != "en") {
+            LOG(Log::k_FLG_IO, "AppContext", "readLanguage",
+                ("Unknown language code '%s', using English", code.c_str()));
+        }
+        curr_language_ = ENGLISH;
+    }
+
+    std::string filename;
     switch (curr_language_) {
         case FRENCH:
             filename = "lang/french.lng";
