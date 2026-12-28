@@ -6,9 +6,7 @@ rasterises it and packs the bitmaps into the formats used by the supported
 platforms:
 
   * macOS  ...... sword.icns   (16 -> 1024 px, via ``iconutil`` on macOS)
-  * Windows 11 . sword.ico     (16 -> 256 px, PNG compressed, ICO v1)
-  * Linux ...... linux/<size>/sword.png  (hicolor theme layout)
-  * generic .... sword.png     (1024 px fallback / store fronts)
+  * Windows ..... sword.ico     (16 -> 256 px, PNG compressed, ICO v1)
 
 Rasterisation needs one SVG renderer on ``$PATH``:
 ``resvg``, ``rsvg-convert``, ``inkscape`` or ``cairosvg``.
@@ -32,10 +30,6 @@ MASTER = HERE / "sword.svg"
 
 ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 ICNS_SIZES = [16, 32, 64, 128, 256, 512, 1024]
-# Desktop environments scale as needed, so the hicolor theme only needs a
-# small ladder of sizes rather than every possible icon size.
-LINUX_SIZES = [48, 128, 256, 512]
-
 
 def find_renderer() -> str:
     for name in ("resvg", "rsvg-convert", "inkscape", "cairosvg"):
@@ -119,17 +113,6 @@ def main() -> None:
         render(renderer, MASTER, dst, size)
         pngs[size] = dst
         print(f"  rendered {size:>4}px")
-
-    # generic / Linux fallback
-    shutil.copyfile(pngs[1024], HERE / "sword.png")
-    print("Wrote sword.png (1024)")
-
-    # Linux hicolor tree
-    for size in LINUX_SIZES:
-        dst = HERE / "linux" / f"{size}x{size}" / "sword.png"
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(pngs[size], dst)
-    print(f"Wrote linux/ hicolor icons ({', '.join(map(str, LINUX_SIZES))})")
 
     write_ico({s: pngs[s] for s in ICO_SIZES}, HERE / "sword.ico")
     print(f"Wrote sword.ico ({', '.join(map(str, ICO_SIZES))})")

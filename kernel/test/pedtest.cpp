@@ -519,6 +519,26 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             REQUIRE( cut.speed() == 50 );
         }
 
+        SECTION ("A pistol and a shotgun do not overload an agent") {
+            // Regression: `weapon_weights` (0x5a7b4) is indexed by the raw
+            // weapon type = port type + 1. Indexing it by the port type gave
+            // the shotgun the Gauss gun's 3000 weight, pushing
+            // `get_person_speed` into its overload branch and making an agent
+            // with no Legs mod walk at the floor speed.
+            fs_knl::Weapon pistolClass(fs_knl::Weapon::Pistol);
+            fs_knl::Weapon shotgunClass(fs_knl::Weapon::Shotgun);
+            fs_knl::WeaponInstance pistol(&pistolClass, 0, nullptr);
+            fs_knl::WeaponInstance shotgun(&shotgunClass, 1, nullptr);
+            cut.addWeapon(&pistol);
+            cut.addWeapon(&shotgun);
+            // Pistol 20 + Shotgun 90 = 110, far below the +1000 base.
+            REQUIRE( cut.weaponsInWeight() == 110 );
+            // A fully boosted agent therefore reaches its boosted step
+            // (speed stat 0x28), not the 0x10 overload floor.
+            cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 0, 255);
+            REQUIRE( cut.movementStep() == 0x28 );
+        }
+
         SECTION ("Speed should be higher with Leg Mod and no load") {
             fs_knl::Mod legV1("LegV1", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V1, 0, "", 0);
             fs_knl::Mod legV2("LegV2", fs_knl::Mod::MOD_LEGS, fs_knl::Mod::MOD_V2, 0, "", 0);

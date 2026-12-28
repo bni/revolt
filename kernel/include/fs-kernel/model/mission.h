@@ -86,6 +86,17 @@ struct PlayerCommand {
 };
 
 /*!
+ * A player order waiting to be processed, with the agents it applies to.
+ * The port queues the orders produced between two simulation ticks (e.g. a
+ * right-button press and its release) so they are applied in order, like the
+ * original's packet stream, instead of the later one overwriting the former.
+ */
+struct PendingPlayerCommand {
+    PlayerCommand cmd;
+    std::vector<PedInstance *> agents;
+};
+
+/*!
  * A class that holds mission statistics.
  */
 class MissionStats {
@@ -292,12 +303,14 @@ public:
     void objectiveMsg(std::string& msg);
 
     /*!
-     * Queues the current player order packet (original `packets[slot]`). Only
-     * one order is pending at a time, like the original single-player packet.
+     * Queues a player order packet (original `packets[slot]`) with the agents
+     * it applies to. Orders are applied in the order they were queued, so a
+     * quick right-click (press then release within one frame) fires before its
+     * clear-target is applied.
      */
     void queuePlayerCommand(const PlayerCommand &cmd, const std::vector<PedInstance *> &agents);
     /*!
-     * Executes the queued player order on the selected agents. Mirror of
+     * Executes the queued player orders on the selected agents. Mirror of
      * `single_play` (0x25560) -> `process_action`: it runs once per simulation
      * tick, before the ped action/state pass.
      */
@@ -656,11 +669,10 @@ protected:
 
     std::vector <ObjectiveDesc *> objectives_;
     /*!
-     * The pending player order packet and the agents it applies to (original
+     * The pending player order packets and the agents they apply to (original
      * `packets[slot]` + the player's selected-agent field, `person[0xb5]/[0xb6]`).
      */
-    PlayerCommand playerCommand_;
-    std::vector <PedInstance *> playerCommandAgents_;
+    std::vector<PendingPlayerCommand> playerCommands_;
     /*!
      * Stores peds that have escaped and checked for objective success.
      */

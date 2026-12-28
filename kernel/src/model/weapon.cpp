@@ -45,6 +45,7 @@ uint16_t WeaponInstance::weaponIdCnt = 0;
 const uint32_t WeaponInstance::kEnergyShieldAmmoIntervalMs = 75;
 
 // Extracted original weapon_weights (0x5a7b4), index = raw weapon type 0..19.
+// The raw type is the port WeaponType + 1, so `originalWeight` offsets by one.
 const int Weapon::kOriginalWeights[20] = {
     0, 100, 20, 3000, 90, 150, 3000, 2500, 3500, 100, 30,
     50, 500, 10, 10, 10, 20, 100, 100, 100

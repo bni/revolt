@@ -290,6 +290,30 @@ TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
         REQUIRE( mate.selectedWeapon() == &mateUzi );
     }
 
+    SECTION( "a quick right-click fires before its clear-target is applied") {
+        // The menu defers a map click by the Panic-Mode window, so a short
+        // right-click queues the use-weapon packet on release and the
+        // clear-target packet right after. Both must be applied in order: a
+        // single pending slot let the clear-target overwrite the shot, so
+        // most quick clicks fired nothing.
+        leader.selectWeapon(&pistol);
+        std::vector<fs_knl::PedInstance *> agents = { &leader };
+
+        fs_knl::PlayerCommand shoot;
+        shoot.type = fs_knl::kCPActUseWeapon;
+        shoot.point = fs_knl::WorldPoint(fs_knl::TilePoint(3, 3, 1));
+        mission.queuePlayerCommand(shoot, agents);
+
+        fs_knl::PlayerCommand stop;
+        stop.type = fs_knl::kCPActClearTarget;
+        mission.queuePlayerCommand(stop, agents);
+
+        mission.processPlayerCommands();
+
+        // The use-weapon packet was applied, so the shot action is pending.
+        REQUIRE( leader.isUsingWeapon() );
+    }
+
     SECTION( "aim effect packets write the IPA effect bytes") {
         std::vector<fs_knl::PedInstance *> agents = { &leader };
 

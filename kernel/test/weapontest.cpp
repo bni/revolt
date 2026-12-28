@@ -161,3 +161,40 @@ TEST_CASE( "Weapon ammo capacity follows the original tables", "[kernel][weapon]
         REQUIRE( w.ammoCapacity() == w.originalMaxAmmo() + 1 );
     }
 }
+
+/*!
+ * @brief D3: `weapon_weights` (0x5a7b4) is indexed by the raw weapon type,
+ * i.e. port `WeaponType + 1`. A light load (pistol + shotgun = 20 + 90) must
+ * stay well under the `+1000` base of `get_person_speed`, otherwise an agent
+ * with no Legs mod is wrongly overloaded and walks at the floor speed.
+ */
+TEST_CASE( "Weapon weights follow the original weapon_weights table", "[kernel][weapon]" ) {
+    fs_eng::AppContext appCtx;
+
+    struct Expected { fs_knl::Weapon::WeaponType type; int weight; };
+    const Expected expected[] = {
+        {fs_knl::Weapon::Pistol,        20},
+        {fs_knl::Weapon::GaussGun,    3000},
+        {fs_knl::Weapon::Shotgun,       90},
+        {fs_knl::Weapon::Uzi,          150},
+        {fs_knl::Weapon::Minigun,     3000},
+        {fs_knl::Weapon::Laser,       2500},
+        {fs_knl::Weapon::Flamer,      3500},
+        {fs_knl::Weapon::LongRange,    100},
+        {fs_knl::Weapon::Scanner,       30},
+        {fs_knl::Weapon::MediKit,       50},
+        {fs_knl::Weapon::TimeBomb,     500},
+        {fs_knl::Weapon::AccessCard,    10},
+        {fs_knl::Weapon::EnergyShield,  10},
+        {fs_knl::Weapon::Persuadatron,  10},
+    };
+
+    for (const Expected &e : expected) {
+        fs_knl::Weapon w(e.type);
+        REQUIRE( w.originalWeight() == e.weight );
+    }
+
+    // The reported bug: 1 pistol + 1 shotgun must not overload the agent.
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Pistol).originalWeight()
+        + fs_knl::Weapon(fs_knl::Weapon::Shotgun).originalWeight() < 1000 );
+}

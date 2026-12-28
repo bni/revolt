@@ -130,7 +130,7 @@ public:
      * (0x39fb0) and `get_person_speed`. This is the faithful weight; the
      * FreeSynd encumbrance `weight()` and `applyLoadPenalty()` are removed.
      */
-    int originalWeight() { return kOriginalWeights[type_]; }
+    int originalWeight() { return kOriginalWeights[type_ + 1]; }
     /*!
      * @brief The original `weapons_time_in_use[type]`: the `person[0x46]`
      * lockout set by `weapon_time_in_use` (0x39ff0) when the weapon is used
@@ -285,7 +285,8 @@ protected:
     int shot_speed_;
     //! When shooting one ammo, how much impacts are caused
     int impactsPerAmmo_;
-    //! Original `weapon_weights` table (re/out/tables/weapon_weights.json)
+    //! Original `weapon_weights` table (re/out/tables/weapon_weights.json),
+    //! index = raw weapon type = port WeaponType + 1.
     static const int kOriginalWeights[20];
     //! Original `weapons_time_in_use` table (2 ticks, 3 for LongRange)
     static const int kTimeInUse[20];

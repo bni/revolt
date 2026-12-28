@@ -136,6 +136,7 @@ cmake --build build --target all -j 6
 * Special cheat that equips your agents with reasable mods and weapons that you could have at that point in the campaign (depending on mission selected).
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Use original savegame format, so we can open saves from the original DOS game.
+* Building in Visual Studio on Windows.
 * American Revolt support.
 
 ## Wild ideas
@@ -143,6 +144,7 @@ cmake --build build --target all -j 6
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
-* Touch pad panning
-* CRT shader emulation for the 320x200 menu parts only. It doesnt scale well on modern screens.
+* Touch pad panning.
+* Mousewheel to adjust IPA levels up/down.
 * Option to render menus/intro 320x200, 640x400, 1:1.2 (like today), or CRT shader scaled.
+* Rework menu to exist in mission. You alway see the city with walking around people. Research, world map, and agent equip exists as a popup.

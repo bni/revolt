@@ -569,23 +569,22 @@ void Mission::checkObjectives() {
 }
 
 void Mission::queuePlayerCommand(const PlayerCommand &cmd, const std::vector<PedInstance *> &agents) {
-    playerCommand_ = cmd;
-    playerCommandAgents_ = agents;
+    playerCommands_.push_back(PendingPlayerCommand{ cmd, agents });
 }
 
 void Mission::processPlayerCommands() {
-    if (playerCommand_.type == kCPActNone) {
-        return;
-    }
+    // Swap the queue out first so an order cannot re-queue itself while it is
+    // being applied, and apply every pending order in the order it was queued.
+    std::vector<PendingPlayerCommand> pending;
+    pending.swap(playerCommands_);
 
-    PlayerCommand cmd = playerCommand_;
-    // Clear before applying so an order cannot re-queue itself.
-    playerCommand_ = PlayerCommand();
-    std::vector<PedInstance *> agents;
-    agents.swap(playerCommandAgents_);
-
-    for (size_t i = 0; i < agents.size(); i++) {
-        applyPlayerCommand(agents[i], cmd, static_cast<int>(i));
+    for (PendingPlayerCommand &order : pending) {
+        if (order.cmd.type == kCPActNone) {
+            continue;
+        }
+        for (size_t i = 0; i < order.agents.size(); i++) {
+            applyPlayerCommand(order.agents[i], order.cmd, static_cast<int>(i));
+        }
     }
 }
 
