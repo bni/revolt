@@ -276,3 +276,74 @@ TEST_CASE( "Research definitions are embedded", "[kernel][research]" ) {
         REQUIRE( pV3->getMinFunding() == 370 );
     }
 }
+
+/*
+ * The dynamic mission-loadout cheat replays a research state by calling
+ * `cheatCompleteWeapon`/`cheatCompleteMod`. These helpers must enable the
+ * item and advance its chain, exactly like a real completion.
+ */
+TEST_CASE( "Research cheat helpers replay a chain", "[kernel][research]" ) {
+    fs_eng::AppContext appCtx;
+    WeaponManager weaponMgr;
+    weaponMgr.reset();
+    ModManager modMgr;
+    modMgr.reset();
+
+    ResearchManager researchMgr(&weaponMgr, &modMgr);
+    REQUIRE( researchMgr.reset() );
+
+    auto hasWeaponResearch = [&](Weapon::WeaponType wt) -> bool {
+        SequenceModel *pWeapons = researchMgr.getAvailableWeaponsSearch();
+        for (unsigned int i = 0; i < pWeapons->size(); i++) {
+            Research *pRes = static_cast<Research *>(pWeapons->getElement(i));
+            if (pRes->getSearchWeapon() == wt) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto hasModResearch = [&](Mod::EModType mt, Mod::EModVersion ver) -> bool {
+        SequenceModel *pMods = researchMgr.getAvailableModsSearch();
+        for (unsigned int i = 0; i < pMods->size(); i++) {
+            Research *pRes = static_cast<Research *>(pMods->getElement(i));
+            if (pRes->getSearchModType() == mt && pRes->getSearchModVersion() == ver) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    SECTION( "Uzi completion enables it and offers Minigun" ) {
+        REQUIRE( weaponMgr.getAvailable(Weapon::Uzi) == nullptr );
+        researchMgr.cheatCompleteWeapon(Weapon::Uzi);
+        REQUIRE( weaponMgr.getAvailable(Weapon::Uzi) != nullptr );
+        REQUIRE_FALSE( hasWeaponResearch(Weapon::Uzi) );
+        REQUIRE( hasWeaponResearch(Weapon::Minigun) );
+    }
+
+    SECTION( "a whole weapon chain can be replayed in order" ) {
+        researchMgr.cheatCompleteWeapon(Weapon::Flamer);
+        researchMgr.cheatCompleteWeapon(Weapon::LongRange);
+        REQUIRE( weaponMgr.getAvailable(Weapon::Flamer) != nullptr );
+        REQUIRE( weaponMgr.getAvailable(Weapon::LongRange) != nullptr );
+        REQUIRE_FALSE( hasWeaponResearch(Weapon::LongRange) );
+        REQUIRE( hasWeaponResearch(Weapon::TimeBomb) );
+    }
+
+    SECTION( "a previously-completed weapon just stays enabled" ) {
+        researchMgr.cheatCompleteWeapon(Weapon::Uzi);
+        // Minigun is now the next research, but asking for Uzi again must not
+        // create a duplicate or disable it.
+        researchMgr.cheatCompleteWeapon(Weapon::Uzi);
+        REQUIRE( weaponMgr.getAvailable(Weapon::Uzi) != nullptr );
+    }
+
+    SECTION( "mod V2 then V3" ) {
+        REQUIRE_FALSE( hasModResearch(Mod::MOD_LEGS, Mod::MOD_V3) );
+        researchMgr.cheatCompleteMod(Mod::MOD_LEGS, Mod::MOD_V2);
+        REQUIRE( hasModResearch(Mod::MOD_LEGS, Mod::MOD_V3) );
+        researchMgr.cheatCompleteMod(Mod::MOD_LEGS, Mod::MOD_V3);
+        REQUIRE_FALSE( hasModResearch(Mod::MOD_LEGS, Mod::MOD_V3) );
+    }
+}

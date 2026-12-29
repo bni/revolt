@@ -58,6 +58,11 @@ WeaponManager::~WeaponManager() {
 void WeaponManager::reset() {
     destroy();
 
+    // The manager owns every weapon definition; `destroy()` only drops the
+    // available lists, so delete the definitions here before rebuilding them.
+    for (auto *pWeapon : all_game_weapons_) {
+        delete pWeapon;
+    }
     all_game_weapons_.clear();
     all_game_weapons_.push_back(loadWeapon(Weapon::Persuadatron));
     all_game_weapons_.push_back(loadWeapon(Weapon::Pistol));

@@ -113,6 +113,85 @@ TEST_CASE("CountryEconomy", "[kernel][economy]") {
         REQUIRE( CountryEconomy::takeoverHappiness(20, true) == 0 );
     }
 
+    // Original `can_i_play_this_city` (0x28d60): the only world-map
+    // availability gate.
+    SECTION("can_i_play_this_city") {
+        int8_t owners[CountryEconomy::kCountryCount];
+        int happiness[CountryEconomy::kCountryCount];
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            owners[i] = 2;       // some enemy syndicate
+            happiness[i] = 30;   // content
+        }
+
+        SECTION("West Europe is the only country playable at the start") {
+            REQUIRE( CountryEconomy::canPlayCity(CountryEconomy::kStartCountry, owners, happiness, 0, false) );
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(0, owners, happiness, 0, false) );
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(49, owners, happiness, 0, false) );
+        }
+
+        SECTION("A player-owned, peaceful country cannot be replayed") {
+            owners[CountryEconomy::kStartCountry] = 0;
+            happiness[CountryEconomy::kStartCountry] = 20;
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(CountryEconomy::kStartCountry, owners, happiness, 0, false) );
+
+            // ...but it can while it is rebellious.
+            happiness[CountryEconomy::kStartCountry] = 0xff;
+            REQUIRE( CountryEconomy::canPlayCity(CountryEconomy::kStartCountry, owners, happiness, 0, false) );
+        }
+
+        SECTION("Neighbours of a player-owned peaceful country are playable") {
+            // Alaska (0) neighbours Northwest Territories (1) and Yukon (8).
+            owners[0] = 0;
+            happiness[0] = 20;
+            REQUIRE( CountryEconomy::canPlayCity(1, owners, happiness, 0, false) );
+            REQUIRE( CountryEconomy::canPlayCity(8, owners, happiness, 0, false) );
+            // Greenland (3) is not adjacent to Alaska.
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(3, owners, happiness, 0, false) );
+
+            // A player-owned peaceful neighbour does not make itself playable.
+            owners[1] = 0;
+            happiness[1] = 20;
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(1, owners, happiness, 0, false) );
+            // ...but it spreads availability to its own neighbours (Northeast 2).
+            REQUIRE( CountryEconomy::canPlayCity(2, owners, happiness, 0, false) );
+        }
+
+        SECTION("A rebellious country is playable whatever its owner") {
+            owners[3] = 5;
+            happiness[3] = 0xff;
+            REQUIRE( CountryEconomy::canPlayCity(3, owners, happiness, 0, false) );
+            // Just below the rebel threshold it is not.
+            happiness[3] = 0xfd;
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(3, owners, happiness, 0, false) );
+        }
+
+        SECTION("The world-map cheat makes everything playable") {
+            owners[CountryEconomy::kStartCountry] = 0;
+            happiness[CountryEconomy::kStartCountry] = 20;
+            REQUIRE( CountryEconomy::canPlayCity(CountryEconomy::kStartCountry, owners, happiness, 0, true) );
+            REQUIRE( CountryEconomy::canPlayCity(3, owners, happiness, 0, true) );
+        }
+
+        SECTION("Out-of-range or null inputs are not playable") {
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(-1, owners, happiness, 0, false) );
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(50, owners, happiness, 0, false) );
+            REQUIRE_FALSE( CountryEconomy::canPlayCity(0, nullptr, happiness, 0, false) );
+        }
+    }
+
+    SECTION("campaignDistance follows the availability graph") {
+        REQUIRE( CountryEconomy::campaignDistance(CountryEconomy::kStartCountry) == 0 );
+        // West Europe only lists Scandinavia (4).
+        REQUIRE( CountryEconomy::campaignDistance(4) == 1 );
+        REQUIRE( CountryEconomy::campaignDistance(10) == 2 );
+        // Every country is reachable, so none returns -1.
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            REQUIRE( CountryEconomy::campaignDistance(i) >= 0 );
+        }
+        REQUIRE( CountryEconomy::campaignDistance(-1) == -1 );
+        REQUIRE( CountryEconomy::campaignDistance(50) == -1 );
+    }
+
     // Original `transfer_people_into_player` (0x246d0): persuaded non-agents pay
     // money at mission end, by the `person[0x1c]` type bits.
     SECTION("persuasion reward") {

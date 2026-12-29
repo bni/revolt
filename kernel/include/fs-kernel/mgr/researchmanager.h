@@ -61,6 +61,20 @@ public:
 
     //! An unknown weapon has been found -> it will boost research
     bool handleWeaponDiscovered(Weapon *pWeapon);
+
+    /*!
+     * Cheat: mark the research of the given weapon as finished, enabling it
+     * and advancing its chain to the next weapon. Used by the dynamic
+     * mission-loadout cheat to reproduce the research state of an era. Does
+     * nothing if the research is not currently available.
+     */
+    void cheatCompleteWeapon(Weapon::WeaponType wt);
+    /*!
+     * Cheat: mark the research of the given mod version as finished, enabling
+     * it and advancing its chain (V2 -> V3). Does nothing if the research is
+     * not currently available.
+     */
+    void cheatCompleteMod(Mod::EModType mt, Mod::EModVersion ver);
     //! Starts research and suspends current search
     void start(Research *pResearch);
     //! Advances the active research by the given days (original DoResearch)

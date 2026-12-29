@@ -83,8 +83,6 @@ struct Block {
      * Tells whether the mission can be played or is finished.
      */
     Status_Blk status;
-    /*! The list of blocks available after finishing this mission.*/
-    const char *next;
     /*! This is the index in the enemy syndicate array to get the color.
      This field is used if status field is BLK_UNAVAIL or BLK_AVAIL.*/
     uint8_t syndicate_owner;
@@ -240,6 +238,16 @@ public:
      */
     void decreasePopulation(uint8_t blockId, uint32_t amount);
 
+    /*!
+     * Re-derives every country's playability (BLK_AVAIL / BLK_UNAVAIL) from
+     * the original `can_i_play_this_city` predicate. Player-owned countries
+     * (BLK_FINISHED / BLK_REBEL) keep their state; every other country becomes
+     * available when it is West Europe, rebellious, or a neighbour of a
+     * player-owned non-rebellious country. Called after every event that
+     * changes ownership or happiness.
+     */
+    void refreshAvailability();
+
     //! Cheat method to enable all missions
     void cheatEnableAllMission();
 
@@ -275,6 +283,9 @@ private:
     //! Original process_day's ComputerPlaysMap: enemy syndicates expand into
     //! neighbouring countries (owners is the 0 = player / 1..7 = enemy array).
     void computerPlaysMap(int8_t *owners);
+
+    //! Fills `owners` with the original ownership array (0 = player).
+    void buildOwners(int8_t *owners);
 
 
     int logo_;

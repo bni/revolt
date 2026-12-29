@@ -76,6 +76,19 @@ class GameController : public Singleton < GameController > {
     //*************************************
     void setCheatCode(const char *name);
 
+    /*!
+     * Returns true when the dynamic mission-loadout cheat is active. It is
+     * used by App to start the game on the world map instead of the intro.
+     */
+    bool isMissionLoadoutCheat() const { return missionLoadoutCheat_; }
+
+    /*!
+     * Equips the agents with the era-appropriate weapons/mods for the country
+     * currently selected on the world map. Called when a briefing is opened.
+     * No-op when the mission-loadout cheat is not active.
+     */
+    void applyMissionLoadout();
+
     //! Changes the user preferences (from the config menu)
     void change_user_infos(const char *company_name, const char *player_name,
                             int logo, int color);
@@ -110,6 +123,7 @@ private:
     void cheatFemaleRecruits();
     void cheatEquipFancyWeapons();
     void cheatEquipMiniguns();
+    void cheatMissionLoadout();
 
 
     /*!
@@ -126,6 +140,10 @@ private:
     fs_knl::MissionManager missionMgr_;
     /*! A structure to hold player information.*/
     std::unique_ptr<GameSession> session_;
+    /*! True when the dynamic mission-loadout cheat is active. */
+    bool missionLoadoutCheat_ = false;
+    /*! Last block the dynamic loadout was applied for (-1 = none). */
+    int lastLoadoutBlock_ = -1;
 };
 
 #define g_gameCtrl    GameController::singleton()

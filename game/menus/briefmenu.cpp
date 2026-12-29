@@ -123,6 +123,10 @@ MinimapRenderer::EZoom BriefMenu::toZoomLevel(uint8_t enh_lvl) {
 
 bool BriefMenu::handleBeforeShow() {
 
+    // Dynamic mission-loadout cheat: set the era-appropriate gear before the
+    // equip screen is opened for this mission.
+    g_gameCtrl.applyMissionLoadout();
+
     // grab mission info
     int cur_miss = g_Session.getSelectedBlock().mis_id;
 

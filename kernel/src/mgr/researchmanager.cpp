@@ -327,6 +327,34 @@ bool ResearchManager::handleWeaponDiscovered(Weapon *pWeapon) {
     return false;
 }
 
+void ResearchManager::cheatCompleteWeapon(Weapon::WeaponType wt) {
+    for (unsigned int i = 0; i < availableWeaponsSearch_.size(); i++) {
+        Research *pRes = availableWeaponsSearch_.get(i);
+        if (pRes != nullptr && pRes->getType() == Research::EQUIPS &&
+                pRes->getSearchWeapon() == wt) {
+            complete(pRes);
+            return;
+        }
+    }
+
+    // The research is already past this step: just make sure the weapon is on.
+    pWeaponManager_->enableWeapon(wt);
+}
+
+void ResearchManager::cheatCompleteMod(Mod::EModType mt, Mod::EModVersion ver) {
+    for (unsigned int i = 0; i < availableModsSearch_.size(); i++) {
+        Research *pRes = availableModsSearch_.get(i);
+        if (pRes != nullptr && pRes->getType() == Research::MODS &&
+                pRes->getSearchModType() == mt && pRes->getSearchModVersion() == ver) {
+            complete(pRes);
+            return;
+        }
+    }
+
+    // The research is already past this step: just make sure the mod is on.
+    pModManager_->enableMod(mt, ver);
+}
+
 bool ResearchManager::saveToFile(fs_utl::PortableFile &file) {
     // Search on mods
     file.write32(availableModsSearch_.size());

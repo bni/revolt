@@ -127,6 +127,11 @@ void App::doDestroy() {
  */
 int App::getStartMenuId() {
     if (cliParam_.getStartingMission() == -1) {
+        if (game_ctlr_->isMissionLoadoutCheat()) {
+            // The dynamic loadout cheat is played from the world map so the
+            // gear can follow the selected country.
+            return fs_game_menus::kMenuIdMap;
+        }
         if (context_->isPlayIntro()) {
             // Update intro flag so intro won't be played next time
             context_->updateIntroFlag();

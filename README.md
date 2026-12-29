@@ -153,7 +153,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Special cheat that equips your agents with reasable mods and weapons that you could have at that point in the campaign (depending on mission selected).
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Use original savegame format, so we can open saves from the original DOS game.
 * Building in Visual Studio on Windows.

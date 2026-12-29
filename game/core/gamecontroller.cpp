@@ -38,6 +38,159 @@
 //! The maximum number of syndicate in the game
 constexpr uint8_t kMaxSyndicate { 8 };
 
+namespace {
+
+using fs_knl::Mod;
+using fs_knl::Weapon;
+
+/*!
+ * One era of the dynamic mission-loadout cheat.
+ *
+ * `unlocked` lists the weapons the player would already have researched by
+ * that point in the campaign; `mods` is the version of each mod type (indexed
+ * by `Mod::EModType`: legs, arms, chest, heart, eyes, brain); `equipped` is
+ * the default weapon loadout.
+ *
+ * DRAFT for playtesting: see `re/docs/16-mission-loadout-cheat.md`. Tune the
+ * tables there and mirror the result here.
+ */
+struct EraLoadout {
+    const char *name;
+    int funds;
+    Weapon::WeaponType unlocked[16];
+    Mod::EModVersion mods[6];
+    Weapon::WeaponType equipped[8];
+};
+
+// Weapon lists are terminated by Weapon::Unknown.
+const EraLoadout kEraLoadouts[] = {
+    // Era 0 - West Europe: starting kit only.
+    {
+        "Recruit", 30000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Scanner, Weapon::MediKit,
+         Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1},
+        {Weapon::Pistol, Weapon::Unknown}
+    },
+    // Era 1 - Scandinavia, Central/Eastern Europe: first Uzi.
+    {
+        "Operative", 75000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Uzi, Weapon::Scanner,
+         Weapon::MediKit, Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1, Mod::MOD_V1},
+        {Weapon::Uzi, Weapon::MediKit, Weapon::Unknown}
+    },
+    // Era 2 - Ural/Siberia: Flamer and the first V2 mods.
+    {
+        "Field agent", 150000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Uzi, Weapon::Flamer,
+         Weapon::Scanner, Weapon::MediKit, Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V1, Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V1},
+        {Weapon::Uzi, Weapon::Shotgun, Weapon::MediKit, Weapon::Unknown}
+    },
+    // Era 3 - Asia: Minigun, LongRange, all V2 mods.
+    {
+        "Veteran", 300000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Uzi, Weapon::Minigun,
+         Weapon::Flamer, Weapon::LongRange, Weapon::Scanner, Weapon::MediKit,
+         Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V2},
+        {Weapon::Minigun, Weapon::Flamer, Weapon::MediKit, Weapon::Unknown}
+    },
+    // Era 4 - Americas/Africa: Laser, EnergyShield, TimeBomb and first V3 mods.
+    {
+        "Commander", 600000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Uzi, Weapon::Minigun,
+         Weapon::Flamer, Weapon::LongRange, Weapon::Laser, Weapon::TimeBomb,
+         Weapon::EnergyShield, Weapon::AccessCard, Weapon::Scanner,
+         Weapon::MediKit, Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V3, Mod::MOD_V2, Mod::MOD_V2, Mod::MOD_V3, Mod::MOD_V2, Mod::MOD_V2},
+        {Weapon::Minigun, Weapon::Laser, Weapon::EnergyShield, Weapon::MediKit,
+         Weapon::Unknown}
+    },
+    // Era 5 - Endgame: Gauss gun and all V3 mods.
+    {
+        "Syndicate", 1000000,
+        {Weapon::Pistol, Weapon::Shotgun, Weapon::Uzi, Weapon::Minigun,
+         Weapon::Flamer, Weapon::LongRange, Weapon::Laser, Weapon::GaussGun,
+         Weapon::TimeBomb, Weapon::EnergyShield, Weapon::AccessCard,
+         Weapon::Scanner, Weapon::MediKit, Weapon::Persuadatron, Weapon::Unknown},
+        {Mod::MOD_V3, Mod::MOD_V3, Mod::MOD_V3, Mod::MOD_V3, Mod::MOD_V3, Mod::MOD_V3},
+        {Weapon::Minigun, Weapon::Laser, Weapon::GaussGun, Weapon::EnergyShield,
+         Weapon::MediKit, Weapon::Unknown}
+    }
+};
+
+constexpr int kEraCount = sizeof(kEraLoadouts) / sizeof(kEraLoadouts[0]);
+
+/*!
+ * The researchable weapons in chain order (a weapon is placed after its
+ * prerequisite so `cheatCompleteWeapon` can walk the chain). Default weapons
+ * (Pistol, Shotgun, Scanner, MediKit, Persuadatron) are not researchable.
+ */
+const Weapon::WeaponType kWeaponResearchOrder[] = {
+    Weapon::Uzi, Weapon::Minigun,
+    Weapon::Flamer, Weapon::LongRange, Weapon::TimeBomb,
+    Weapon::Laser, Weapon::GaussGun,
+    Weapon::AccessCard, Weapon::EnergyShield
+};
+
+//! True when the era's unlocked list contains the given weapon.
+bool eraHasWeapon(const EraLoadout &era, Weapon::WeaponType wt) {
+    for (int i = 0; i < 16 && era.unlocked[i] != Weapon::Unknown; i++) {
+        if (era.unlocked[i] == wt) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*!
+ * Blocks whose mission has a `kObjectiveTypePersuade` (0x01) objective in the
+ * original `gameNN.dat`. Those missions cannot be completed without a
+ * Persuadatron, so the cheat adds one to the default loadout.
+ *
+ * Extracted from `level__Objectives` (offset 113974, 6 x 14 bytes):
+ *   mis 3/5/12/16/20/21/23/27/29/38/39/41/45/49
+ *   = blocks 13/16/7/3/4/8/17/36/19/30/1/28/35/46
+ */
+const int kPersuadeBlocks[] = {1, 3, 4, 7, 8, 13, 16, 17, 19, 28, 30, 35, 36, 46};
+
+//! True when the block's mission has a persuade objective.
+bool missionRequiresPersuadatron(int blockIndex) {
+    for (int block : kPersuadeBlocks) {
+        if (block == blockIndex) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*!
+ * Maps a `CountryEconomy::campaignDistance` to one of the era tables. Kept as
+ * a small function so the playtest grouping is easy to change.
+ */
+int eraForDistance(int distance) {
+    if (distance <= 0) {
+        return 0;
+    }
+    if (distance <= 3) {
+        return 1;
+    }
+    if (distance <= 5) {
+        return 2;
+    }
+    if (distance <= 7) {
+        return 3;
+    }
+    if (distance <= 10) {
+        return 4;
+    }
+    return 5;
+}
+
+}  // namespace
+
 GameController::GameController() :
         missionMgr_(&tileMgr_),
         session_(std::make_unique<GameSession>(&weaponMgr_, &mods_)) {
@@ -65,6 +218,8 @@ void GameController::destroy() {
 
 bool GameController::reset() {
     g_missionCtrl.destroyMission();
+    // Force the dynamic loadout to be re-applied on the next map selection.
+    lastLoadoutBlock_ = -1;
     // Reset default mods and weapons
     mods_.reset();
     weaponMgr_.reset();
@@ -92,6 +247,10 @@ bool GameController::reset() {
  * - STACKED : $100 000 000 in funds, activates all missions, all weapons and
  *   mods
  * - WATCH THE CLOCK : Accelerates time
+ * - TESTER : unlocks all missions, starts on the world map and, for every
+ *   country selected, rebuilds funds, research and the agents' default loadout
+ *   to what they could reasonably be at that point in the campaign (dynamic;
+ *   see applyMissionLoadout). Not advertised in the README.
  *
  * \param name The name of a cheat code.
  */
@@ -136,6 +295,11 @@ void GameController::setCheatCode(const char *name) {
     else if (!strcmp(name, "WATCH THE CLOCK")) {
         // Accelerate time for faster research completion
         cheatAccelerateTime();
+    }
+    else if (!strcmp(name, "TESTER")) {
+        // Era-appropriate funds/research/gear, applied per selection on the
+        // world map.
+        cheatMissionLoadout();
     }
 }
 
@@ -221,24 +385,10 @@ void GameController::handle_mission_end(fs_knl::Mission *p_mission) {
         // police 150, criminal 300; a persuaded agent is recruited instead).
         g_Session.increaseMoney(pStats->convincedReward());
 
+        // Take over the country. Its neighbours (and any rebellious country)
+        // become playable through the derived availability predicate.
         g_Session.mark_selected_block_completed();
-
-        // Make the next missions available
-        Block &blk = g_Session.getSelectedBlock();
-        if (blk.next != nullptr) {
-            char s[50];
-            strcpy(s, blk.next);
-            char *token = strtok(s, ":");
-            while ( token != nullptr ) {
-                int id = atoi(token);
-                Block &next_blk = g_Session.getBlock(id);
-                if (next_blk.status == BLK_UNAVAIL) {
-                    // Make available only if the mission is not already finished
-                    next_blk.status = BLK_AVAIL;
-                }
-                token = strtok(nullptr, ":");
-            }
-        }
+        g_Session.refreshAvailability();
     }
 }
 
@@ -457,6 +607,112 @@ void GameController::cheatEquipMiniguns() {
         agents().agent(i)->addWeapon(
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::MediKit)));
 
+        }
+    }
+}
+
+/*!
+ * Activates the dynamic mission-loadout cheat: all missions are unlocked on the
+ * world map and the game starts there (App::getStartMenuId). The funds,
+ * research and gear themselves are applied every time the map selection
+ * changes, by applyMissionLoadout().
+ */
+void GameController::cheatMissionLoadout() {
+    missionLoadoutCheat_ = true;
+    cheatAnyMission();
+}
+
+/*!
+ * Rebuilds the player state to match the era of the country selected on the
+ * world map: funds, researched weapons/mods and the agents' default loadout.
+ * Idempotent for a given block so it is safe to call from the map's selection
+ * callback.
+ */
+void GameController::applyMissionLoadout() {
+    if (!missionLoadoutCheat_) {
+        return;
+    }
+
+    int blockIndex = g_Session.getSelectedBlockId();
+    if (blockIndex == lastLoadoutBlock_) {
+        return;
+    }
+    lastLoadoutBlock_ = blockIndex;
+
+    int era = eraForDistance(fs_knl::CountryEconomy::campaignDistance(blockIndex));
+    if (era < 0 || era >= kEraCount) {
+        return;
+    }
+    const EraLoadout &loadout = kEraLoadouts[era];
+
+    // Drop the current gear before the managers are rebuilt: the agent items
+    // point at Weapon/Mod objects that the resets delete.
+    for (uint8_t a = 0; a < fs_knl::AgentManager::MAX_AGENT; a++) {
+        fs_knl::Agent *pAgent = agents().agent(a);
+        if (pAgent != nullptr) {
+            pAgent->destroyAllWeapons();
+            pAgent->clearSlots();
+        }
+    }
+
+    // Back to the start of the game, then "replay" the era's research.
+    weaponManager().reset();
+    mods().reset();
+    g_Session.researchManager().reset();
+
+    for (Weapon::WeaponType wt : kWeaponResearchOrder) {
+        if (eraHasWeapon(loadout, wt)) {
+            g_Session.researchManager().cheatCompleteWeapon(wt);
+        }
+    }
+    for (int t = 0; t < 6; t++) {
+        Mod::EModType mt = static_cast<Mod::EModType>(t);
+        if (loadout.mods[t] >= Mod::MOD_V2) {
+            g_Session.researchManager().cheatCompleteMod(mt, Mod::MOD_V2);
+        }
+        if (loadout.mods[t] >= Mod::MOD_V3) {
+            g_Session.researchManager().cheatCompleteMod(mt, Mod::MOD_V3);
+        }
+    }
+
+    // Seed one research in progress so the project is never idle: prefer the
+    // next weapon, fall back to the next mod (both are already at the era's
+    // frontier after the replay above).
+    SequenceModel *weaponSearches =
+        g_Session.researchManager().getAvailableWeaponsSearch();
+    SequenceModel *modSearches =
+        g_Session.researchManager().getAvailableModsSearch();
+    if (weaponSearches->size() > 0) {
+        g_Session.researchManager().start(
+            static_cast<fs_knl::Research *>(weaponSearches->getElement(0)));
+    } else if (modSearches->size() > 0) {
+        g_Session.researchManager().start(
+            static_cast<fs_knl::Research *>(modSearches->getElement(0)));
+    }
+
+    g_Session.setMoney(loadout.funds);
+
+    // Missions with a persuade objective cannot be finished without a
+    // Persuadatron, so add one on top of the era loadout.
+    bool needsPersuadatron = missionRequiresPersuadatron(blockIndex);
+
+    // Give every agent the era's default loadout.
+    for (uint8_t a = 0; a < fs_knl::AgentManager::MAX_AGENT; a++) {
+        fs_knl::Agent *pAgent = agents().agent(a);
+        if (pAgent == nullptr) {
+            continue;
+        }
+
+        for (int t = 0; t < 6; t++) {
+            pAgent->addMod(mods().getMod(static_cast<Mod::EModType>(t), loadout.mods[t]));
+        }
+        for (int i = 0; i < 8 && loadout.equipped[i] != Weapon::Unknown; i++) {
+            pAgent->addWeapon(fs_knl::WeaponInstance::createInstance(
+                weaponManager().getWeapon(loadout.equipped[i])));
+        }
+        if (needsPersuadatron && !pAgent->hasWeapon(Weapon::Persuadatron)) {
+            pAgent->addWeapon(fs_knl::WeaponInstance::createInstance(
+                weaponManager().getWeapon(Weapon::Persuadatron)));
         }
     }
 }

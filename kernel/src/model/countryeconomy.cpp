@@ -77,6 +77,80 @@ const int8_t CountryEconomy::kNeighbours[kCountryCount][8] = {
     { 43,  44,  -1,  -1,  -1,  -1,  -1,  -1},  // 49 Indonesia
 };
 
+bool CountryEconomy::canPlayCity(int country, const int8_t *owners,
+                                 const int *happiness, int8_t playerOwner,
+                                 bool cheatWorldmap) {
+    // `cheat_worldmap` (0x28d60): every city is playable.
+    if (cheatWorldmap) {
+        return true;
+    }
+    if (country < 0 || country >= kCountryCount || owners == nullptr || happiness == nullptr) {
+        return false;
+    }
+
+    // A player-owned, non-rebellious country is never playable: the original
+    // returns zero as soon as owner == player and happiness != 0xff.
+    if (owners[country] == playerOwner && happiness[country] < kRebelHappiness) {
+        return false;
+    }
+
+    // West Europe (the `data_5b071` byte == 1) is always playable.
+    if (country == kStartCountry) {
+        return true;
+    }
+
+    // A rebellious country is always playable.
+    if (happiness[country] >= kRebelHappiness) {
+        return true;
+    }
+
+    // Otherwise the country is playable when it neighbours any player-owned,
+    // non-rebellious country.
+    for (int c = 0; c < kCountryCount; c++) {
+        if (owners[c] != playerOwner || happiness[c] >= kRebelHappiness) {
+            continue;
+        }
+        for (int n = 0; n < 8; n++) {
+            if (kNeighbours[c][n] == country) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+int CountryEconomy::campaignDistance(int country) {
+    if (country < 0 || country >= kCountryCount) {
+        return -1;
+    }
+
+    int distance[kCountryCount];
+    for (int i = 0; i < kCountryCount; i++) {
+        distance[i] = -1;
+    }
+
+    int queue[kCountryCount];
+    int head = 0;
+    int tail = 0;
+    distance[kStartCountry] = 0;
+    queue[tail++] = kStartCountry;
+
+    while (head < tail) {
+        int c = queue[head++];
+        for (int n = 0; n < 8; n++) {
+            int neighbour = kNeighbours[c][n];
+            if (neighbour < 0 || neighbour >= kCountryCount || distance[neighbour] != -1) {
+                continue;
+            }
+            distance[neighbour] = distance[c] + 1;
+            queue[tail++] = neighbour;
+        }
+    }
+
+    return distance[country];
+}
+
 int CountryEconomy::taxRevenue(int population, int taxRate) {
     if (population < 0) {
         population = 0;

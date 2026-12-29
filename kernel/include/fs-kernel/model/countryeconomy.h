@@ -61,6 +61,49 @@ public:
     static const int8_t kNeighbours[kCountryCount][8];
 
     /*!
+     * Index of the country whose `data_5b071` byte is `1` (West Europe). The
+     * original `can_i_play_this_city` returns true for it unconditionally (as
+     * long as the player does not already own it in a peaceful state).
+     */
+    static constexpr int kStartCountry = 9;
+
+    //! Happiness at which a country counts as rebellious (port display
+    //! threshold, see `statusFromHappiness`).
+    static constexpr int kRebelHappiness = 0xfe;
+
+    /*!
+     * Original `can_i_play_this_city` (0x28d60): the only world-map
+     * playability gate. A country is playable when:
+     *  - the `cheat_worldmap` cheat is active; otherwise
+     *  - a player-owned, non-rebellious country is never playable (you cannot
+     *    replay a mission you already won); otherwise
+     *  - it is West Europe (`kStartCountry`); or
+     *  - it is itself rebellious; or
+     *  - it neighbours any player-owned, non-rebellious country.
+     *
+     * Nothing is stored: the result is re-derived from ownership and happiness
+     * every time it is needed.
+     * \param country The country index (0..49)
+     * \param owners Owner of every country (0 = player, 1..7 = enemy)
+     * \param happiness Mood of every country (lower is happier, 0xfe+ rebel)
+     * \param playerOwner The owner value that identifies the player (0)
+     * \param cheatWorldmap True when the world-map cheat is active
+     */
+    static bool canPlayCity(int country, const int8_t *owners,
+                            const int *happiness, int8_t playerOwner,
+                            bool cheatWorldmap);
+
+    /*!
+     * Shortest number of conquests needed to open `country`, following the
+     * neighbour lists the way `canPlayCity` does (a country becomes reachable
+     * when a player-owned country lists it, then expands through its own
+     * list). West Europe is 0. Returns -1 when the country is invalid or
+     * unreachable. This is the campaign-progression proxy used by the
+     * mission-loadout cheat: it needs no state and follows the real R14 graph.
+     */
+    static int campaignDistance(int country);
+
+    /*!
      * Original `GetRevenueFromCity` daily revenue:
      * `(population / 1'000'000) * 14 * taxRate / 10`.
      * \param population The country population

@@ -159,6 +159,10 @@ MapMenu::~MapMenu() {
  * the currently selected mission.
  */
 void MapMenu::handleBlockSelected() {
+    // Dynamic mission-loadout cheat: funds, research and gear follow the
+    // selected country. Idempotent for a given block.
+    g_gameCtrl.applyMissionLoadout();
+
     Block blk = g_Session.getBlock(g_Session.getSelectedBlockId());
 
     if (blk.status == BLK_FINISHED) {  // A mission is finished
