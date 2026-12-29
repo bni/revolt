@@ -40,11 +40,9 @@
 #include "fs-utils/log/log.h"
 
 #ifdef SYSTEM_SDL
-#ifdef _WIN32
-#undef main
-#else
 #include <SDL3/SDL_main.h>
-#endif
+#elif defined(_WIN32)
+#include <SDL3/SDL_main.h>
 #endif
 
 //#define CHEAP_LEAK_DETECTION
