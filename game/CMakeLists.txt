@@ -125,6 +125,14 @@ if (APPLE)
 	)
 
 elseif (WIN32)
+    # Use the GUI subsystem on Windows so double-clicking revolt.exe does not
+    # open a console window. Debug builds keep the console subsystem so the
+    # INFO/ERROR printf diagnostics (original-data / audio loading) stay
+    # visible. SDL3 supplies the matching WinMain/main entry point.
+    if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set_target_properties(revolt PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+
     # Embed the application icon in the executable's resources.
     set(ICON_PATH "${CMAKE_SOURCE_DIR}/resources/icons/sword.ico")
     configure_file(

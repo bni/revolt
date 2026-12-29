@@ -233,9 +233,11 @@ void BaseApp::waitForKeyPress() {
 
 void BaseApp::onQuitHandler([[maybe_unused]] QuitEvent *evt) {
     LOG(Log::k_FLG_INFO, "BaseApp", "onQuitHandler", ("Received Quit Evt : quitting"))
-    // SoundManager::getVolume() returns 0 when sound has been disabled from the
-    // command line, so saving it here would mute the game for the next runs.
-    if (!soundManager_.isSoundDisabled()) {
+    // getVolume() returns 0 when the sound system is unusable (no audio device,
+    // e.g. under RDP, or sound disabled on the command line), so only persist
+    // the volume when the audio device is actually available. Otherwise a single
+    // launch without audio would mute the game for every future run.
+    if (soundManager_.canUseAudio()) {
         context_->updateSoundVolume(soundManager_.getVolume());
     }
     running_ = false;

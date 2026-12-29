@@ -198,7 +198,7 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
     delete[] soundDataOri;
 }
 
-bool SoundManager::canUseAudio() {
+bool SoundManager::canUseAudio() const {
     return !disabled_ &&
             audio_ != nullptr &&
             audio_->isInitialized();

@@ -69,6 +69,8 @@ public:
     int getVolume();
     //! Returns true when sound has been disabled from the command line
     bool isSoundDisabled() const { return disabled_; }
+    //! Returns true when the audio device is available and the sound system can play
+    bool canUseAudio() const;
     //! Increase volume with the given percentage (0-100)
     int increaseVolume(int percentage = 10);
     //! Decrease volume with the given percentage (0-100)
@@ -83,7 +85,6 @@ protected:
     void loadSounds(SampleSet set);
 
     void loadSounds(const std::string &tabFile, const std::string &datFile, std::vector<std::unique_ptr<Sound>> &sounds);
-    bool canUseAudio();
 
 
     const int tabentry_startoffset_;
