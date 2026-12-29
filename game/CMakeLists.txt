@@ -77,6 +77,14 @@ add_executable (revolt MACOSX_BUNDLE ${SOURCES} ${HEADERS})
 
 target_link_libraries (revolt PRIVATE Revolt::Utils Revolt::Engine Revolt::Kernel)
 
+if (WIN32)
+    # A Windows GUI-subsystem executable is entered through WinMain, which
+    # SDL_main.h provides, so the game target needs SDL3's headers. SDL3 is
+    # only visible in this directory after an explicit find_package.
+    find_package (SDL3 CONFIG REQUIRED)
+    target_link_libraries (revolt PRIVATE SDL3::SDL3)
+endif ()
+
 # We only define an install target if we're doing a release build.
 if (APPLE)
     install (TARGETS revolt BUNDLE DESTINATION .)

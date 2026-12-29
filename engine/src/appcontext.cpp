@@ -76,7 +76,7 @@ void AppContext::readOrCreateUserConf() {
 
     if (confExist) {
         // Load file
-        FSINFO(Log::k_FLG_IO, "AppContext", "readOrCreateUserConf", ("Reading user configuration from existing file: %s", userConfFullpath.c_str()));
+        FSINFO(Log::k_FLG_IO, "AppContext", "readOrCreateUserConf", ("Reading user configuration from existing file: %s", userConfFullpath.string().c_str()));
         std::ifstream in( userConfFullpath );
 
         if( !in ) {
