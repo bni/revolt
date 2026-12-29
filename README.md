@@ -95,7 +95,7 @@ The file is created on first run.
 | `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
 | `sound_volume` | int 0–128 | `100` | Sound/music volume. |
 | `play_intro` | bool | `true` | Play the introduction. Set to `false` automatically after the first launch. |
-| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect (see [DATA.md](DATA.md)). |
+| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect. |
 
 ## Cheat codes
 

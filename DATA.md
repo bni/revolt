@@ -14,16 +14,16 @@ with this repository — you have to supply them yourself (for example from a
 
 Only one set of files can be used at a time.
 
-Syndicate Plus and Syndicate: American Revolt data files is what available when getting this game form GOG.
+Syndicate Plus and Syndicate: American Revolt data files are what you have when buying this game on GOG.
 
-### Syndicate
-The files are inside the DATA subdirectory.
+### Syndicate (floppy)
+The files are inside the `DATA` subdirectory.
 
 ### Syndicate Plus
-The files are inside the SYNDICAT/DATA subdirectory.
+The files are inside the `SYNDICAT/DATA` subdirectory.
 
 ### Syndicate: American Revolt
-The files are inside the DATADISK/DATA subdirectory.
+The files are inside the `DATADISK/DATA` subdirectory.
 
 ## Developer data files
 
