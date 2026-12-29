@@ -82,7 +82,11 @@ set(SOURCE_LIST
     )
 
 
-find_package (CLI11 REQUIRED)
+# CLI11::CLI11 is provided by FetchContent in the top-level CMakeLists; only
+# fall back to a system package when this directory is used on its own.
+if (NOT TARGET CLI11::CLI11)
+    find_package (CLI11 REQUIRED)
+endif ()
 
 # This is the main library for this directory
 add_library(fs_engine ${SOURCE_LIST} ${HEADER_LIST})

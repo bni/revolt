@@ -65,7 +65,7 @@
     git clone https://github.com/bni/revolt.git revolt
     cd revolt
     Set-ExecutionPolicy -Scope Process Bypass -Force
-    & .\scripts\build.ps1 -Clean
+    .\scripts\build.ps1 -Clean
 
     (Delete C:\Users\bni\Downloads\revolt first if it already exists.)
     data_plus/data_revolt are gitignored, so the clone has no original data:
