@@ -41,6 +41,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 #endif
 
 #ifdef __APPLE__
@@ -74,6 +75,23 @@ static std::string exeFolder() {
     if (pos != std::string::npos) tmp.erase(pos + 1);
     else tmp = ".";
     return tmp;
+}
+#elif !defined(__APPLE__)
+//! Returns the folder containing the running executable (empty -> ".").
+static std::string exeFolder() {
+#if defined(__linux__)
+    char buf[4096];
+    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len > 0) {
+        buf[len] = '\0';
+        std::string tmp(buf);
+        size_t pos = tmp.find_last_of('/');
+        if (pos != std::string::npos) {
+            return tmp.erase(pos + 1);
+        }
+    }
+#endif
+    return ".";
 }
 #endif
 
@@ -236,17 +254,21 @@ static bool getResourcePath(fs::path& resourcePath) {
 
     //! Resolve the Revolt asset root from the platform default.
     static void resolveDefaultRevoltDataFolder(fs::path& ourDataPath) {
-#ifdef _WIN32
-        // On Windows the default data is next to the executable.
-        ourDataPath = exeFolder();
-        ourDataPath /= "data";
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
         if (!getResourcePath(ourDataPath)) {
             FSERR(Log::k_FLG_GFX, "File", "resolveDefaultRevoltDataFolder", ("Unable to locate app bundle resources.\n"));
         }
 #else
-        // Under unix it's in the data directory.
-        ourDataPath = FS_DATA_DIR;
+        // The runtime data is deployed next to the executable (build tree,
+        // Windows and portable installs): <exe-dir>/data/{lang,ref,data}.
+        fs::path exeData = exeFolder();
+        exeData /= "data";
+        if (fs::is_directory(exeData)) {
+            ourDataPath = exeData;
+        } else {
+            // Fall back to the compiled-in location used by system installs.
+            ourDataPath = FS_DATA_DIR;
+        }
 #endif
     }
 
@@ -427,7 +449,7 @@ static bool getResourcePath(fs::path& resourcePath) {
                 ourDataPath_ = candidate;
             } else {
                 FSERR(Log::k_FLG_IO, "File", "setRevoltDataFolder",
-                    ("--data-dir must be an absolute path, ignoring: %s", path.c_str()));
+                    ("Revolt data folder must be an absolute path, ignoring: %s", path.c_str()));
                 resolveDefaultRevoltDataFolder(ourDataPath_);
             }
         } else {

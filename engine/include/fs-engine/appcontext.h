@@ -43,15 +43,17 @@ public:
     ~AppContext();
 
     //! Reads the user configuration and sets up data/save folders.
-    //! \param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
-    //! \param language Optional ISO language code override (from --language, e.g. "fr").
-    void readConfiguration(const std::string& dataDir, const std::string& language = std::string());
+    void readConfiguration();
 
     bool isFullScreen() { return fullscreen_; }
 
     bool isPlayIntro() { return playIntro_; }
 
-    bool isTestFiles() { return test_files_; }
+    //! Returns a raw string value from user.conf, or defaultValue if absent.
+    std::string getConfigValue(const std::string &key, const std::string &defaultValue = std::string()) const {
+        return userConf_.read(key, defaultValue);
+    }
+
     //! Return the sound volume parameter
     int getSoundVolume() { return soundVolume_; }
     //! Return the forced scale factor (0 = auto-calculate)
@@ -71,7 +73,7 @@ public:
 private:
     void readLanguage(const std::string& code);
     //! Reads (or creates) the per-user config file and applies its values.
-    void readOrCreateUserConf(const std::string& languageOverride);
+    void readOrCreateUserConf();
     //! Writes the in-memory user configuration back to disk.
     bool saveUserConf();
 
@@ -80,8 +82,6 @@ private:
     bool fullscreen_;
     /*! True means the intro will be played.*/
     bool playIntro_;
-    /*! True means data files will be verified.*/
-    bool test_files_;
     /*! Language file. */
     ConfigFile  *language_;
     FS_Lang curr_language_;

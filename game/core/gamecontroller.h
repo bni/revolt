@@ -106,8 +106,6 @@ private:
     void cheatWeaponsAndMods();
     void cheatEquipAllMods();
     void cheatAnyMission();
-    void cheatResurrectAgents();
-    void cheatOwnAllCountries();
     void cheatAccelerateTime();
     void cheatFemaleRecruits();
     void cheatEquipFancyWeapons();

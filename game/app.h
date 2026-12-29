@@ -94,6 +94,9 @@ protected:
     }
 
 private:
+    //! Activates each colon-separated cheat code in the given list.
+    void applyCheatCodes(const std::string &cheatCodes);
+
     /*! Controls the game logic. */
     std::unique_ptr<GameController> game_ctlr_;
     GameCliParam cliParam_;

@@ -52,22 +52,21 @@ AppContext::~AppContext() {
 
 /*!
  * Reads the user configuration and sets up the data and save folders.
- * @param dataDir Optional absolute path overriding the Revolt asset root (from --data-dir).
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readConfiguration(const std::string& dataDir, const std::string& language) {
+void AppContext::readConfiguration() {
     // Resolve the Revolt asset root first: the original data default and the
     // language file are relative to it.
-    fs_utl::File::setRevoltDataFolder(dataDir);
+    fs_utl::File::setRevoltDataFolder(std::string());
 
-    readOrCreateUserConf(language);
+    readOrCreateUserConf();
 }
 
 /** \brief
  * Reads (or creates) the per-user configuration file and applies its values.
  * @throw InitializationFailedException if any problem during reading config file
  */
-void AppContext::readOrCreateUserConf(const std::string& languageOverride) {
+void AppContext::readOrCreateUserConf() {
     if (!fs_utl::File::getOrCreateUserConfFolder()) {
         throw InitializationFailedException("Failed to create or read the user configuration folder");
     }
@@ -90,16 +89,11 @@ void AppContext::readOrCreateUserConf(const std::string& languageOverride) {
     // Fullscreen is default in this fork
     fullscreen_ = userConf_.read("fullscreen", true);
     playIntro_ = userConf_.read("play_intro", true);
-    test_files_ = userConf_.read("test_data", true);
     soundVolume_ = userConf_.read("sound_volume", 100);
     scaleFactor_ = userConf_.read("scale_factor", 0);
-    // Language is an ISO 639-1 code (en/fr/it/de/es). The command line wins
-    // over the config file; both fall back to English. Malformed values are
-    // handled by readLanguage().
-    std::string language = languageOverride;
-    if (language.empty()) {
-        language = userConf_.read("language", std::string("en"));
-    }
+    // Language is an ISO 639-1 code (en/fr/it/de/es). It falls back to
+    // English; malformed values are handled by readLanguage().
+    std::string language = userConf_.read("language", std::string("en"));
 
     std::string originalDataDir;
     userConf_.readInto(originalDataDir, "original_data_dir", std::string());
@@ -117,8 +111,8 @@ void AppContext::readOrCreateUserConf(const std::string& languageOverride) {
         userConf_.add("original_data_dir", std::string());
         userConf_.add("fullscreen", fullscreen_);
         userConf_.add("play_intro", playIntro_);
-        userConf_.add("test_data", test_files_);
         userConf_.add("language", language);
+        userConf_.add("cheat_codes", std::string());
         userConf_.add("sound_volume", soundVolume_);
         userConf_.add("scale_factor", scaleFactor_);
 

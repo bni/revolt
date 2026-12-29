@@ -54,11 +54,6 @@ public:
 
     std::string getLogMask() const { return logMask_; }
 
-    //! Optional absolute path to the Revolt asset root (--data-dir), empty for the platform default.
-    std::string getDataDir() const { return dataDir_; }
-
-    //! Optional ISO 639-1 language code override (--language), empty for config/default.
-    std::string getLanguage() const { return language_; }
 protected:
     virtual void addOptions([[maybe_unused]] CLI::App &app) {}
 
@@ -69,10 +64,6 @@ private:
     bool disableSound_;
     //! This variable stores the log mask to init log. By default we activate all logs
     std::string logMask_ = "ALL";
-    //! Override for the Revolt asset root (lang/, ref/ and original data).
-    std::string dataDir_;
-    //! Override for the UI language (--language), e.g. "en", "fr". Empty = use config/default.
-    std::string language_;
 };
 
 /*!

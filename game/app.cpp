@@ -79,19 +79,35 @@ bool App::doInitialize() {
     if (!game_ctlr_->initialize()) {
         return false;
     }
-    // setting the cheat codes
+
+    // Cheat codes can be persisted in user.conf under "cheat_codes"
+    // (colon-separated). The command line -c/--cheat overrides the config
+    // value for this run.
+    std::string cheatCodes = context_->getConfigValue("cheat_codes");
     if (cliParam_.hasCheatCodes()) {
-        std::string cheatCodes(cliParam_.getCheatCodes());
-        char *cheats = (char *)cheatCodes.c_str();
-        char *token = strtok(cheats, ":");
-        while ( token != nullptr ) {
-            LOG(Log::k_FLG_INFO, "Main", "main", ("Cheat code activated : %s", token))
-            game_ctlr_->setCheatCode(token);
-            token = strtok(nullptr, ":");
-        }
+        cheatCodes = cliParam_.getCheatCodes();
     }
+    applyCheatCodes(cheatCodes);
 
     return true;
+}
+
+/*!
+ * Activates each colon-separated cheat code in the given list.
+ * \param cheatCodes Colon-separated cheat codes (may be empty).
+ */
+void App::applyCheatCodes(const std::string &cheatCodes) {
+    if (cheatCodes.empty()) {
+        return;
+    }
+
+    std::string codes(cheatCodes);
+    char *token = strtok(codes.data(), ":");
+    while ( token != nullptr ) {
+        LOG(Log::k_FLG_INFO, "Main", "main", ("Cheat code activated : %s", token))
+        game_ctlr_->setCheatCode(token);
+        token = strtok(nullptr, ":");
+    }
 }
 
 /*!

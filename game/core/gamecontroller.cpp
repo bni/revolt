@@ -83,13 +83,14 @@ bool GameController::reset() {
  * Activate a cheat code with the given name. Possible
  * cheat codes are :
  * - DO IT AGAIN : Possibility to replay a completed mission
- * - NUK THEM : Enable all missions and resurrect dead agents
- * - OWN THEM : All countries belong to the user
+ * - NUK THEM : Enable all missions
  * - ROB A BANK : Puts $100 000 000 in funds
- * - TO THE TOP : Puts $100 000 000 in funds and activates all missions
- * - COOPER TEAM : $100 000 000 in funds, select any mission, all weapons
- *   and mods
- * - STACKED : $100 000 000 in funds, all weapons and mods
+ * - TO THE TOP : Puts $100 000 000 in funds, activates all missions and
+ *   unlocks all weapons and mods
+ * - COOPER TEAM : $100 000 000 in funds, select any mission, all weapons and
+ *   mods, and equips all mods plus the original weapon loadout
+ * - STACKED : $100 000 000 in funds, activates all missions, all weapons and
+ *   mods
  * - WATCH THE CLOCK : Accelerates time
  *
  * \param name The name of a cheat code.
@@ -101,13 +102,8 @@ void GameController::setCheatCode(const char *name) {
     if (!strcmp(name, "DO IT AGAIN"))
         cheatRepeatOrCompleteMission();
     else if (!strcmp(name, "NUK THEM")) {
-        // Select any mission, resurrect dead agents
+        // Select any mission
         cheatAnyMission();
-        cheatResurrectAgents();
-    }
-    else if (!strcmp(name, "OWN THEM")) {
-        // Own all countries
-        cheatOwnAllCountries();
     }
     else if (!strcmp(name, "ROB A BANK")) {
         // $100 000 000 in funds
@@ -121,15 +117,18 @@ void GameController::setCheatCode(const char *name) {
     }
     else if (!strcmp(name, "COOPER TEAM")) {
         // $100 000 000 in funds, select any mission, all weapons and mods
+        // (unlocked and equipped, as in the original)
         cheatFemaleRecruits();
         cheatFunds();
         cheatAnyMission();
+        cheatWeaponsAndMods();
         cheatEquipAllMods();
         cheatEquipFancyWeapons();
     }
     else if (!strcmp(name, "STACKED")) {
-        // All weapons and mods
+        // All missions, all weapons and mods
         cheatFunds();
+        cheatAnyMission();
         cheatWeaponsAndMods();
         cheatEquipAllMods();
         cheatEquipMiniguns();
@@ -411,14 +410,6 @@ void GameController::cheatAnyMission() {
     g_Session.cheatEnableAllMission();
 }
 
-void GameController::cheatResurrectAgents() {
-    // TODO: Implement cheatResurrectAgents()
-}
-
-void GameController::cheatOwnAllCountries() {
-    // TODO: Implement cheatOwnAllCountries()
-}
-
 void GameController::cheatAccelerateTime() {
     g_Session.currentTime().cheatAccelerateTime();
 }
@@ -434,24 +425,8 @@ void GameController::cheatEquipFancyWeapons() {
     for (uint8_t i = 0; i < fs_knl::AgentManager::MAX_AGENT; i++) {
         if (agents().agent(i)) {
         agents().agent(i)->destroyAllWeapons();
-#ifdef _DEBUG
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Minigun)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::TimeBomb)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::GaussGun)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Flamer)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Uzi)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Persuadatron)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::EnergyShield)));
-        agents().agent(i)->addWeapon(
-            fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Shotgun)));
-#else
+        // Original COOPER TEAM loadout: Minigun x2, Persuadatron, TimeBomb,
+        // EnergyShield x2 and Laser x2.
         agents().agent(i)->addWeapon(
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Minigun)));
         agents().agent(i)->addWeapon(
@@ -468,7 +443,6 @@ void GameController::cheatEquipFancyWeapons() {
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Laser)));
         agents().agent(i)->addWeapon(
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Laser)));
-#endif
         }
     }
 }
