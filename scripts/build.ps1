@@ -21,12 +21,25 @@
       * CLI11, utfcpp, CRC++ and libADLMIDI are downloaded by CMake FetchContent.
       * CMake is configured with Ninja and the project is built.
 
-    The original Syndicate data files are NOT needed to build. Revolt bundles
-    only its own lang/ and ref/ data and auto-detects a GOG install at runtime,
-    so no data_floppy/data_plus/data_revolt folder is required here.
+    The original Syndicate data files are NOT required to build. By default the
+    data_plus folder next to the repository is staged if present (the same
+    default as scripts/build.sh); if it is missing CMake only warns and the
+    executable is still produced. Revolt also auto-detects a GOG install at
+    runtime. Use -OriginalData to select data_floppy, data_revolt or an
+    absolute path instead.
 
 .PARAMETER BuildType
     CMake build type. Defaults to Release.
+
+.PARAMETER OriginalData
+    Which original Syndicate data set to stage: data_floppy, data_plus,
+    data_revolt, or an absolute path. Defaults to the FS_ORIGINAL_DATA
+    environment variable, or data_plus when that is not set - the same
+    default as scripts/build.sh on macOS and Linux.
+
+.PARAMETER BuildDir
+    Build directory, relative to the repository root (or an absolute path).
+    Defaults to build.
 
 .PARAMETER Clean
     Delete the build directory before configuring.
@@ -36,11 +49,37 @@
 
 .EXAMPLE
     .\scripts\build.ps1 -Clean -BuildType RelWithDebInfo
+
+.EXAMPLE
+    .\scripts\build.ps1 -OriginalData data_revolt
+
+    ------------------------------------------------------------------
+    QUICK START - build from a local clone
+    ------------------------------------------------------------------
+    Clone the repository onto local disk (much faster than copying it over
+    the shared folder). Do not build from a network/UNC path: cmd.exe
+    rejects a UNC working directory and Git cannot clone onto one. In an
+    ELEVATED PowerShell:
+
+    cd C:\Users\bni\Downloads
+    git clone https://github.com/bni/revolt.git revolt
+    cd revolt
+    Set-ExecutionPolicy -Scope Process Bypass -Force
+    & .\scripts\build.ps1 -Clean
+
+    (Delete C:\Users\bni\Downloads\revolt first if it already exists.)
+    data_plus/data_revolt are gitignored, so the clone has no original data:
+    CMake warns and the game still auto-detects a GOG install, or pass
+    -OriginalData <path> to stage one.
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'RelWithDebInfo', 'Debug')]
     [string]$BuildType = 'Release',
+
+    [string]$OriginalData,
+
+    [string]$BuildDir = 'build',
 
     [switch]$Clean
 )
@@ -107,6 +146,37 @@ build.ps1 must live in the <repository>\scripts\ folder of the Revolt
 repository, so that its parent contains CMakeLists.txt.
 "@
 }
+
+# ---------------------------------------------------------------------------
+# Configuration (mirrors scripts/build.sh; override through the environment)
+# ---------------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($OriginalData)) {
+    $envOriginalData = [Environment]::GetEnvironmentVariable('FS_ORIGINAL_DATA')
+    if ([string]::IsNullOrWhiteSpace($envOriginalData)) {
+        $OriginalData = 'data_plus'
+    } else {
+        $OriginalData = $envOriginalData
+    }
+}
+
+if ([System.IO.Path]::IsPathRooted($OriginalData)) {
+    $OriginalDataPath = $OriginalData
+} else {
+    $OriginalDataPath = Join-Path $root $OriginalData
+}
+if (-not (Test-Path -LiteralPath $OriginalDataPath)) {
+    Write-Host "    warning: original data '$OriginalData' not found at '$OriginalDataPath';" -ForegroundColor Yellow
+    Write-Host '             CMake will warn and build without bundled original data.' -ForegroundColor Yellow
+}
+
+if ([System.IO.Path]::IsPathRooted($BuildDir)) {
+    $buildDir = $BuildDir
+} else {
+    $buildDir = Join-Path $root $BuildDir
+}
+
+Write-Host "  Build dir : $buildDir"
+Write-Host "  Data set  : $OriginalData"
 
 # ---------------------------------------------------------------------------
 # 1. Git for Windows
@@ -339,8 +409,6 @@ Write-Ok 'SDL3 dependencies installed'
 # ---------------------------------------------------------------------------
 # 7. Configure and build
 # ---------------------------------------------------------------------------
-$buildDir = Join-Path $root 'build'
-
 if ($Clean -and (Test-Path -LiteralPath $buildDir)) {
     Write-Step "Cleaning $buildDir"
     Remove-Item -LiteralPath $buildDir -Recurse -Force
@@ -349,7 +417,7 @@ New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 $toolchain = Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
 
-Write-Step "Configuring CMake ($BuildType, Ninja)"
+Write-Step "Configuring CMake ($BuildType, Ninja, FS_ORIGINAL_DATA=$OriginalData)"
 $configureArgs = @(
     '-S', $root,
     '-B', $buildDir,
@@ -357,7 +425,8 @@ $configureArgs = @(
     "-DCMAKE_BUILD_TYPE=$BuildType",
     "-DCMAKE_MAKE_PROGRAM=$ninja",
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
-    "-DVCPKG_TARGET_TRIPLET=$triplet"
+    "-DVCPKG_TARGET_TRIPLET=$triplet",
+    "-DFS_ORIGINAL_DATA=$OriginalData"
 )
 & $cmake @configureArgs
 Assert-ExitCode 'CMake configure'
