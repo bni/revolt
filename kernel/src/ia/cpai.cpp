@@ -44,6 +44,16 @@ static void cpSelectBestWeapon(PedInstance *pPed) {
     pPed->selectShootingWeaponWithAmmo();
 }
 
+/*!
+ * Original `func_26c98` (the process_action 0x11 `choose_best_weapon` handler)
+ * resets the three IPA effect bytes (person+0x49/0x4d/0x51) to 0xff.
+ */
+static void cpBoostIpa(PedInstance *pPed) {
+    pPed->adrenaline().setEffect256(0xff);
+    pPed->intelligence().setEffect256(0xff);
+    pPed->perception().setEffect256(0xff);
+}
+
 static void cpSelectWeaponOfType(PedInstance *pPed, uint8_t originalType) {
     Weapon::WeaponType type = cpWeaponFromOriginal(originalType);
     if (type == Weapon::Unknown) {
@@ -210,6 +220,24 @@ void CPManager::doTurn(CPAgent &agent) {
         return;
     }
 
+    // Original CPDoTurn: a dying/dead ped is parked in status 5 and skipped
+    // (`testb $0x1,0xb(%ebp); movb $0x5,0x3(%ebx); jmp ...`). Without this the
+    // dead agent kept receiving a fresh follow order every turn and its corpse
+    // slid toward the target.
+    if (agent.pPed->isDead()) {
+        agent.status = 0x05;
+        return;
+    }
+
+    // Original InitAComputerPlayer (0x15660) leaves the CP agent with a
+    // wielded weapon (`person[0x44]`); the port only adds it to the inventory.
+    // Without a selection `selectedWeapon()` is null, `CPDoTurn` refills
+    // nothing and `CPFollowAndAttackTarget` can never fire -- the agent just
+    // walks. Pick the best loaded weapon when the agent is empty-handed.
+    if (agent.pPed->selectedWeapon() == nullptr) {
+        cpSelectBestWeapon(agent.pPed);
+    }
+
     // Original CPDoTurn: the wielded weapon is refilled to a quarter of its
     // magazine (weapon_max_ammo / 4) at the start of every turn.
     if (WeaponInstance *pWeapon = agent.pPed->selectedWeapon()) {
@@ -221,17 +249,33 @@ void CPManager::doTurn(CPAgent &agent) {
     // Pick the objective the agent's team may perform (CPGetObjective) and run
     // its setup (CPSetupNewObjective).
     int objIndex = objectives_.getObjective(agent);
+    // A slot with no objective type is not an objective: `CPGetObjective`
+    // accepts the first free slot it meets (its `CPCanAgentDoMission` never
+    // looks at the type), so on a level whose list holds unused zeroed slots
+    // (e.g. mission 1) it returns one of those. `CPSetupNewObjective` no-ops on
+    // an unknown type, so treat it as "no objective".
+    if (objIndex >= 0
+            && objectives_.objectiveAt(objIndex).type == kCPObjTypeUndefined) {
+        objIndex = -1;
+    }
+    if (objIndex < 0) {
+        // CPGetObjective fallback: when no listed objective is free it resets
+        // the agent's `cmdidx` to 0 and returns, and the next `CPDoTurn`
+        // executes `level__CPObjectives[0]` (the mission's default objective).
+        // Several levels (e.g. mission 1) only define that slot -- a type-3
+        // "attack the weakest player" entry -- so without this fallback their
+        // enemy agents get no objective at all and stand idle instead of
+        // reacting to a player who comes close.
+        if (objectives_.count() > 0
+                && objectives_.objectiveAt(0).type != kCPObjTypeUndefined) {
+            objIndex = 0;
+        }
+    }
     agent.scratch = static_cast<uint32_t>(objIndex);
     if (objIndex >= 0) {
         configureObjective(agent, objectives_.objectiveAt(objIndex));
         executeObjective(agent, objectives_.objectiveAt(objIndex));
     }
-
-    // There is no per-turn IPA boost: the original's `func_26c98` is the
-    // process_action 0x11 handler (`choose_best_weapon`), not an alertness
-    // boost. CP agents' capabilities come from their mods, which
-    // `init_computer_players` sets from `level__CPLvlInit` (see
-    // `initEnemyAgent` / `CPManager::setConfig`).
 }
 
 void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
@@ -244,17 +288,16 @@ void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
             break;
         case kCPObjType3: {
             // func_1667a: if a target was set, follow and attack it; otherwise
-            // the original picks the weakest player (`weakest_player`). The
-            // fallback only reacts once the player is within detection range,
-            // so an agent does not chase the player across the map from the
-            // start (it stands guard instead).
+            // the original picks the weakest player (`weakest_player`) and the
+            // following turn walks/attacks it. `weakest_player` has no range
+            // gate, so `CPFollowAndAttackTarget` (0x17300) walks up to the
+            // target when it is out of weapon range. (The shipped missions'
+            // neutral Perception makes `get_person_perception` return 0, so a
+            // detection-range gate here would stop the mission-1 enemy agents
+            // from ever reacting.)
             PedInstance *pTarget = resolvePed(agent.targetThingIdx);
             if (pTarget == nullptr) {
-                PedInstance *pWeakest = weakestPlayerAgent();
-                if (pWeakest != nullptr
-                        && agent.pPed->isCloseTo(pWeakest, agent.pPed->getDetectionRange())) {
-                    pTarget = pWeakest;
-                }
+                pTarget = weakestPlayerAgent();
             }
             if (pTarget != nullptr) {
                 followAndAttack(agent, pTarget, false);
@@ -295,11 +338,14 @@ void CPManager::executeObjective(CPAgent &agent, const CPObjective &objective) {
         case kCPObjType7: {
             // func_168c7: steer toward the nearest player, but only once the
             // player is within 0xf00 (3840); otherwise the agent stands guard.
-            // Gating on the agent's detection range keeps unmodded agents idle
-            // until the player is actually close.
+            // The original compares the raw `getrdist` to the fixed 0xf00, so
+            // the Perception-scaled detection range must not be used here: the
+            // shipped missions' neutral Perception makes it 0 and the agent
+            // would never react at all.
+            constexpr int kNearestPlayerRange = 0xf00;
             PedInstance *pTarget = closestPlayerAgent(agent.pPed);
             if (pTarget != nullptr
-                    && agent.pPed->isCloseTo(pTarget, agent.pPed->getDetectionRange())) {
+                    && agent.pPed->isCloseTo(pTarget, kNearestPlayerRange)) {
                 followAndAttack(agent, pTarget, false);
             }
             break;
@@ -494,7 +540,12 @@ void CPManager::followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persu
         } else {
             WorldPoint aim(pTarget->position());
             aim.z += pTarget->sizeZ() / 2;
-            pPed->addActionShootAt(aim, kShotAutonomous);
+            // Original CPShootPerson issues one `person_use_weapon` per CP turn;
+            // the aim gate (`weapons_time_in_use[type]`) opens for that many game
+            // loops. Bound the automatic burst to it instead of emptying the
+            // whole magazine (the magazine is refilled every CP turn anyway).
+            pPed->addActionShootAt(aim, kShotAutonomous,
+                pWeapon->getClass()->timeInUse());
         }
     } else if (!pPed->isCurrentActionOfType(Action::kActTypeFollow)
             && !pPed->isCurrentActionOfType(Action::kActTypeFollowToShoot)
@@ -787,6 +838,7 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
         case kCPActGroupBestWeapon:
         case kCPActGroupBestWeapon2:
             cpSelectBestWeapon(pPed);
+            cpBoostIpa(pPed);
             break;
         case kCPActGroupReloadWeapon:
             pPed->selectShootingWeaponWithAmmoIfEmptyHanded();

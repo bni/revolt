@@ -248,6 +248,7 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         mgr.setObjectives(std::move(objs));
 
         fs_knl::PedInstance ped(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
+        ped.setStartHealth(16, true);
         CPAgent agent;
         agent.status = 2;
         agent.pPed = &ped;
@@ -269,6 +270,7 @@ TEST_CASE( "CP turn manager", "[kernel][cpai]" ) {
         mgr.setObjectives(std::move(objs));
 
         fs_knl::PedInstance ped(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, false, 128);
+        ped.setStartHealth(16, true);
         CPAgent agent;
         agent.status = 2;
         agent.pPed = &ped;
@@ -584,6 +586,285 @@ TEST_CASE( "CP nearest-player objective stays idle until close", "[kernel][cpai]
 
         REQUIRE( pEnemy->isUsingWeapon() );
     }
+
+    SECTION( "a close player is engaged even at neutral Perception") {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(5, 2);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        // The shipped missions' peds are neutral, so the detection range is 0;
+        // the original func_168c7 uses the fixed 0xf00 instead.
+        pEnemy->initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
+        REQUIRE( pEnemy->getDetectionRange() == 0 );
+
+        runType7(scenario, pEnemy);
+
+        REQUIRE( pEnemy->isUsingWeapon() );
+    }
+}
+
+/*!
+ * Mission 1 declares no free objective other than index 0 (its default
+ * type-3 "attack the weakest player" entry). CPGetObjective skips that slot
+ * in its two passes, so `CPDoTurn` must fall back to it: otherwise the mission's
+ * enemy agents never receive an objective and stand idle when the player walks
+ * up to them. The reaction does not depend on the player's weapon, so it fires
+ * at an unarmed player as well.
+ */
+TEST_CASE( "CP default objective fallback", "[kernel][cpai]" ) {
+    auto runDefault = [](MissionScenario &scenario, PedInstance *pEnemy,
+                         uint8_t flags = 0x06) {
+        // CP-controlled so the per-ped hostile tick does not add its own fire.
+        pEnemy->setCPControlled(true);
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setMission(&scenario.mission());
+        mgr.setConfig(1, 1, 0, 0);
+        CPObjectiveList objs;
+        // Only the mission's default objective (index 0) is defined.
+        objs.objectiveAt(0).owner = kCPObjectiveAnyOwner;
+        objs.objectiveAt(0).type = fs_knl::kCPObjType3;
+        mgr.setObjectives(std::move(objs));
+        CPAgent agent;
+        agent.status = 2;
+        agent.team = 0;
+        agent.flags = flags;  // 0x02/0x04: shoot the human player's agents
+        agent.pPed = pEnemy;
+        mgr.setAgents({agent});
+        mgr.process();
+    };
+
+    SECTION( "an unarmed player in range is engaged through the default objective" ) {
+        MissionScenario scenario;
+        PedInstance *pPlayer = scenario.addPlayerAgent(4, 2);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        // The shipped missions' peds have neutral Perception (dependency ==
+        // effect), for which `get_person_perception` returns 0. The default
+        // objective must still pick a target: the original `weakest_player`
+        // has no detection-range gate.
+        pEnemy->initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
+        REQUIRE( pEnemy->getDetectionRange() == 0 );
+
+        runDefault(scenario, pEnemy);
+
+        // The type-3 fallback picks the weakest player (armed or not).
+        REQUIRE_FALSE( pPlayer->isArmed() );
+        REQUIRE( pEnemy->isUsingWeapon() );
+    }
+
+    SECTION( "mission 1 flags (0) and neutral Perception still make the agent walk at the player" ) {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(4, 2);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 30, 30);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        // Mission 1: level__CPFlags 0 and neutral IPA, so the agent can neither
+        // shoot the player's agents (`CPShouldIShootMyTarget`) nor see them
+        // (`get_person_perception` returns 0), but the default objective must
+        // still make it react by walking up to the weakest player.
+        pEnemy->initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
+
+        runDefault(scenario, pEnemy, 0x00);
+
+        REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+        REQUIRE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    }
+
+    SECTION( "the default objective is ignored when there is none" ) {
+        MissionScenario scenario;
+        scenario.addPlayerAgent(4, 2);
+        PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+        scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+
+        CPManager &mgr = scenario.mission().cpManager();
+        mgr.setMission(&scenario.mission());
+        mgr.setConfig(1, 1, 0, 0);
+        mgr.setObjectives(CPObjectiveList());
+        CPAgent agent;
+        agent.status = 2;
+        agent.team = 0;
+        agent.flags = 0x06;
+        agent.pPed = pEnemy;
+        mgr.setAgents({agent});
+        mgr.process();
+
+        REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+    }
+}
+
+/*!
+ * Original `CPDoTurn` parks a dead agent in status 0x05 and returns. Without
+ * that the CP AI kept issuing a follow order every turn and the corpse slid
+ * toward the target.
+ */
+TEST_CASE( "CP dead agent is parked", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(4, 2);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 30, 30);
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+    pEnemy->setHealth(-1);
+    REQUIRE( pEnemy->isDead() );
+
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setMission(&scenario.mission());
+    mgr.setConfig(1, 1, 0, 0);
+    CPObjectiveList objs;
+    objs.objectiveAt(0).owner = kCPObjectiveAnyOwner;
+    objs.objectiveAt(0).type = fs_knl::kCPObjType3;
+    mgr.setObjectives(std::move(objs));
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.flags = 0x06;
+    agent.pPed = pEnemy;
+    mgr.setAgents({agent});
+    mgr.process();
+
+    REQUIRE( mgr.agents()[0].status == 0x05 );
+    REQUIRE_FALSE( pEnemy->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+}
+
+/*!
+ * `func_26c98` (the process_action 0x11 `choose_best_weapon` handler) resets
+ * the three IPA effect bytes to 0xff. This is the player's both-button command /
+ * the CP BestWeapon bridge -- there is no automatic per-turn IPA boost.
+ */
+TEST_CASE( "a BestWeapon step resets the three IPA effects", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+    pEnemy->adrenaline().setEffect256(0x10);
+    pEnemy->intelligence().setEffect256(0x20);
+    pEnemy->perception().setEffect256(0x30);
+
+    CPObjective obj;
+    obj.owner = kCPObjectiveAnyOwner;
+    obj.type = fs_knl::kCPObjTypeGoto;
+    obj.stepType = fs_knl::kCPActBestWeapon;
+    runCPTurn(scenario, pEnemy, obj);
+
+    REQUIRE( pEnemy->adrenaline().effect256() == 0xff );
+    REQUIRE( pEnemy->intelligence().effect256() == 0xff );
+    REQUIRE( pEnemy->perception().effect256() == 0xff );
+}
+
+/*!
+ * `Mission::start` only adds the enemy agent's weapon to its inventory; the
+ * original `InitAComputerPlayer` also wields it. `CPFollowAndAttackTarget`
+ * reads `selectedWeapon()`, so an unselected weapon made the agent walk up to
+ * the player but never fire.
+ */
+TEST_CASE( "CP agent wields a weapon to fire", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(4, 2);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+    // CP-controlled so the per-ped hostile tick does not add its own fire.
+    pEnemy->setCPControlled(true);
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+    // The inventory holds the pistol but nothing is in hand.
+    pEnemy->deselectWeapon();
+    REQUIRE( pEnemy->selectedWeapon() == nullptr );
+
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setMission(&scenario.mission());
+    mgr.setConfig(1, 1, 0, 0);
+    CPObjectiveList objs;
+    objs.objectiveAt(0).owner = kCPObjectiveAnyOwner;
+    objs.objectiveAt(0).type = fs_knl::kCPObjType3;
+    mgr.setObjectives(std::move(objs));
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.flags = 0x06;
+    agent.pPed = pEnemy;
+    mgr.setAgents({agent});
+    mgr.process();
+
+    REQUIRE( pEnemy->selectedWeapon() != nullptr );
+    REQUIRE( pEnemy->isUsingWeapon() );
+}
+
+/*!
+ * When the last player agent dies the CP agent must stop its automatic burst
+ * instead of emptying the magazine (refilled each turn) at the corpse.
+ */
+TEST_CASE( "CP stops firing when the player dies", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    PedInstance *pPlayer = scenario.addPlayerAgent(3, 2);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+    // CP-controlled so the per-ped hostile tick does not add its own fire.
+    pEnemy->setCPControlled(true);
+    fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pEnemy, fs_knl::Weapon::Uzi);
+
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setMission(&scenario.mission());
+    mgr.setConfig(1, 1, 0, 0);
+    CPObjectiveList objs;
+    objs.objectiveAt(0).owner = kCPObjectiveAnyOwner;
+    objs.objectiveAt(0).type = fs_knl::kCPObjType3;
+    mgr.setObjectives(std::move(objs));
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.flags = 0x06;
+    agent.pPed = pEnemy;
+    mgr.setAgents({agent});
+    mgr.process();
+    REQUIRE( pEnemy->isUsingWeapon() );
+
+    // Let the aim-gate-capped burst finish (2 triggers for the Uzi).
+    scenario.advance(5 * MissionScenario::kTickDuration);
+
+    pPlayer->setHealth(-1);
+    REQUIRE( pPlayer->isDead() );
+    // No living player: the CP turn picks no target and does not start another
+    // burst, so the corpse is no longer fired at (the per-turn ammo refill still
+    // runs, so check the fire state, not the ammo).
+    scenario.advance(6 * MissionScenario::kTickDuration);
+    REQUIRE_FALSE( pEnemy->isUsingWeapon() );
+}
+
+/*!
+ * `level_failed`/`level_complete` latch `byte_60AFC`, after which the world
+ * passes stop. Without the guard the CP kept refilling and firing after the
+ * mission was lost.
+ */
+TEST_CASE( "a finished mission stops simulating", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(4, 2);
+    scenario.addPed(PedInstance::kPedTypeAgent, 30, 30);
+
+    scenario.mission().endWithStatus(fs_knl::Mission::kMissionStatusFailed);
+    uint32_t before = scenario.mission().cpManager().processTimer();
+    scenario.advance(10 * MissionScenario::kTickDuration);
+    REQUIRE( scenario.mission().cpManager().processTimer() == before );
+}
+
+/*!
+ * `CPShootPerson` opens the aim gate (person[0x46] = weapons_time_in_use[type])
+ * for one `person_use_weapon` per CP turn. The port's automatic action is
+ * unbounded by default (the player's GUARD_AREA behaviour re-engages every
+ * loop); the CP bridge must cap it so an automatic weapon does not dump the
+ * whole magazine each turn.
+ */
+TEST_CASE( "an automatic burst can be capped to the aim gate", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    // Player agents must be the first peds of the mission.
+    PedInstance *pTarget = scenario.addPlayerAgent(12, 10);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    // CP-controlled so the per-ped hostile tick does not add its own fire.
+    pEnemy->setCPControlled(true);
+    fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pEnemy, fs_knl::Weapon::Uzi);
+    int cap = pUzi->getClass()->timeInUse();
+    REQUIRE( cap > 1 );
+    int fullAmmo = pUzi->ammoRemaining();
+
+    pEnemy->addActionShootAt(fs_knl::WorldPoint(pTarget->position()),
+        fs_knl::kShotAutonomous, cap);
+    scenario.advance(4 * MissionScenario::kTickDuration);
+
+    // At most the aim gate worth of triggers, not the whole magazine.
+    REQUIRE( pUzi->ammoRemaining() >= fullAmmo - cap );
+    REQUIRE( pUzi->ammoRemaining() > 0 );
 }
 
 TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {

@@ -943,16 +943,6 @@ public:
 protected:
     void doStart(Mission *pMission, PedInstance *pPed) override;
     bool doExecute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
-
-
-    //! The different phase of being hit by bullet
-    enum RecoilPhase {
-        kRecoilPhaseRecoil,
-        kRecoilPhaseDying
-    };
-
-    //! Keep track of current phase
-    RecoilPhase phase_;
 };
 
 /*!
@@ -1095,8 +1085,12 @@ public:
      * @param aimedAt Where to shoot
      * @param pWeapon The weapon to use
      * @param kind Kind of the burst, which sets the delay before the next shot
+     * @param maxShots Maximum number of triggers before the burst stops, 0 for
+     * an unbounded burst (the player's autonomous GUARD_AREA fire, which
+     * re-engages every loop)
      */
-    AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind);
+    AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind,
+            int maxShots = 0);
 
     bool execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) override;
     /*!
@@ -1113,6 +1107,10 @@ public:
 protected:
     //! True if stop was requested before the action started
     bool stopRequested_;
+    //! Triggers before the burst stops (0 = unbounded, the GUARD_AREA cadence)
+    int maxShots_;
+    //! Triggers fired so far
+    int shotsFired_;
 };
 
 /*!

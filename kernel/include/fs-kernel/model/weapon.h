@@ -133,10 +133,11 @@ public:
     int originalWeight() { return kOriginalWeights[type_ + 1]; }
     /*!
      * @brief The original `weapons_time_in_use[type]`: the `person[0x46]`
-     * lockout set by `weapon_time_in_use` (0x39ff0) when the weapon is used
-     * (2 ticks, 3 for the LongRange rifle).
+     * lockout set by `weapon_time_in_use` (0x39ff0) when the weapon is used.
+     * `weapon_time_in_use` indexes the table by the weapon's raw type
+     * (`thing[0x19]` = port `WeaponType + 1`), so the table is not shifted.
      */
-    int timeInUse() { return kTimeInUse[type_]; }
+    int timeInUse() { return kTimeInUse[type_ + 1]; }
 
     /*!
      * @brief The original `fatal_weapon` danger rating (`data_5a686`, via

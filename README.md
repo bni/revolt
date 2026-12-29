@@ -45,7 +45,7 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * Mouse wheel: raise or lower the Adrenaline, Perception and Intelligence
    levels of all selected agents.
  * Page Up / Page Down: increase or decrease the display scale (1x-5x, capped
-   so the in-game HUD stays fully visible). This is not saved.
+   so the in-game HUD stays fully visible).
  * P: pause the game.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
@@ -96,11 +96,11 @@ The file is created on first run.
 
 | Option | Argument | Description |
 | --- | --- | --- |
-| `-n`, `--nosound` | — | Disable sound and music for this run. |
-| `-m`, `--mission` | `<id>` | Start directly on the given mission (1–50), skipping menus. Development use. |
-| `-c`, `--cheat` | `<codes>` | Colon-separated cheat codes (e.g. `-c "STACKED:DO IT AGAIN"`). Overrides `cheat_codes` from `user.conf` for this run. |
-| `-l`, `--log` | `<flag>` | Log flags separated by `:`. **Debug builds only** (`-D_DEBUG`), because the logging macros are compiled out in release. |
-| `-h`, `--help` | — | Show help and exit. Provided automatically by CLI11. |
+| `-n`, `--nosound` | — | Disable sound and music. |
+| `-m`, `--mission` | `<id>` | Start directly on the given mission (1–50). |
+| `-c`, `--cheat` | `<codes>` | Colon-separated cheat codes (e.g. `-c "STACKED:DO IT AGAIN"`). |
+| `-l`, `--log` | `<flag>` | Log flags separated by `:`. **Debug builds only**. |
+| `-h`, `--help` | — | Show help and exit. |
 
 ### `user.conf` settings
 
@@ -109,10 +109,10 @@ The file is created on first run.
 | `fullscreen` | bool | `true` | Run in fullscreen mode. |
 | `scale_factor` | int | `0` | Forced integer pixel scale; `0` picks a factor from the screen resolution. |
 | `language` | `en`, `fr`, `it`, `de`, `es` | `en` | UI language. |
-| `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch. Overridden by `-c`/`--cheat`. |
+| `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
 | `sound_volume` | int 0–128 | `100` | Sound/music volume. |
 | `play_intro` | bool | `true` | Play the introduction. Set to `false` automatically after the first launch. |
-| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect (see "Data files"). |
+| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect. |
 
 ## Cheat codes
 
@@ -122,9 +122,9 @@ The file is created on first run.
 | `NUK THEM` | Unlock all missions. | — | Yes |
 | `ROB A BANK` | Add $100,000,000 to funds. | — | Yes |
 | `TO THE TOP` | Funds, all missions, all weapons and mods unlocked. | — | Yes |
-| `COOPER TEAM` | Funds, all missions, all weapons and mods unlocked, female recruits. | All six V3 mods + fancy weapon set. | Yes |
+| `COOPER TEAM` | Funds, all missions, all weapons and mods unlocked, female recruits. | All V3 mods + fancy weapon set. | Yes |
 | `WATCH THE CLOCK` | Accelerate time (faster research). | — | Yes |
-| `STACKED` | Funds, all missions, all weapons and mods unlocked. | All six V3 mods + Minigun + MediKit. | No — Revolt addition |
+| `STACKED` | Funds, all missions, all weapons and mods unlocked. | All V3 mods + Minigun + MediKit. | No |
 
 ## Build dependencies
 
@@ -153,6 +153,7 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
+* Pre select all agents on mission start.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Use original savegame format, so we can open saves from the original DOS game.
 * Building in Visual Studio on Windows.

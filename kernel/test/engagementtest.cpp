@@ -485,11 +485,53 @@ TEST_CASE( "A dead ped stays down", "[kernel][scenario][engagement]" ) {
     scenario.advance(5000);
 
     // The state dispatcher must not re-install a movement action once the fall
-    // animation is over, otherwise the corpse stands up again.
+    // animation is over, otherwise the corpse stands up again. The dying (fall)
+    // animation holds its last frame, which is the dead pose.
     REQUIRE( pPed->isDead() );
     REQUIRE_FALSE( pPed->isState(fs_knl::kPedActionStateWalking) );
     REQUIRE_FALSE( pPed->isState(fs_knl::kPedActionStateStanding) );
-    REQUIRE( pPed->currentAnimationBase() == 206 );
+    REQUIRE( pPed->currentAnimationBase() == 205 );
+}
+
+TEST_CASE( "a ped killed during a hit reaction falls once", "[kernel][scenario][ped]" ) {
+    MissionScenario scenario;
+    // A police uses base 0x341, so its death animations are the real ones:
+    // hit = 0x341+193, dying (fall, ends on the dead pose) = 0x341+205.
+    PedInstance *pPed = scenario.addPed(PedInstance::kPedTypePolice, 5, 5);
+    pPed->setAnimations(0x341);
+    pPed->setStartHealth(1, true);
+    PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 5);
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
+
+    // The first shot starts the hit reaction; its damage is applied once the
+    // flinch is over, so the ped is still alive here.
+    scenario.hit(pPed, pShooter);
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( pPed->isState(fs_knl::kPedActionStateHit) );
+    REQUIRE_FALSE( pPed->isDead() );
+
+    // A burst lands one more projectile while the ped is still flinching: this
+    // one is lethal and is applied at once.
+    scenario.hit(pPed, pShooter);
+    REQUIRE( pPed->isDead() );
+
+    // The death must play exactly one fall, which then holds the dead pose.
+    // Before the fix the hit reaction replayed the fall after the corpse was
+    // laid down, so it briefly stood up before falling again: the animation
+    // left the fall for the hit or standing animation.
+    bool sawFall = false;
+    for (int i = 0; i < 30; i++) {
+        const uint16_t anim = pPed->currentAnimationBase();
+        if (sawFall) {
+            REQUIRE( anim == 0x341 + 205 );
+        }
+        if (anim == 0x341 + 205) {
+            sawFall = true;
+        }
+        scenario.advance(MissionScenario::kTickDuration);
+    }
+    REQUIRE( sawFall );
+    REQUIRE( pPed->currentAnimationBase() == 0x341 + 205 );
 }
 
 TEST_CASE( "an armed police that engaged keeps its death animation", "[kernel][scenario][ped]" ) {
@@ -513,14 +555,14 @@ TEST_CASE( "an armed police that engaged keeps its death animation", "[kernel][s
     scenario.advance(5000);
 
     REQUIRE( pPolice->isDead() );
-    REQUIRE( pPolice->currentAnimationBase() == 0x341 + 206 );
+    REQUIRE( pPolice->currentAnimationBase() == 0x341 + 205 );
 }
 
 TEST_CASE( "a police corpse never falls back to the standing animation", "[kernel][scenario][ped]" ) {
     MissionScenario scenario;
     struct Case { fs_knl::Weapon::WeaponType type; uint16_t expectedBase; bool drawable; };
     const Case cases[] = {
-        {fs_knl::Weapon::Pistol, 0x341 + 206, true},   // normal death
+        {fs_knl::Weapon::Pistol, 0x341 + 205, true},   // normal death
         {fs_knl::Weapon::GaussGun, 828, true},          // dead burn
         {fs_knl::Weapon::Flamer, 828, true},            // dead burn
         {fs_knl::Weapon::Laser, 0x341 + 197, false},    // vaporized (drawable off)

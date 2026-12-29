@@ -1354,7 +1354,6 @@ void RecoilHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *p
     // Change direction due to impact
     pPed->setDirectionTowardPosition(damage_.originLocW);
     pPed->playHitAnimation();
-    phase_ = kRecoilPhaseRecoil;
     waitForAnimation();
 }
 
@@ -1366,19 +1365,15 @@ void RecoilHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *p
  */
 bool RecoilHitAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     if (isRunning()) {
-        if (phase_ == kRecoilPhaseRecoil) {
-            if (pPed->takeDamage(damage_)) {
-                pPed->playDyingAnimation();
-                phase_ = kRecoilPhaseDying;
-                waitForAnimation();
-            } else {
-                pPed->leaveState(kPedActionStateHit);
-                setSucceeded();
-            }
-        } else if (phase_ == kRecoilPhaseDying) {
+        if (pPed->takeDamage(damage_)) {
+            // Lethal: handleDeath() plays the fall exactly once. It is
+            // idempotent, so a ped already killed by another projectile while
+            // flinching keeps the animation it has instead of replaying it.
             pPed->handleDeath(damage_);
-            setSucceeded();
+        } else {
+            pPed->leaveState(kPedActionStateHit);
         }
+        setSucceeded();
     }
     return true;
 }
@@ -1624,8 +1619,10 @@ void ShootAction::fillDamageDesc(PedInstance *pShooter,
     }
 }
 
-AutomaticShootAction::AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon, ShotKind kind) :
-        ShootAction(aimedAt, pWeapon, kind), stopRequested_(false)
+AutomaticShootAction::AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon,
+        ShotKind kind, int maxShots) :
+        ShootAction(aimedAt, pWeapon, kind), stopRequested_(false),
+        maxShots_(maxShots), shotsFired_(0)
 {
 }
 
@@ -1657,8 +1654,9 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             fillDamageDesc(pPed, pWeapon_, dmg);
             pWeapon_->playSound();
             pWeapon_->fire(pMission, dmg, elapsed);
+            ++shotsFired_;
 
-            if (stopRequested_) {
+            if (stopRequested_ || (maxShots_ > 0 && shotsFired_ >= maxShots_)) {
                 stop();
             }
         }
@@ -1683,7 +1681,16 @@ void AutomaticShootAction::stop() {
         // A short click may be released before the first shot
         stopRequested_ = true;
     } else if (status_ == kActStatusRunning) {
-        PedInstance *pPed = pWeapon_->owner();
+        // The owner may already be gone: a ped that dies drops its weapons
+        // (`dropAllWeapons` -> `removeWeapon` -> `setOwner(nullptr)`), and the
+        // dead shooter's action is reaped on the next tick. `execute()` also
+        // calls this when the shooter is dead, so guard against the cleared
+        // owner instead of dereferencing null.
+        PedInstance *pPed = pWeapon_ != nullptr ? pWeapon_->owner() : nullptr;
+        if (pPed == nullptr) {
+            setSucceeded();
+            return;
+        }
         // The bursts of the peds it has persuaded end with its own
         pPed->stopPersuadedPedsShooting();
         // Shooting animation is finished

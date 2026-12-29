@@ -1008,6 +1008,15 @@ void PedInstance::handleSelectedWeaponHasNoAmmo() {
  * - weapon is usable (ie a shooting weapon or a medikit)
  */
 bool PedInstance::canAddUseWeaponAction(WeaponInstance *pWeapon) {
+    // A ped reacting to a hit (or dying) must not start a new weapon action:
+    // the action's state entry re-plays the standing/firing animation over the
+    // hit/death animation, so the corpse briefly stood up before falling again.
+    // (The original's HIT_BY_*/FLY_BACK/DYING states carry the death flags that
+    // `can_i_use_weapon` checks.)
+    if (isDead() || isState(kPedActionStateHit)) {
+        return false;
+    }
+
     if (currentAction_ != nullptr && currentAction_->isExclusive()) {
         return false;
     }
@@ -1349,8 +1358,9 @@ bool PedInstance::canSelectWeapon(WeaponInstance *pNewWeapon) {
  * \param wi The deselected weapon
  */
 void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
-    // Dropping the corpse's weapons must not restore the standing animation.
-    if (isDead()) {
+    // Dropping the corpse's weapons (or a weapon change while reacting to a hit)
+    // must not restore the standing animation.
+    if (isDead() || isState(kPedActionStateHit)) {
         return;
     }
     if (wi->isInstanceOf(Weapon::Persuadatron)) {
@@ -1369,7 +1379,9 @@ void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
  * \param previousWeapon The previous selected weapon (can be null if no weapon was selected)
  */
 void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * previousWeapon) {
-    if (isDead()) {
+    // Selecting a weapon during a hit/death reaction must not re-play the
+    // standing/shooting animation over the hit/death animation.
+    if (isDead() || isState(kPedActionStateHit)) {
         return;
     }
     switch(wi->getClass()->getType()) {
@@ -1623,17 +1635,23 @@ int PedInstance::rollBulletPenetration(int projectiles) const {
  * @param damage The damage that caused the death 
  */
 void PedInstance::handleDeath(const DamageToInflict &damage) {
+    // A death is handled exactly once: a burst can land several lethal projectiles
+    // (one while the flinch reaction is still running). Running this again would
+    // restart the death animation, so the corpse briefly stood up before falling
+    // again.
+    if (deathHandled_) {
+        return;
+    }
+    deathHandled_ = true;
+
     clearDestination();
     
     switch (damage.dtype) {
         case kDmgTypeBullet:
             dropAllWeapons();
-            if (damage.d_owner == this) {
-                // It's a suicide by bullet so fall down
-                playDyingAnimation();
-            } else {
-                playDeadAnimation();
-            }
+            // The dying animation is the fall; it is single-shot and its last
+            // frame is the dead pose, so the corpse holds it.
+            playDyingAnimation();
             break;
         case kDmgTypeLaser:
             if (is_our_) {
@@ -1662,9 +1680,9 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
             break;
         case kDmgTypeCollision:
             // Hit by a vehicle (fn_S_PERSON_HIT_BY_VEHICLE 0x32f60): the ped is
-            // flown back and dies with the normal death animation.
+            // flown back and dies with the normal death (fall) animation.
             dropAllWeapons();
-            playDeadAnimation();
+            playDyingAnimation();
             break;
         default:
             FSERR(Log::k_FLG_GAME, "PedInstance", "handleDeath", ("Unhandled damage type: %d\n", damage.dtype))

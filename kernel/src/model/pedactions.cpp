@@ -476,7 +476,8 @@ void PedInstance::insertHitAction(DamageToInflict &d) {
  * \return kShootActionNotAdded if no action (see canAddUseWeaponAction()),
  *
  */
-uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind) {
+uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind,
+        int maxBurstShots) {
     if (kind == kShotOrdered && isFiringAutonomously()) {
         // A player's order to fire interrupts autonomous fire at once: the shot fired
         // on its own becomes an ordered one, and the weapon still has to reload
@@ -492,7 +493,7 @@ uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind
         adjustAimedPtWithRangeAndAccuracy(pWeapon->getClass(), &adjAimedLocW);
 
         if (pWeapon->getClass()->isAutomatic()) {
-            pUseWeaponAction_ = new AutomaticShootAction(adjAimedLocW, pWeapon, kind);
+            pUseWeaponAction_ = new AutomaticShootAction(adjAimedLocW, pWeapon, kind, maxBurstShots);
             res = ShootAction::kShootActionAutomaticShoot;
         } else {
             pUseWeaponAction_ = new ShootAction(adjAimedLocW, pWeapon, kind);

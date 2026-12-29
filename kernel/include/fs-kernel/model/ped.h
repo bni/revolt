@@ -466,7 +466,8 @@ public:
      * @param kind Kind of the shot, which sets the delay before the next one
      * @return kShootActionNotAdded if no action was added, else the type of shot
      */
-    uint8_t addActionShootAt(const WorldPoint &aimedPt, ShotKind kind = kShotOrdered);
+    uint8_t addActionShootAt(const WorldPoint &aimedPt, ShotKind kind = kShotOrdered,
+            int maxBurstShots = 0);
     //! Adds action to use medikit
     void addActionUseMedikit(WeaponInstance *pMedikit);
     //! Adds action to use Energy Shield
@@ -1019,6 +1020,9 @@ protected:
     PedAnimations animations_;
     //! State of the ped
     PedActionState state_;
+    //! Set once handleDeath() ran, so a death is handled (and animated) exactly
+    //! once even when several lethal projectiles land in the same reaction.
+    bool deathHandled_ = false;
     //! Id of the group the ped fights for; a persuaded ped takes its owner's
     uint32_t obj_group_id_;
     

@@ -243,6 +243,33 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
         // and the agent is ready to shoot again
         REQUIRE_FALSE( agent.isUsingWeapon() );
     }
+
+    SECTION( "the burst stops safely when the shooter's weapon was dropped on death") {
+        REQUIRE( agent.addActionShootAt(target) == fs_knl::ShootAction::kShootActionAutomaticShoot );
+        // Fire once so the action is running.
+        agent.executeUseWeaponAction(16, &mission);
+
+        // The shooter dies and its weapon is dropped: `removeWeapon` clears the
+        // weapon owner. The action is reaped on the next tick and used to
+        // dereference the null owner (`stopPersuadedPedsShooting`).
+        agent.setHealth(0);
+        REQUIRE( agent.isDead() );
+        agent.removeWeapon(&uzi);
+        REQUIRE( uzi.owner() == nullptr );
+
+        agent.executeUseWeaponAction(16, &mission);
+        REQUIRE_FALSE( agent.isUsingWeapon() );
+    }
+
+    SECTION( "a ped in a hit reaction cannot start a new weapon action") {
+        // `HIT_BY_*`/`FLY_BACK`/`DYING` prevent `person_use_weapon`: otherwise
+        // the new action's state entry re-plays the standing/firing animation
+        // over the hit/death animation and the corpse briefly stands up.
+        agent.goToState(fs_knl::kPedActionStateHit, true);
+        REQUIRE_FALSE( agent.canAddUseWeaponAction() );
+        REQUIRE( agent.addActionShootAt(target) ==
+            fs_knl::ShootAction::kShootActionNotAdded );
+    }
 }
 
 TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {

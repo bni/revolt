@@ -338,6 +338,15 @@ void Mission::start(WeaponManager& weaponMgr) {
  * @param diff 
  */
 void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
+    // Original `level_failed` (0x104c0) / `level_complete` (0x10510) latch
+    // `byte_60AFC` (bit 0x4 / 0x2), after which the main loop stops running the
+    // world passes. Without this the people/CP simulation kept going after the
+    // mission was over: the enemy agents kept refilling and firing their
+    // automatic weapons at the player's corpse forever.
+    if (status_ != kMissionStatusRunning) {
+        return;
+    }
+
     buildDynamicSpatialGrid();
 
     // Player orders are packetised and executed once per tick (original
