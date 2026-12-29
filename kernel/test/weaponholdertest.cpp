@@ -175,6 +175,32 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
         REQUIRE( holder.selectBestShootingWeaponForDistance(3000) == &gauss );
     }
 
+    SECTION( "Auto-draw uses the original choose_best_weapon preference") {
+        // Auto-draw (selectShootingWeaponWithAmmo) must use choose_best_weapon,
+        // not the removed FreeSynd rank. The Shotgun and the LongRange tie at
+        // preference 5, so the later weapon in the inventory wins (the original
+        // `choose_best_weapon` sets its preference when `best <= preference`).
+        fs_knl::Weapon shotgunClass(fs_knl::Weapon::Shotgun);
+        fs_knl::Weapon longRangeClass(fs_knl::Weapon::LongRange);
+        fs_knl::WeaponInstance shotgun(&shotgunClass, 30, nullptr);
+        fs_knl::WeaponInstance longRange(&longRangeClass, 31, nullptr);
+
+        // LongRange first, Shotgun last: the tie goes to the Shotgun.
+        holder.addWeapon(&longRange);
+        holder.addWeapon(&shotgun);
+        holder.selectShootingWeaponWithAmmo();
+        REQUIRE( holder.selectedWeapon() == &shotgun );
+
+        // A higher preference still wins regardless of order: the Uzi (7)
+        // beats the Shotgun (5).
+        holder.deselectWeapon();
+        fs_knl::Weapon uziClass(fs_knl::Weapon::Uzi);
+        fs_knl::WeaponInstance uzi(&uziClass, 32, nullptr);
+        holder.addWeapon(&uzi);
+        holder.selectShootingWeaponWithAmmo();
+        REQUIRE( holder.selectedWeapon() == &uzi );
+    }
+
     SECTION( "Detection range follows data_5a6c2") {
         // The embedded original table carries data_5a6c2: the Minigun's
         // detection/shot range is 0xb00 (2816), not the `weapons` table's

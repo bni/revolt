@@ -313,7 +313,7 @@ namespace {
  *
  * Fields: nameKey, smallIcon, bigIcon, cost, ammoCapacity, ammoCost, range
  * (data_5a6c2), ammoPerShot, explosionDelayMs, reloadTimeMs, rangeDmg,
- * shotAngle, shotSpeed, impactsPerAmmo, anim, rank.
+ * shotAngle, shotSpeed, impactsPerAmmo, anim.
  */
 struct WeaponDefinition {
     const char *nameKey;
@@ -334,30 +334,28 @@ struct WeaponDefinition {
     //! `move_weapons`/`create_ammo_effect` counts (shotgun 6, minigun 5, ...).
     int impactsPerAmmo;
     int anim;
-    int rank;
 };
 
 // Index = Weapon::WeaponType. Cost/ammo/price/range are the original values
-// (Flamer fixed to the original 1500/512, D1). The `rank` field is FreeSynd
-// selection metadata (the original uses `choose_best_weapon` preference).
+// (Flamer fixed to the original 1500/512, D1).
 const WeaponDefinition kWeaponDefinitions[] = {
-    /*Unknown*/        {nullptr,                    0,  0,     0,    0,   0,    0,  0,     0,    0,   0,   0.0,     0,  0,   0, -1},
-    /*Pistol*/         {"WEAPON_PISTOL",          15, 65,     0,   13,   0, 1280,  1,     0,  600,   0,   5.0,     0,  1, 368,  1},
-    /*GaussGun*/       {"WEAPON_GAUSS_GUN",       16, 66, 50000,    3,15000, 5120,  1,     0, 1500, 512,   5.0,  6000, 10, 369,  0},
-    /*Shotgun*/        {"WEAPON_SHOTGUN",         17, 67,   250,   12,   2, 1024,  1,     0,  200,   0,  45.0,     0,  6, 370,  2},
-    /*Uzi*/            {"WEAPON_UZI",             18, 68,   750,   50,   2, 1792,  1,     0,  100,   0,  20.0,     0,  1, 371,  5},
-    /*Minigun*/        {"WEAPON_MINI_GUN",        19, 69, 10000,  500,  10, 2816,  5,     0,   75,   0,  15.0,     0,  5, 372,  6},
-    /*Laser*/          {"WEAPON_LASER",           20, 70, 35000,    5,2000, 4096,  1,     0,  200, 512,   5.0,     0,  1, 373,  7},
-    /*Flamer*/         {"WEAPON_FLAMER",          21, 71,  1500, 1000,   1,  512, 10,     0,   50,   0,   2.0,  1000,  1, 374,  4},
-    /*LongRange*/      {"WEAPON_LONG_RANGE",      22, 72,  1000,   30,   2, 6144,  1,     0,  400,   0,   1.0,     0,  1, 375,  3},
-    /*Scanner*/        {"WEAPON_SCANNER",         23, 73,   500,    0,   0, 4096,  0,     0,    0,   0,   0.0,     0,  0, 376, -1},
-    /*MediKit*/        {"WEAPON_MEDIKIT",         24, 74,   500,    1,   1,  256,  1,     0,    1,   0,   0.0,     0,  0, 377, -1},
-    /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0, 15000,  800, 512,   0.0,     0,  0, 378, -1},
-    /*AccessCard*/     {"WEAPON_ACCESS_CARD",     26, 76,  1000,    0,   0,  256,  0,     0,    1,   0,   0.0,     0,  0, 379, -1},
-    /*EnergyShield*/   {"WEAPON_ENERGY_SHIELD",   28, 78,  8000,  200,  15,  768,  1,     0,    0,   0,   0.0,     0,  1, 381, -1},
+    /*Unknown*/        {nullptr,                    0,  0,     0,    0,   0,    0,  0,     0,    0,   0,   0.0,     0,  0,   0},
+    /*Pistol*/         {"WEAPON_PISTOL",          15, 65,     0,   13,   0, 1280,  1,     0,  600,   0,   5.0,     0,  1, 368},
+    /*GaussGun*/       {"WEAPON_GAUSS_GUN",       16, 66, 50000,    3,15000, 5120,  1,     0, 1500, 512,   5.0,  6000, 10, 369},
+    /*Shotgun*/        {"WEAPON_SHOTGUN",         17, 67,   250,   12,   2, 1024,  1,     0,  200,   0,  45.0,     0,  6, 370},
+    /*Uzi*/            {"WEAPON_UZI",             18, 68,   750,   50,   2, 1792,  1,     0,  100,   0,  20.0,     0,  1, 371},
+    /*Minigun*/        {"WEAPON_MINI_GUN",        19, 69, 10000,  500,  10, 2816,  5,     0,   75,   0,  15.0,     0,  5, 372},
+    /*Laser*/          {"WEAPON_LASER",           20, 70, 35000,    5,2000, 4096,  1,     0,  200, 512,   5.0,     0,  1, 373},
+    /*Flamer*/         {"WEAPON_FLAMER",          21, 71,  1500, 1000,   1,  512, 10,     0,   50,   0,   2.0,  1000,  1, 374},
+    /*LongRange*/      {"WEAPON_LONG_RANGE",      22, 72,  1000,   30,   2, 6144,  1,     0,  400,   0,   1.0,     0,  1, 375},
+    /*Scanner*/        {"WEAPON_SCANNER",         23, 73,   500,    0,   0, 4096,  0,     0,    0,   0,   0.0,     0,  0, 376},
+    /*MediKit*/        {"WEAPON_MEDIKIT",         24, 74,   500,    1,   1,  256,  1,     0,    1,   0,   0.0,     0,  0, 377},
+    /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0, 15000,  800, 512,   0.0,     0,  0, 378},
+    /*AccessCard*/     {"WEAPON_ACCESS_CARD",     26, 76,  1000,    0,   0,  256,  0,     0,    1,   0,   0.0,     0,  0, 379},
+    /*EnergyShield*/   {"WEAPON_ENERGY_SHIELD",   28, 78,  8000,  200,  15,  768,  1,     0,    0,   0,   0.0,     0,  1, 381},
     // Original data_5a6c2[1] = 0x100 = 256 (the Persuadatron is original
     // weapon code 0x01). FreeSynd used 100.
-    /*Persuadatron*/   {"WEAPON_PERSUADERTRON",   14, 64,  5000,    0,   0,  256,  0,     0,   25,   0,   0.0,     0,  0, 367, -1},
+    /*Persuadatron*/   {"WEAPON_PERSUADERTRON",   14, 64,  5000,    0,   0,  256,  0,     0,   25,   0,   0.0,     0,  0, 367},
 };
 }  // namespace
 
@@ -378,7 +376,6 @@ void Weapon::initFromDefinition() {
     shot_speed_ = d.shotSpeed;
     impactsPerAmmo_ = d.impactsPerAmmo;
     anim_ = d.anim;
-    rank_ = d.rank;
 }
 
 int Weapon::calculateReloadingCost(int remaingAmmo) {

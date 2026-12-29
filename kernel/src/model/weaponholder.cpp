@@ -184,77 +184,45 @@ WeaponInstance * WeaponHolder::deselectWeapon() {
  * \return True if selection has changed
  */
 bool WeaponHolder::selectRequiredWeapon(const WeaponSelectCriteria &criteria) {
-    std::vector < WeaponInstance *> found_weapons;
-
     switch (criteria.desc) {
         case WeaponSelectCriteria::kCritWeaponType:
+            // Select the first weapon of the requested type (MediKit / EnergyShield).
             for (const auto& weapon : weapons_) {
                 if (weapon->isInstanceOf(criteria.criteria.wpn_type)) {
                     if (weapon->usesAmmo()) {
                         if (weapon->ammoRemaining()) {
-                            found_weapons.push_back(weapon);
-                            break;
+                            selectWeapon(weapon);
+                            return true;
                         }
                     } else {
-                        found_weapons.push_back(weapon);
-                        break;
+                        selectWeapon(weapon);
+                        return true;
                     }
                 }
             }
-
-            break;
+            return false;
         case WeaponSelectCriteria::kCritPlayerSelection:
             if (criteria.criteria.wi->canShoot()) {
-                // If the selected weapon was a shooting one
-                // select a shooting weapon for the agent, choosing
-                // first a weapon of same type then any shooting weapon
+                // If the selected weapon was a shooting one, choose first a
+                // loaded weapon of the same type.
                 for (const auto& pWeapon : weapons_) {
-                    if (pWeapon->canShoot() && pWeapon->ammoRemaining() > 0)
-                    {
-                        if (pWeapon->hasSameTypeAs(*criteria.criteria.wi)) {
-                            //We found a weapon of same type with ammo
-                            // so remove all already found weapons
-                            found_weapons.clear();
-                            // and give the new one
-                            found_weapons.push_back(pWeapon);
-                            break;
-                        } else {
-                            // We found a loaded weapon of different type
-                            // save it for after
-                            found_weapons.push_back(pWeapon);
-                        }
+                    if (pWeapon->canShoot() && pWeapon->ammoRemaining() > 0
+                            && pWeapon->hasSameTypeAs(*criteria.criteria.wi)) {
+                        selectWeapon(pWeapon);
+                        return true;
                     }
                 }
+                // Otherwise fall back to the original choose_best_weapon pick.
+                return selectBestShootingWeaponForDistance(0) != nullptr;
             }
-            break;
+            return false;
         case WeaponSelectCriteria::kCritLoadedShoot:
-            for (const auto& pWeapon : weapons_) {
-                if (pWeapon->canShoot() && pWeapon->ammoRemaining() > 0) {
-                    found_weapons.push_back(pWeapon);
-                }
-            }
-            break;
+            // Original func_26c98 `choose_best_weapon(ped, 0)`: pick the held
+            // shooting weapon with the highest preference (no distance limit).
+            return selectBestShootingWeaponForDistance(0) != nullptr;
         default:
-            break;
+            return false;
     }
-
-    if (!found_weapons.empty()) {
-        int best_rank = -1;
-        WeaponInstance *weaponToSelect = nullptr;
-        for (const auto& pWeapon : found_weapons) {
-            if (criteria.use_ranks) {
-                if (best_rank < pWeapon->rank()) {
-                    best_rank = pWeapon->rank();
-                    weaponToSelect = pWeapon;
-                }
-            } else {
-                weaponToSelect = pWeapon;
-            }
-        }
-        selectWeapon(weaponToSelect);
-        return true;
-    }
-    return false;
 }
 
 /*!
@@ -265,7 +233,6 @@ void WeaponHolder::selectShootingWeaponWithAmmo() {
         // Select a loaded weapon for ped
         WeaponSelectCriteria crit;
         crit.desc = WeaponSelectCriteria::kCritLoadedShoot;
-        crit.use_ranks = true;
         selectRequiredWeapon(crit);
     }
 }
@@ -277,7 +244,6 @@ void WeaponHolder::selectShootingWeaponWithAmmoIfEmptyHanded() {
     }
     WeaponSelectCriteria crit;
     crit.desc = WeaponSelectCriteria::kCritLoadedShoot;
-    crit.use_ranks = true;
     selectRequiredWeapon(crit);
 }
 
@@ -285,7 +251,6 @@ void WeaponHolder::selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeader
     WeaponSelectCriteria criteria;
     criteria.desc = WeaponSelectCriteria::kCritPlayerSelection;
     criteria.criteria.wi = pLeaderWeapon;
-    criteria.use_ranks = true;
     selectRequiredWeapon(criteria);
 }
 
@@ -294,7 +259,6 @@ void WeaponHolder::selectMedikitOrShield(Weapon::WeaponType weaponType) {
         WeaponSelectCriteria criteria;
         criteria.desc = WeaponSelectCriteria::kCritWeaponType;
         criteria.criteria.wpn_type = weaponType;
-        criteria.use_ranks = false;
         selectRequiredWeapon(criteria);
     }
 }
@@ -371,7 +335,10 @@ WeaponInstance *WeaponHolder::selectBestShootingWeaponForDistance(int distance) 
         if (preference < 0 || maxRange < 0 || distance > maxRange) {
             continue;
         }
-        if (preference > bestPreference) {
+        // The original `choose_best_weapon` handler sets its preference when
+        // `best <= preference`, so on a tie the later weapon in the inventory
+        // wins (weapons are appended to the original linked list too).
+        if (preference >= bestPreference) {
             bestPreference = preference;
             pBest = pWeapon;
         }
@@ -398,7 +365,8 @@ int WeaponHolder::bestShootingWeaponRange() const {
         if (preference < 0) {
             continue;
         }
-        if (preference > bestPreference) {
+        // Same tie-break as `choose_best_weapon`: the last tied weapon wins.
+        if (preference >= bestPreference) {
             bestPreference = preference;
             pBest = pWeapon;
         }

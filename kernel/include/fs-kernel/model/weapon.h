@@ -130,7 +130,6 @@ public:
     double shotAngle() { return shot_angle_; }
     int shotSpeed() { return shot_speed_; }
     int impactsPerAmmo() { return impactsPerAmmo_; }
-    int rank() { return rank_; }
     /*!
      * @brief The original `weapon_weights[type]` used by `weapons_in_weight`
      * (0x39fb0) and `get_person_speed`. This is the faithful weight; the
@@ -272,8 +271,6 @@ protected:
      */
     int ammoCapacity_;
     int range_;
-    /*!Rank is used to order shooting weapons by value.*/
-    int rank_;
     WeaponType type_;
     DamageType dmg_type_;
     int ammo_per_shot_;
@@ -343,7 +340,6 @@ public:
     const char * name() { return pWeaponClass_->getName(); }
     int range() const { return pWeaponClass_->range(); }
     int ammoCapacity() { return pWeaponClass_->ammoCapacity(); }
-    int rank() { return pWeaponClass_->rank(); }
     uint32_t shotProperty() { return pWeaponClass_->shotProperty(); }
     Weapon::WeaponAnimIndex index() { return pWeaponClass_->index(); }
 

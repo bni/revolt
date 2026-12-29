@@ -45,6 +45,13 @@ endif ()
 # ------------------------------------------------------------------
 include(FetchContent)
 
+# The dependencies below are pinned to fixed release tags, so there is no need to
+# run FetchContent's git update step on every configure. Skipping it is much
+# faster and, more importantly, avoids rewriting the fetched sources on each
+# configure, which can race with an IDE (e.g. CLion) reloading the same build
+# directory and make headers disappear mid-compile.
+set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
+
 # Some fetched dependencies still declare cmake_minimum_required(VERSION 3.5),
 # which modern CMake reports as deprecated (< 3.10). We patch that declaration
 # in the fetched copy instead of disabling deprecation warnings globally, so

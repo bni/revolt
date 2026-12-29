@@ -618,7 +618,7 @@ protected:
     //! Insert an object into all cells of a spatial grid that its bounding box overlaps
     void insertIntoSpatialGrid(std::vector<std::vector<MapObject*>>& grid, MapObject* obj);
 
-    //! Selects the two best-ranked weapons from a list.
+    //! Selects the two best weapons by the original CP loadout rank (`data_53ec0`).
     std::pair<int, int> findTopTwoWeapons(const std::vector<Weapon*>& weapons);
     //! Assigns the best available weapons (and optionally a bomb) to enemy agents without weapons.
     void assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, Weapon* bomb, WeaponManager &weaponMgr);

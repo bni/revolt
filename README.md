@@ -119,6 +119,7 @@ The file is created on first run.
 
 ### Must be installed beforehand
 * [CMake](https://cmake.org/) >= 3.28
+* [Git](https://git-scm.com/)
 * [SDL3](https://github.com/libsdl-org/SDL)
 * [SDL3_image](https://github.com/libsdl-org/SDL_image)
 * [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer)
@@ -143,7 +144,6 @@ cmake --build build --target all -j 6
 
 ## TODO
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
-* Building in Visual Studio on Windows.
 * American Revolt support.
 
 ## Wild ideas

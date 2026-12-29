@@ -910,7 +910,7 @@ TEST_CASE( "CP process_action bridge", "[kernel][cpai]" ) {
         REQUIRE( pWalkTwo->destination().oy == 0xc0 );
     }
 
-    SECTION( "best-weapon selects the highest-ranked loaded weapon") {
+    SECTION( "best-weapon selects the highest choose_best_weapon preference") {
         MissionScenario scenario;
         PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
         scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);

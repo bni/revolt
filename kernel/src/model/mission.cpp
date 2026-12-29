@@ -191,9 +191,29 @@ void Mission::objectiveMsg(std::string& msg) {
     }
 }
 
+namespace {
+/**
+ * Original CP loadout rank (`data_53ec0`, the low byte of the word table at
+ * 0x53ec0 indexed by the runtime weapon type - 1). `InitAComputerPlayer`
+ * (0x15660) picks, among the researched bullet weapons, the one with the
+ * highest value; the energy weapons (Gauss, Laser, Flamer) have value 0 and
+ * are never selected for a rival agent.
+ */
+int cpLoadoutRank(Weapon::WeaponType type) {
+    switch (type) {
+        case Weapon::Pistol:    return 1;
+        case Weapon::LongRange: return 2;
+        case Weapon::Shotgun:   return 3;
+        case Weapon::Uzi:       return 4;
+        case Weapon::Minigun:   return 5;
+        default:                return 0;
+    }
+}
+}  // namespace
+
 /**
  * Iterates over the given weapon list and identifies the two weapons
- * with the highest rank values.
+ * with the highest CP loadout rank values.
  *
  * @param weapons List of available weapons to select from.
  * @return A pair of indices {bestWeaponIndex, secondBestWeaponIndex}.
@@ -204,7 +224,7 @@ std::pair<int, int> Mission::findTopTwoWeapons(const std::vector<Weapon*>& weapo
     int rankBest = -1, rankSecond = -1;
 
     for (size_t i = 0; i < weapons.size(); ++i) {
-        int weaponRank = weapons[i]->rank();
+        int weaponRank = cpLoadoutRank(weapons[i]->getType());
         if (weaponRank > rankBest) {
             rankSecond = rankBest;
             indexSecond = indexBest;

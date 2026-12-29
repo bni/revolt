@@ -157,8 +157,6 @@ protected:
 
         //! Union descriptor
         CriteriaType desc;
-        //! Select the final weapon based on the rank attribute
-        bool use_ranks;
     };
 
     /*!
