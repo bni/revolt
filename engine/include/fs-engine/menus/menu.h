@@ -152,6 +152,8 @@ public:
     void mouseDownEvent(Point2D point, int button);
     //! Handles mouse button released
     void mouseUpEvent(Point2D point, int button);
+    //! Handles mouse wheel scrolled
+    void mouseWheelEvent(Point2D point, float scrollY);
 
     /*!
      * @brief Call to update the state of objects managed in this menu
@@ -199,6 +201,9 @@ protected:
     virtual bool handleMouseDown([[maybe_unused]] Point2D point, [[maybe_unused]] int button) { return false; }
     virtual void handleMouseUp([[maybe_unused]] Point2D point, [[maybe_unused]] int button) {}
     virtual void handleMouseMotion([[maybe_unused]] Point2D point, [[maybe_unused]] uint32_t state) {}
+    //! Handle mouse wheel scrolled.
+    //! \return true if the menu has processed the event
+    virtual bool handleMouseWheel([[maybe_unused]] Point2D point, [[maybe_unused]] float scrollY) { return false; }
     //! Handle key that where pressed but not assigned to any actions
     virtual bool handleUnMappedKey([[maybe_unused]] const FS_Key key) { return false;}
     //! Handle modifier key released (e.g. Ctrl released stops panning)

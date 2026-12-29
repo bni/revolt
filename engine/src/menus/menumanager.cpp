@@ -462,6 +462,11 @@ void MenuManager::handleEvent(const FS_Event& evt) {
             current_->mouseUpEvent({evt.button.x, evt.button.y}, evt.button.button);
         }
         break;
+    case EVT_MSE_WHEEL:
+        if (current_ && !drop_events_) {
+            current_->mouseWheelEvent({evt.wheel.x, evt.wheel.y}, evt.wheel.scrollY);
+        }
+        break;
     case EVT_KEY_DOWN:
         if (current_ && !drop_events_) {
             current_->keyEvent(evt.key.key);

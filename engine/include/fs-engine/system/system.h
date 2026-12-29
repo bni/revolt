@@ -45,7 +45,8 @@ enum FS_EventType {
     EVT_MSE_UP = 3,
     EVT_MSE_DOWN = 4,
     EVT_KEY_DOWN = 5,
-    EVT_KEY_UP = 6
+    EVT_KEY_UP = 6,
+    EVT_MSE_WHEEL = 7    // Mouse wheel scrolled
 };
 
 /** The "quit requested" event */
@@ -73,6 +74,13 @@ struct FS_KeyEvent {
     int keyMods;
 };
 
+struct FS_MouseWheelEvent {
+    FS_EventType type;    /**< EVT_MSE_WHEEL */
+    int32_t x, y;    /**< The X/Y coordinates of the mouse (game space) */
+    float scrollY;    /**< Vertical scroll amount (+ = away from the user) */
+    int keyMods;
+};
+
 /** General event structure */
 union FS_Event {
     FS_EventType type;
@@ -81,6 +89,7 @@ union FS_Event {
     FS_MouseMotionEvent motion;
     FS_MouseButtonEvent button;
     FS_KeyEvent key;
+    FS_MouseWheelEvent wheel;
 };
 
 /*!
@@ -111,6 +120,17 @@ public:
     virtual int getGameHeight() const = 0;
     //! Returns the current game texture width (640 in menu mode, dynamic in gameplay)
     virtual int getGameWidth() const = 0;
+    //! Returns the effective integer scale factor currently used for the game
+    //! viewport (gameplay native-aspect mode only; 1 in menu mode).
+    virtual int getGameScale() const { return 1; }
+
+    //! Sets the minimum game area (in game coordinates) that must remain fully
+    //! visible, e.g. the in-game HUD. The integer scale is capped so this area
+    //! is never clipped, whatever the window size / resolution.
+    virtual void setMinGameViewport([[maybe_unused]] int width, [[maybe_unused]] int height) {}
+    //! Largest integer scale that keeps the minimum game area visible for the
+    //! current window, never above the absolute cap (kMaxGameScale).
+    virtual int getMaxGameScale() const { return kMaxGameScale; }
 
     //! Pumps an event from the event queue
     virtual bool pumpEvents(FS_Event &evtOut) = 0;

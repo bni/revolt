@@ -430,6 +430,16 @@ void Menu::mouseUpEvent(Point2D point, int button)
     handleMouseUp(point, button);
 }
 
+/*!
+ * Handles the mouse wheel event.
+ * \param point Mouse coordinate
+ * \param scrollY Vertical scroll amount (positive = away from the user)
+ */
+void Menu::mouseWheelEvent(Point2D point, float scrollY)
+{
+    handleMouseWheel(point, scrollY);
+}
+
 MenuFont * Menu::getMenuFont(FontManager::EFontSize size) {
     return menu_manager_->fonts().getMenuFont(size);
 }

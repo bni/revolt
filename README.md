@@ -42,6 +42,10 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * 0: select all agents, or only the leader.
  * Arrow keys or W A S D: scroll the map.
  * Hold Tab (or the middle mouse button) and move the mouse: pan the view.
+ * Mouse wheel: raise or lower the Adrenaline, Perception and Intelligence
+   levels of all selected agents.
+ * Page Up / Page Down: increase or decrease the display scale (1x-5x, capped
+   so the in-game HUD stays fully visible). This is not saved.
  * P: pause the game.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
@@ -129,7 +133,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* The original unlocks neighbours on the world map, which this port does not yet model.
 * Make list of cli options and user.conf settings, specify which option can be set where
 * Enable cheats from user.conf
 * Using any cheat unlocks all missions on the map.
@@ -145,6 +148,6 @@ cmake --build build --target all -j 6
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
 * Touch pad panning.
-* Mousewheel to adjust IPA levels up/down.
 * Option to render menus/intro 320x200, 640x400, 1:1.2 (like today), or CRT shader scaled.
-* Rework menu to exist in mission. You alway see the city with walking around people. Research, world map, and agent equip exists as a popup.
+* Make research, world map, clock, equip exist in mission, as a interactive popout UI. This will reinforce the simulation aspect being "live" while you play a mission.
+

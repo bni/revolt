@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <sstream>
 
+#include "fs-engine/appcontext.h"
 #include "fs-engine/gfx/animationmanager.h"
 #include "fs-engine/sound/musicmanager.h"
 #include "fs-engine/sound/soundmanager.h"
@@ -57,6 +58,10 @@ const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
 //! catching up 200 ms).
 static constexpr uint32_t kMaxSimStepsPerFrame = 5;
 
+//! Raw step applied to each IPA effect byte for one mouse wheel notch (~10%).
+//! Working in raw units avoids the rounding drift a percentage round-trip has.
+static constexpr int kIpaWheelStep = 26;
+
 GameplayMenu::GameplayMenu(fs_eng::MenuManager *m) :
 Menu(m, fs_game_menus::kMenuIdGameplay, fs_game_menus::kMenuIdDebrief),
 tick_count_(0), sim_elapsed_(0),
@@ -75,6 +80,7 @@ mm_renderer_(kMiniMapScreenPos), warningTimer_(20000)
     last_motion_x_ = 0;
     last_motion_y_ = 0;
     ipa_chng_.ipa_chng = -1;
+    ipaWheelAccum_ = 0.0f;
     pendingMapClick_.active = false;
     canPlayPoliceWarnSound_ = true;
     lastSelectionTick_ = 0;
@@ -95,6 +101,11 @@ void GameplayMenu::initRenderers() {
  * Place to do some initializing.
  */
 bool GameplayMenu::handleBeforeShow() {
+    // The in-game HUD occupies a fixed 128x399 column at the top-left. Tell the
+    // system so the integer scale is capped and the HUD is never clipped,
+    // whatever the window size / resolution.
+    g_System.setMinGameViewport(MapRenderer::kGameplayPanelWidth,
+        kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx);
     g_System.setNativeAspectRatio(true);
 
     mission_ = g_missionCtrl.mission();
@@ -657,6 +668,89 @@ void GameplayMenu::applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8
 }
 
 /*!
+ * @brief Adjusts all three IPA levels of every selected agent up or down.
+ *
+ * Each bar is moved from its own current player-set level (effect) so the
+ * wheel acts as a relative nudge, clamped to the raw 0..255 range.
+ * Non-selected agents and dead agents are left untouched.
+ * @param delta Raw amount added to each IPA effect (may be negative)
+ */
+void GameplayMenu::adjustSelectionIPA(int delta) {
+    if (delta == 0) {
+        return;
+    }
+
+    static const IPAStim::IPAType kTypes[] = {
+        IPAStim::Adrenaline, IPAStim::Perception, IPAStim::Intelligence };
+
+    for (SquadSelection::Iterator it = selection_.begin(); it != selection_.end(); ++it) {
+        fs_knl::PedInstance *pAgent = *it;
+        if (pAgent == nullptr || !pAgent->isAlive()) {
+            continue;
+        }
+
+        for (IPAStim::IPAType type : kTypes) {
+            IPAStim *pStim = nullptr;
+            switch (type) {
+                case IPAStim::Adrenaline:   pStim = &pAgent->adrenaline();   break;
+                case IPAStim::Perception:   pStim = &pAgent->perception();   break;
+                case IPAStim::Intelligence: pStim = &pAgent->intelligence(); break;
+            }
+            int next = std::clamp(static_cast<int>(pStim->effect256()) + delta, 0, 255);
+            pStim->setEffect256(static_cast<uint8_t>(next));
+        }
+    }
+}
+
+/*!
+ * @brief Handles a mouse wheel event by adjusting the IPA levels of the
+ * selected agents. One wheel notch moves all three levels by kIpaWheelStep.
+ * @param point Ignored (the wheel acts on the selection, not on the cursor)
+ * @param scrollY Vertical scroll amount, positive when scrolling up/away
+ * @return True if the event was consumed
+ */
+bool GameplayMenu::handleMouseWheel([[maybe_unused]] Point2D point, float scrollY) {
+    if (paused_ || isPanning_ || scrollY == 0.0f) {
+        return false;
+    }
+
+    // High-resolution wheels report fractional deltas: accumulate them so one
+    // physical notch is exactly one step.
+    ipaWheelAccum_ += scrollY;
+    int steps = 0;
+    while (ipaWheelAccum_ >= 1.0f) {
+        ipaWheelAccum_ -= 1.0f;
+        ++steps;
+    }
+    while (ipaWheelAccum_ <= -1.0f) {
+        ipaWheelAccum_ += 1.0f;
+        --steps;
+    }
+
+    if (steps != 0) {
+        adjustSelectionIPA(steps * kIpaWheelStep);
+    }
+
+    return true;
+}
+
+/*!
+ * @brief Changes the gameplay display scale by delta, clamped to 1x-5x and so
+ * that the HUD stays visible. The change is in memory only: user.conf is never
+ * rewritten.
+ */
+void GameplayMenu::adjustScale(int delta) {
+    int current = g_System.getGameScale();
+    int next = std::clamp(current + delta, 1, g_System.getMaxGameScale());
+    if (next == current) {
+        return;
+    }
+    g_Ctx.setScaleFactor(next);
+    // Recompute the viewport and resize the offscreen game texture.
+    g_System.setNativeAspectRatio(true);
+}
+
+/*!
  * React to a click on the map
  * @param mapPt Where the player clicked on the map
  * @param pTarget The object under the cursor when he clicked (may be null)
@@ -890,6 +984,17 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         return true;
     }
 
+    // Page Up/Down change the gameplay display scale (1x-5x), capped so the HUD
+    // stays fully visible. The change is kept in memory only: user.conf is
+    // never rewritten.
+    if (key.keyCode == fs_eng::kKeyCode_PageUp) {
+        adjustScale(1);
+        return true;
+    }
+    if (key.keyCode == fs_eng::kKeyCode_PageDown) {
+        adjustScale(-1);
+        return true;
+    }
     if (paused_)
         return true;
 

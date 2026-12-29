@@ -272,6 +272,12 @@ void SystemSDL::calculateGameViewport() {
             }
         }
         if (n < 1) n = 1;
+        // Never scale beyond what keeps the in-game UI fully on screen: at
+        // high scales the game texture (winW/n x winH/n) would become smaller
+        // than the fixed HUD column and clip it.
+        int maxScale = getMaxGameScale();
+        if (n > maxScale) n = maxScale;
+        gameScale_ = n;
         gameWidth_  = winW / n;
         gameHeight_ = winH / n;
         viewportRect_ = {0, 0, n * gameWidth_, n * gameHeight_};
@@ -303,6 +309,27 @@ void SystemSDL::recreateGameTexture() {
     }
     SDL_SetTextureScaleMode(pGameTexture_, SDL_SCALEMODE_NEAREST);
     SDL_SetRenderTarget(pRenderer_, pGameTexture_);
+}
+
+void SystemSDL::setMinGameViewport(int width, int height) {
+    minGameWidth_ = width;
+    minGameHeight_ = height;
+}
+
+int SystemSDL::getMaxGameScale() const {
+    if (minGameWidth_ <= 0 || minGameHeight_ <= 0) {
+        // No minimum area declared: fall back to the absolute cap.
+        return kMaxGameScale;
+    }
+
+    int winW, winH;
+    SDL_GetWindowSize(pWindow_, &winW, &winH);
+    // Largest integer scale whose resulting game area still contains the
+    // minimum viewport (the in-game HUD) in both directions, never above the
+    // absolute cap.
+    int byWidth = winW / minGameWidth_;
+    int byHeight = winH / minGameHeight_;
+    return std::clamp(std::min(byWidth, byHeight), 1, kMaxGameScale);
 }
 
 void SystemSDL::setNativeAspectRatio(bool native) {
@@ -558,6 +585,18 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                 evtOut.motion.x = cursor_x_ = p.x;
                 evtOut.motion.y = cursor_y_ = p.y;
             }
+            }
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            {
+            Point2D p = windowToGame(static_cast<int>(evtIn.wheel.mouse_x),
+                                     static_cast<int>(evtIn.wheel.mouse_y));
+            evtOut.wheel.type = EVT_MSE_WHEEL;
+            evtOut.wheel.x = p.x;
+            evtOut.wheel.y = p.y;
+            // SDL reports positive Y as scrolling away from the user (wheel up).
+            evtOut.wheel.scrollY = evtIn.wheel.y;
+            evtOut.wheel.keyMods = keyModState_;
             }
             break;
         default:

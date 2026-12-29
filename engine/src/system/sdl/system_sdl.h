@@ -73,6 +73,12 @@ public:
     int getGameHeight() const override { return gameHeight_; }
     //! @copydoc System::getGameWidth()
     int getGameWidth() const override { return gameWidth_; }
+    //! @copydoc System::getGameScale()
+    int getGameScale() const override { return gameScale_; }
+    //! @copydoc System::setMinGameViewport()
+    void setMinGameViewport(int width, int height) override;
+    //! @copydoc System::getMaxGameScale()
+    int getMaxGameScale() const override;
     
     //! Pumps an event from the event queue
     bool pumpEvents(FS_Event &evtOut) override;
@@ -174,6 +180,11 @@ protected:
     int gameHeight_;
     //! Current game texture width: kScreenWidth in menu mode, dynamic in gameplay
     int gameWidth_;
+    //! Effective integer scale factor used for the gameplay viewport (1x-5x)
+    int gameScale_ = 1;
+    //! Minimum game width/height that must stay visible (in-game HUD). 0 = none.
+    int minGameWidth_ = 0;
+    int minGameHeight_ = 0;
 
     /*!
      * A texture that holds all cursors images.

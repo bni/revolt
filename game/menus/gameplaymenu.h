@@ -56,12 +56,18 @@ protected:
     void handleMouseMotion(Point2D point, uint32_t state) override;
     bool handleMouseDown(Point2D point, int button) override;
     void handleMouseUp(Point2D point, int button) override;
+    bool handleMouseWheel(Point2D point, float scrollY) override;
     //! Handles the user's click on weapon selector
     void handleClickOnWeaponSelector(Point2D point, int button);
     //! sets IPA level for defined agent, selector
     void setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
     //! Applies an IPA bar amount to the agent, or to the whole selection if that agent is selected
     void applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
+    //! Adjusts all three IPA levels of every selected agent up/down by delta percent
+    void adjustSelectionIPA(int delta);
+    //! Changes the display scale (1x-5x, clamped so the HUD stays visible).
+    //! In memory only, not saved to user.conf.
+    void adjustScale(int delta);
     //! Handles the user's click on the map
     void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button);
     //! Handles a mouse button pressed on the map, detecting Panic Mode
@@ -229,6 +235,10 @@ protected:
         // agent to base IPA's update on
         size_t agent_used;
     } ipa_chng_;
+
+    /*! Accumulates high-resolution wheel deltas so one notch of the wheel
+     *  adjusts the selected agents' IPA levels by one step. */
+    float ipaWheelAccum_;
 
     /*!
      * A click on the map is held back for a short time, so that pressing

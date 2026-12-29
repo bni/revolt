@@ -56,6 +56,8 @@ public:
     int getSoundVolume() { return soundVolume_; }
     //! Return the forced scale factor (0 = auto-calculate)
     int getScaleFactor() { return scaleFactor_; }
+    //! Change the scale factor used at runtime. Not persisted to user.conf.
+    void setScaleFactor(int scale) { scaleFactor_ = scale; }
 
     //! Sets the intro flag to false in the config file
     void updateIntroFlag();

@@ -49,6 +49,8 @@ namespace fs_eng
     inline constexpr int kScreenWidth {640};
     /*! Height of the screen in pixels.*/
     inline constexpr int kScreenHeight {400};
+    /*! Absolute maximum integer scale factor allowed for gameplay.*/
+    inline constexpr int kMaxGameScale {5};
 
     /*!
     * A structure to store color.
