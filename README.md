@@ -61,26 +61,9 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * Escape: abort the current mission.
 
 ## Data files
-Original game data files are needed and is not included here.
+Original game data files are needed and are **not** included with this project.
 
-### User data files info
-macOS: Put data files in ~/Library/Application Support/Syndicate/DATA
-
-Windows: Should find GOG install. You can also put them in Revolt folder in DATA sub-folder.
-
-### Developer data files info
-
-Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
-
-```
-cmake -DFS_ORIGINAL_DATA=data_plus -B build
-```
-
-```
-data_floppy/    # Syndicate original release floppy version
-data_plus/      # Syndicate Plus version (SYNDICAT folder)
-data_revolt/    # Syndicate: American Revolt (DATADISK folder) ⚠️ Not working yet
-```
+See [DATA.md](DATA.md) for where to put them.
 
 ## Configuration
 
@@ -112,7 +95,7 @@ The file is created on first run.
 | `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
 | `sound_volume` | int 0–128 | `100` | Sound/music volume. |
 | `play_intro` | bool | `true` | Play the introduction. Set to `false` automatically after the first launch. |
-| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect. |
+| `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect (see [DATA.md](DATA.md)). |
 
 ## Cheat codes
 
