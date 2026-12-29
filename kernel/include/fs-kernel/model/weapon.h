@@ -100,6 +100,12 @@ public:
      */
     static WeaponType fromOriginalType(uint8_t originalType);
 
+    /*!
+     * The inverse of `fromOriginalType`: the original weapon type code used by
+     * the strategic savegame's per-agent equip grid. Returns 0 for Unknown.
+     */
+    static uint8_t toOriginalType(WeaponType type);
+
     WeaponType getType() { return type_; }
 
     const char *getName() { return name_.c_str(); }

@@ -30,8 +30,6 @@
 #include "fs-kernel/model/mod.h"
 #include "fs-utils/misc/seqmodel.h"
 #include "fs-utils/misc/singleton.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 
 namespace fs_knl {
 
@@ -59,10 +57,6 @@ public:
     //! Returns the list of currently available weapons
     SequenceModel * getAvalaibleMods() { return &mods_; }
 
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
     Mod *getHighestVersion(Mod::EModType mt);
 
 protected:

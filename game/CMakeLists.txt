@@ -26,6 +26,7 @@ include_directories (${CMAKE_CURRENT_SOURCE_DIR})
 set (SOURCES
 	app.cpp
 	core/gamesession.cpp
+	core/playermanager.cpp
 	core/gamecontroller.cpp
 	revolt.cpp
 	menus/agentselectorrenderer.cpp
@@ -48,6 +49,7 @@ set (SOURCES
 set(HEADERS
 	app.h
 	core/gamesession.h
+	core/playermanager.h
 	core/gamecontroller.h
 	menus/agentselectorrenderer.h
 	menus/maprenderer.h

@@ -28,12 +28,11 @@
 
 #include "fs-utils/common.h"
 #include "fs-utils/misc/singleton.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 #include "fs-kernel/mgr/researchmanager.h"
 #include "fs-kernel/model/countryeconomy.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/time.h"
+#include "playermanager.h"
 
 
 
@@ -120,24 +119,32 @@ public:
     bool reset();
 
     /*!
+     * Returns the eight player slots (`players[8]` + `Network__Slot`).
+     * Slot 0 is the live single-player campaign; the other slots only carry
+     * data for original `.gam` round-tripping (see `playermanager.h`).
+     */
+    PlayerManager &players() { return players_; }
+    const PlayerManager &players() const { return players_; }
+
+    /*!
      * Returns the id of the user logo.
      */
     int getLogo() const {
-        return logo_;
+        return players_.current().getLogo();
     }
 
     /*!
      * Sets the id of the user's logo.
      */
     void setLogo(int new_logo) {
-        logo_ = new_logo;
+        players_.current().setLogo(new_logo);
     }
 
     /*!
      * Returns the logo colour.
      */
     int getLogoColour() const {
-        return logo_colour_;
+        return players_.current().getLogoColour();
     }
 
     /*!
@@ -149,57 +156,54 @@ public:
      * Returns the user's company name.
      */
     const char *getCompanyName() const {
-        return company_name_.c_str();
+        return players_.current().companyName().c_str();
     }
 
     /*!
      * Sets the user's company name.
      */
     void setCompanyName(const char *name) {
-        company_name_ = name;
+        players_.current().setCompanyName(name);
     }
 
     /*!
      * Returns the user's name.
      */
     const char *getUserName() const {
-        return username_.c_str();
+        return players_.current().userName().c_str();
     }
 
     /*!
      * Sets the user's name.
      */
     void setUserName(const char *name) {
-        username_ = name;
+        players_.current().setUserName(name);
     }
 
     /*!
      * Returns the user's money.
      */
     uint32_t getMoney() const {
-        return money_;
+        return players_.current().getMoney();
     }
 
     /*!
      * Sets the user's money.
      */
     void setMoney(uint32_t m) {
-        money_ = m;
+        players_.current().setMoney(m);
     }
 
     void increaseMoney(uint32_t amount) {
-        money_ += amount;
+        players_.current().increaseMoney(amount);
     }
 
     void decreaseMoney(uint32_t amount) {
-        if (amount > money_) {
-            amount = money_;
-        }
-        money_ -= amount;
+        players_.current().decreaseMoney(amount);
     }
 
     bool canAfford(uint32_t amount) {
-        return money_ >= amount;
+        return players_.current().canAfford(amount);
     }
 
     fs_knl::ResearchManager &researchManager() {
@@ -207,7 +211,7 @@ public:
     }
 
     //! Return the current time
-    fs_knl::GameTime currentTime() { return currentTime_; }
+    fs_knl::GameTime currentTime() { return players_.current().time(); }
 
     //! Returns the Block at the given index.
     Block & getBlock(int index);
@@ -215,7 +219,7 @@ public:
     /*!
      * Returns the index of the current selected region on map menu.
      */
-    uint8_t getSelectedBlockId() { return selected_blck_; }
+    uint8_t getSelectedBlockId() { return players_.current().selectedBlockId(); }
 
     //! Convenience method to get the selected block
     Block & getSelectedBlock();
@@ -224,7 +228,7 @@ public:
      * Sets the index of the current selected region on map menu.
      * \param index The region index (between 0 and 49 inclusive)
      */
-    void setSelectedBlockId(uint8_t index) { if (index < 50) selected_blck_ = index; }
+    void setSelectedBlockId(uint8_t index) { players_.current().setSelectedBlockId(index); }
 
     //! Returns the block's color depending on who owns it
     uint8_t get_owner_color(Block & blk);
@@ -264,17 +268,12 @@ public:
     int getTaxRevenue(int population, int rate);
 
     //! Do all time related updates
-    bool addElapsedTime(uint32_t elapsed) { return currentTime_.updateTime(elapsed); }
+    bool addElapsedTime(uint32_t elapsed) { return players_.current().timeRef().updateTime(elapsed); }
     //! Update population, status and returns money
     uint32_t updateCountries();
 
     std::mt19937 & getRandomGenerator() { return rng_; }
     uint8_t getRandomEnemySyndicateId();
-
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
 
 private:
     //! Destroy GameSession resources
@@ -288,20 +287,8 @@ private:
     void buildOwners(int8_t *owners);
 
 
-    int logo_;
-    //! the ID of the color for the logo
-    int logo_colour_;
-    uint32_t money_;
-    std::string company_name_;
-    std::string username_;
-    /*! Stores the current time (hours, day and year). */
-    fs_knl::GameTime currentTime_;
-
-    /*!
-     * Stores the index of the current selected
-     * region on the mission map.
-     */
-    uint8_t selected_blck_;
+    /*! The eight player slots (`players[8]` + `Network__Slot`). */
+    PlayerManager players_;
 
     /*! Cheat flag to tell that all missions are playable.*/
     bool enable_all_mis_;

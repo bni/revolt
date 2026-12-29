@@ -31,8 +31,6 @@
 #include <fstream>
 
 #include "fs-utils/common.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 #include "fs-kernel/model/modowner.h"
 #include "fs-kernel/model/weaponholder.h"
 
@@ -48,18 +46,16 @@ public:
 
     int getId() { return id_;}
     const char *getName() { return name_.c_str(); }
+    //! Replaces the agent name (used when loading an original savegame roster).
+    void setName(const char *name) { name_ = name; }
     bool isMale() { return male_; }
+    void setMale(bool male) { male_ = male; }
     bool isActive() { return active_; }
     void setActive(bool a) { active_ = a; }
     bool isAlive() { return is_alive_; }
     void set_dead() { is_alive_ = false; }
 
     void destroyAllWeapons();
-
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
 
 protected:
     /*! A counter to have unique IDs.*/

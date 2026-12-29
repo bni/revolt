@@ -25,6 +25,7 @@
 
 #include "core/gamecontroller.h"
 
+#include <cstring>
 #include <list>
 
 #include "fs-utils/log/log.h"
@@ -220,6 +221,8 @@ bool GameController::reset() {
     g_missionCtrl.destroyMission();
     // Force the dynamic loadout to be re-applied on the next map selection.
     lastLoadoutBlock_ = -1;
+    // A reset starts a new campaign: drop any loaded/created original image.
+    originalSave_.reset();
     // Reset default mods and weapons
     mods_.reset();
     weaponMgr_.reset();
@@ -426,100 +429,291 @@ void GameController::transferAgentToCryoChamber(fs_knl::Mission *pMission) {
 bool GameController::saveGameToFile(int fileSlot, std::string name) {
     LOG(Log::k_FLG_IO, "GameController", "saveGameToFile", ("Saving %s in slot %d", name.c_str(), fileSlot))
 
-    fs_utl::PortableFile outfile;
-    std::string path;
-
-    fs_utl::File::getFullPathForSaveSlot(fileSlot, path);
-    LOG(Log::k_FLG_IO, "GameController", "saveGameToFile", ("Saving to file %s", path.c_str()))
-
-    outfile.open_to_overwrite(path.c_str());
-
-    if (outfile) {
-        // write file format version
-        outfile.write8(1); // major
-        outfile.write8(3); // minor
-
-        // Slot name is 31 characters long, nul-padded
-        outfile.write_string(name, 31);
-
-        // Session
-        g_Session.saveToFile(outfile);
-
-        // Weapons
-        weaponManager().saveToFile(outfile);
-
-        // Mods
-        mods().saveToFile(outfile);
-
-        // Agents
-        // TODO move in sesion saveToFile
-        agents().saveToFile(outfile);
-
-        // save researches
-        // TODO move in sesion saveToFile
-        g_Session.researchManager().saveToFile(outfile);
-
-        return true;
+    // The port only writes the original DOS format. A campaign that was not
+    // loaded from a `.gam` (and has no retained image yet) starts from the
+    // static new-game template; `patchOriginalSave` fills in the live state.
+    if (!originalSave_) {
+        originalSave_ = std::make_unique<fs_utl::OriginalSaveGame>();
+        originalSave_->loadStaticTemplate();
     }
-
-    return false;
+    return saveOriginalSaveGame(fileSlot, name);
 }
 
 bool GameController::loadGameFromFile(int fileSlot) {
-
+    // The port only reads the original DOS format. It has no header or magic,
+    // so it is recognised by its exact fixed size (see re/docs/17-save-format.md).
+    // DOS writes `NN.GAM` (uppercase); also accept `NN.gam` for files written
+    // by earlier port builds on case-sensitive filesystems.
     std::string path;
-    fs_utl::PortableFile infile;
-
-    fs_utl::File::getFullPathForSaveSlot(fileSlot, path);
-
-    infile.open_to_read(path.c_str());
-
-    if (infile) {
-        // FIXME: detect original game saves
-
-        // Read version
-        unsigned char vMaj = infile.read8();
-        unsigned char vMin = infile.read8();
-        fs_utl::FormatVersion v(vMaj, vMin);
-
-        // validate that this is a supported version.
-        if (v.gt(1,3)) {
-            FSERR(Log::k_FLG_IO, "GameController", "loadGameFromFile", ("Cannot load file, unsupported version %d.%d", vMaj, vMin))
-            return false;
-        }
-
-        if (v == 0x0100) {
-            // the 1.0 format is in native byte order instead of big-endian.
-            infile.set_system_endian();
-        }
-
-        reset();
-
-        // Read slot name
-        std::string slotName;
-        // Original game: 20 chars on screen, 20 written, 19 read.
-        // v1.0: 25 characters.
-        // v1.1: 31 characters.
-        slotName = infile.read_string(v == 0x0100 ? 25 : 31, true);
-
-        g_Session.loadFromFile(infile, v);
-
-        // Weapons
-        weaponManager().loadFromFile(infile, v);
-
-        // Mods
-        mods().loadFromFile(infile, v);
-
-        // Agents
-        agents().loadFromFile(infile, v);
-
-        // Research
-        g_Session.researchManager().loadFromFile(infile, v);
-
-        return true;
+    fs_utl::File::getFullPathForSaveSlot(fileSlot, path, "GAM");
+    if (!fs_utl::OriginalSaveGame::isOriginalSave(path)) {
+        fs_utl::File::getFullPathForSaveSlot(fileSlot, path, "gam");
     }
 
-    return false;
+    if (!fs_utl::OriginalSaveGame::isOriginalSave(path)) {
+        FSERR(Log::k_FLG_IO, "GameController", "loadGameFromFile",
+              ("No original savegame in slot %d", fileSlot))
+        return false;
+    }
+    return loadOriginalSaveGame(path);
+}
+
+bool GameController::loadOriginalSaveGame(const std::string &path) {
+    auto save = std::make_unique<fs_utl::OriginalSaveGame>();
+    if (!save->load(path)) {
+        FSERR(Log::k_FLG_IO, "GameController", "loadOriginalSaveGame", ("Cannot read original savegame %s", path.c_str()))
+        return false;
+    }
+
+    // reset() clears any previous image, so install the loaded one after it.
+    reset();
+    originalSave_ = std::move(save);
+    applyOriginalSave();
+
+    // The roster, weapon loadout and equipped mods are mapped in
+    // applyOriginalSave. Still preserved-but-unmapped: the `research` blob and
+    // the sub-hour clock. When the research model (R13) is ported, map the blob
+    // in apply/patchOriginalSave — see re/docs/17-save-format.md 7.1.
+    LOG(Log::k_FLG_IO, "GameController", "loadOriginalSaveGame", ("Loaded original savegame %s", path.c_str()))
+    return true;
+}
+
+bool GameController::saveOriginalSaveGame(int fileSlot, const std::string &name) {
+    if (!originalSave_) {
+        return false;
+    }
+
+    patchOriginalSave();
+    originalSave_->setName(name);
+
+    std::string path;
+    fs_utl::File::getFullPathForSaveSlot(fileSlot, path, "GAM");
+    if (!originalSave_->save(path)) {
+        FSERR(Log::k_FLG_IO, "GameController", "saveOriginalSaveGame", ("Cannot write original savegame %s", path.c_str()))
+        return false;
+    }
+
+    LOG(Log::k_FLG_IO, "GameController", "saveOriginalSaveGame", ("Saved original savegame %s", path.c_str()))
+    return true;
+}
+
+void GameController::applyOriginalSave() {
+    if (!originalSave_) {
+        return;
+    }
+
+    const int playerSlot = g_Session.players().currentSlot();
+
+    // country_states -> Block. The original has no status field: ownership is
+    // the player slot, and the port derives BLK_FINISHED/BLK_REBEL/available.
+    for (int i = 0; i < GameSession::NB_MISSION; i++) {
+        Block &blk = g_Session.getBlock(i);
+        uint8_t owner = originalSave_->countryOwner(i);
+        uint8_t effTax = originalSave_->countryEffectiveTax(i);
+        uint8_t planTax = originalSave_->countryPlannedTax(i);
+
+        blk.happiness = originalSave_->countryHappiness(i);
+        blk.population = static_cast<int>(originalSave_->countryPopulation(i));
+        blk.tax = effTax;
+        blk.addToTax = static_cast<int>(planTax) - static_cast<int>(effTax);
+        blk.popStatus = static_cast<Status_Pop>(
+            fs_knl::CountryEconomy::statusFromHappiness(blk.happiness));
+
+        if (owner == static_cast<uint8_t>(playerSlot)) {
+            blk.syndicate_owner = 0;
+            blk.status = (blk.happiness >= 0xfe) ? BLK_REBEL : BLK_FINISHED;
+        } else {
+            blk.syndicate_owner = (owner > 0) ? static_cast<uint8_t>(owner - 1) : 0;
+            blk.status = BLK_UNAVAIL;
+        }
+    }
+
+    // players[currentSlot] -> the live player record.
+    Player &p = g_Session.players().current();
+    p.setMoney(originalSave_->playerMoney(playerSlot));
+    p.setCompanyName(originalSave_->playerCompany(playerSlot));
+    p.setUserName(originalSave_->playerUser(playerSlot));
+    p.setLogo(originalSave_->playerLogo(playerSlot));
+    p.setLogoColour(originalSave_->playerColour(playerSlot));
+    // The original stores a frame counter + day + year; the hour is derived on
+    // display. The port stores hour directly, so it is left to 0 for now (the
+    // exact counter->hour relation still needs an oracle check).
+    p.timeRef().setTime(originalSave_->playerYear(playerSlot),
+                        originalSave_->playerDay(playerSlot), 0);
+
+    // Agent roster. The 18 fixed records store a name index (into the shared
+    // 69-name table, `GetTeamMemberName` 0x23540) and a team slot 1..4.
+    fs_knl::AgentManager &agentMgr = agents_;
+    agentMgr.clearSquad();
+    for (int i = 0; i < static_cast<int>(fs_utl::OriginalSaveGame::kAgentCount); i++) {
+        uint8_t nameIndex = originalSave_->agentNameIndex(playerSlot, i);
+        if (nameIndex == fs_utl::OriginalSaveGame::kEmptyAgent ||
+            i >= fs_knl::AgentManager::MAX_AGENT) {
+            continue;
+        }
+        fs_knl::Agent *pAgent = agentMgr.agent(static_cast<uint8_t>(i));
+        if (pAgent == nullptr) {
+            continue;
+        }
+        if (nameIndex < fs_knl::g_NumAgentNames) {
+            pAgent->setName(fs_knl::g_AgentNames[nameIndex]);
+        }
+        // +0x03 is the mod/gender bitfield: bit 0 = female, then a 2-bit
+        // version field per mod type (0 none, 1 V1, 2 V2, 3 V3).
+        uint16_t modField = originalSave_->agentModField(playerSlot, i);
+        pAgent->setMale((modField & 0x1) == 0);
+        for (int t = 0; t < 6; t++) {
+            int version = (modField >> fs_utl::OriginalSaveGame::kModShifts[t]) & 0x3;
+            if (version > 0) {
+                fs_knl::Mod *pMod = mods_.getMod(
+                    static_cast<fs_knl::Mod::EModType>(t),
+                    static_cast<fs_knl::Mod::EModVersion>(version - 1));
+                if (pMod) {
+                    pAgent->addMod(pMod);
+                }
+            }
+        }
+        uint8_t team = originalSave_->agentTeamSlot(playerSlot, i);
+        if (team >= 1 && team <= fs_knl::Squad::kMaxSlot) {
+            agentMgr.setSquadMember(team - 1, pAgent);
+        }
+
+        // Equip grid: 8 x {ammo, original weapon code}. Rebuild the loadout.
+        pAgent->destroyAllWeapons();
+        for (int e = 0; e < static_cast<int>(fs_utl::OriginalSaveGame::kAgentSlotCount); e++) {
+            uint16_t ammo = originalSave_->agentWeaponAmmo(playerSlot, i, e);
+            uint16_t code = originalSave_->agentWeaponCode(playerSlot, i, e);
+            if (code == 0) {
+                continue;
+            }
+            fs_knl::Weapon::WeaponType wt =
+                fs_knl::Weapon::fromOriginalType(static_cast<uint8_t>(code));
+            if (wt == fs_knl::Weapon::Unknown) {
+                continue;
+            }
+            pAgent->addWeapon(fs_knl::WeaponInstance::createInstance(
+                weaponMgr_.getWeapon(wt), ammo));
+        }
+    }
+
+    // NOTE: the `research` blob and the tick counter (`players+0x04`) are
+    // preserved verbatim but not mapped into the port models. Fixing the
+    // research model (R13) must update this method and patchOriginalSave
+    // together — see re/docs/17-save-format.md 7.1.
+    g_Session.refreshAvailability();
+}
+
+void GameController::patchOriginalSave() {
+    if (!originalSave_) {
+        return;
+    }
+
+    const int playerSlot = g_Session.players().currentSlot();
+    const Player &p = g_Session.players().current();
+
+    originalSave_->setPlayerMoney(playerSlot, p.getMoney());
+    originalSave_->setPlayerCompany(playerSlot, p.companyName());
+    originalSave_->setPlayerUser(playerSlot, p.userName());
+    originalSave_->setPlayerDay(playerSlot, static_cast<uint16_t>(p.time().currentDay()));
+    originalSave_->setPlayerYear(playerSlot, static_cast<uint16_t>(p.time().currentYear()));
+    originalSave_->setPlayerLogo(playerSlot, static_cast<uint8_t>(p.getLogo()));
+    originalSave_->setPlayerColour(playerSlot, static_cast<uint8_t>(p.getLogoColour()));
+
+    // Agent roster: name index + team slot.
+    for (int i = 0; i < static_cast<int>(fs_utl::OriginalSaveGame::kAgentCount); i++) {
+        fs_knl::Agent *pAgent = agents_.agent(static_cast<uint8_t>(i));
+        if (pAgent == nullptr) {
+            // Original empty slot: 0xff name, flags 0xffff, team 0 and a
+            // default {12, Pistol} entry 0.
+            originalSave_->setAgentNameIndex(playerSlot, i, fs_utl::OriginalSaveGame::kEmptyAgent);
+            originalSave_->setAgentFlags(playerSlot, i, 0xffff);
+            originalSave_->setAgentModField(playerSlot, i, 0);
+            originalSave_->setAgentTeamSlot(playerSlot, i, 0);
+            for (int e = 0; e < static_cast<int>(fs_utl::OriginalSaveGame::kAgentSlotCount); e++) {
+                originalSave_->setAgentWeaponAmmo(playerSlot, i, e, e == 0 ? 0x0c : 0);
+                originalSave_->setAgentWeaponCode(playerSlot, i, e, e == 0 ? 0x02 : 0);
+            }
+            continue;
+        }
+
+        uint8_t nameIndex = fs_utl::OriginalSaveGame::kEmptyAgent;
+        for (int n = 0; n < fs_knl::g_NumAgentNames; n++) {
+            if (std::strcmp(pAgent->getName(), fs_knl::g_AgentNames[n]) == 0) {
+                nameIndex = static_cast<uint8_t>(n);
+                break;
+            }
+        }
+        originalSave_->setAgentNameIndex(playerSlot, i, nameIndex);
+        originalSave_->setAgentFlags(playerSlot, i, 0x0010);
+
+        // Compose the mod/gender bitfield.
+        uint16_t modField = pAgent->isMale() ? 0 : 0x1;
+        for (int t = 0; t < 6; t++) {
+            fs_knl::Mod *pMod = pAgent->slot(t);
+            if (pMod) {
+                modField |= static_cast<uint16_t>((pMod->getVersion() + 1) & 0x3)
+                            << fs_utl::OriginalSaveGame::kModShifts[t];
+            }
+        }
+        originalSave_->setAgentModField(playerSlot, i, modField);
+
+        size_t team = agents_.getSquadSlotForAgent(pAgent);
+        originalSave_->setAgentTeamSlot(playerSlot, i,
+            team < fs_knl::Squad::kMaxSlot ? static_cast<uint8_t>(team + 1) : 0);
+
+        // Equip grid: write the agent's weapons as {ammo, weapon code} entries.
+        for (int e = 0; e < static_cast<int>(fs_utl::OriginalSaveGame::kAgentSlotCount); e++) {
+            if (e < static_cast<int>(pAgent->numWeapons())) {
+                fs_knl::WeaponInstance *pWinst = pAgent->weapon(e);
+                originalSave_->setAgentWeaponAmmo(playerSlot, i, e,
+                    static_cast<uint16_t>(pWinst->ammoRemaining()));
+                originalSave_->setAgentWeaponCode(playerSlot, i, e,
+                    fs_knl::Weapon::toOriginalType(pWinst->getClass()->getType()));
+            } else {
+                originalSave_->setAgentWeaponAmmo(playerSlot, i, e, 0);
+                originalSave_->setAgentWeaponCode(playerSlot, i, e, 0);
+            }
+        }
+    }
+
+    for (int i = 0; i < GameSession::NB_MISSION; i++) {
+        const Block &blk = g_Session.getBlock(i);
+        bool playerOwned = (blk.status == BLK_FINISHED || blk.status == BLK_REBEL);
+
+        originalSave_->setCountryOwner(i, playerOwned
+            ? static_cast<uint8_t>(playerSlot)
+            : static_cast<uint8_t>(blk.syndicate_owner + 1));
+        originalSave_->setCountryHappiness(i, static_cast<int16_t>(blk.happiness));
+        originalSave_->setCountryEffectiveTax(i, static_cast<uint8_t>(blk.tax));
+        originalSave_->setCountryPopulation(i, static_cast<uint32_t>(blk.population));
+
+        int planned = blk.tax + blk.addToTax;
+        if (planned < 0) {
+            planned = 0;
+        } else if (planned > 100) {
+            planned = 100;
+        }
+        originalSave_->setCountryPlannedTax(i, static_cast<uint8_t>(planned));
+    }
+
+    // selected_team: the four squad members' agent indices.
+    for (size_t s = 0; s < fs_knl::Squad::kMaxSlot; s++) {
+        fs_knl::Agent *pAgent = agents_.squadMember(s);
+        uint8_t index = 0;
+        if (pAgent != nullptr) {
+            for (uint8_t a = 0; a < fs_knl::AgentManager::MAX_AGENT; a++) {
+                if (agents_.agent(a) == pAgent) {
+                    index = a;
+                    break;
+                }
+            }
+        }
+        originalSave_->setTeamMember(static_cast<int>(s), index);
+    }
+
+    // NOTE: the `research` blob and the tick counter (`players+0x04`) are left
+    // as loaded (not written from the port models). See the coupling table in
+    // re/docs/17-save-format.md 7.1.
 }
 
 void GameController::cheatFunds() {

@@ -31,6 +31,7 @@
 #include <memory>
 
 #include "fs-utils/misc/singleton.h"
+#include "fs-utils/io/originalsave.h"
 #include "fs-kernel/mgr/agentmanager.h"
 #include "fs-kernel/mgr/weaponmanager.h"
 #include "fs-kernel/mgr/modmanager.h"
@@ -109,6 +110,17 @@ class GameController : public Singleton < GameController > {
     bool loadGameFromFile(int fileSlot);
 
 private:
+    //! Loads an original DOS `.gam` savegame and applies it to the session.
+    bool loadOriginalSaveGame(const std::string &path);
+    /*!
+     * Writes the retained original `.gam` image back, patching the fields the
+     * port owns. Requires a previously loaded image (`originalSave_`).
+     */
+    bool saveOriginalSaveGame(int fileSlot, const std::string &name);
+    //! Applies the retained original image to the live session.
+    void applyOriginalSave();
+    //! Copies the live session fields the port owns into the retained image.
+    void patchOriginalSave();
     //! Sync the returning agents with the cryo chamber roster
     void transferAgentToCryoChamber(fs_knl::Mission *pMission);
     //! Simulates syndicates fighting for countries
@@ -140,6 +152,12 @@ private:
     fs_knl::MissionManager missionMgr_;
     /*! A structure to hold player information.*/
     std::unique_ptr<GameSession> session_;
+    /*!
+     * Retained raw image of an original DOS `.gam`, if one has been loaded. It
+     * lets the port round-trip the parts of the format it does not model yet
+     * (agent roster, weapon/mod/research tables).
+     */
+    std::unique_ptr<fs_utl::OriginalSaveGame> originalSave_;
     /*! True when the dynamic mission-loadout cheat is active. */
     bool missionLoadoutCheat_ = false;
     /*! Last block the dynamic loadout was applied for (-1 = none). */

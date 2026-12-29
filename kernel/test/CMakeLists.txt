@@ -42,6 +42,7 @@ add_executable(test-kernel
     statictest.cpp
     sfxobjecttest.cpp
     researchtest.cpp
+    savetest.cpp
     leveldatatest.cpp)
 
 target_link_libraries(test-kernel PRIVATE Catch2::Catch2WithMain Revolt::Kernel Revolt::Utils Revolt::Engine)

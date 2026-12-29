@@ -114,12 +114,8 @@ bool GameSession::reset() {
     g_syndicate_color_id[5] = 6;
     g_syndicate_color_id[6] = 7;
 
-    // Init default value for player
-    logo_ = 0;
-    logo_colour_ = 0;
-    company_name_.clear();
-    username_.clear();
-    money_ = 30000;
+    // Init default value for the (single-player) player slots.
+    players_.reset();
 
     // this array contains the initial number of countries for each enemy syndicate
     int map_count [7] = {7, 7, 7, 7, 7, 7, 8};
@@ -151,11 +147,11 @@ bool GameSession::reset() {
     }
 
     // By default, West Europe is the first playable mission
-    selected_blck_ = 9;
+    players_.current().setSelectedBlockId(9);
     // Derive the whole map's availability from the original predicate.
     refreshAvailability();
 
-    currentTime_.reset();
+    players_.current().timeRef().reset();
 
     return researchMan_.reset();
 }
@@ -169,7 +165,7 @@ Block & GameSession::getBlock(int index) {
 }
 
 Block & GameSession::getSelectedBlock() {
-    return g_Blocks[selected_blck_];
+    return g_Blocks[players_.current().selectedBlockId()];
 }
 
 /*!
@@ -194,12 +190,12 @@ void GameSession::setLogoColour(int newColour) {
     // => if true, invert colors.
     for (int i=0; i<7; i++) {
         if (g_syndicate_color_id[i] == newColour) {
-            g_syndicate_color_id[i] = logo_colour_;
+            g_syndicate_color_id[i] = players_.current().getLogoColour();
             break;
         }
     }
     // change user color
-    logo_colour_ = newColour;
+    players_.current().setLogoColour(newColour);
 }
 
 /*!
@@ -209,7 +205,7 @@ void GameSession::setLogoColour(int newColour) {
  * its tax rate reset to 30.
  */
 void GameSession::mark_selected_block_completed() {
-    Block &blk = g_Blocks[selected_blck_];
+    Block &blk = g_Blocks[players_.current().selectedBlockId()];
     bool playerOwned = (blk.status == BLK_FINISHED || blk.status == BLK_REBEL);
     blk.happiness = fs_knl::CountryEconomy::takeoverHappiness(blk.happiness, playerOwned);
     blk.status = BLK_FINISHED;
@@ -220,9 +216,13 @@ void GameSession::mark_selected_block_completed() {
 }
 
 void GameSession::buildOwners(int8_t *owners) {
+    // Original `country_states+2` stores a *player slot*, compared against
+    // `Network__Slot`. In single player that slot is 0, so the port's
+    // "0 = local player / 1..7 = enemy" convention is the currentSlot case.
+    const int8_t playerOwner = static_cast<int8_t>(players_.currentSlot());
     for (int i = 0; i < NB_MISSION; i++) {
         bool playerOwned = (g_Blocks[i].status == BLK_FINISHED || g_Blocks[i].status == BLK_REBEL);
-        owners[i] = playerOwned ? 0 : static_cast<int8_t>(g_Blocks[i].syndicate_owner + 1);
+        owners[i] = playerOwned ? playerOwner : static_cast<int8_t>(g_Blocks[i].syndicate_owner + 1);
     }
 }
 
@@ -242,7 +242,8 @@ void GameSession::refreshAvailability() {
         if (blk.status == BLK_FINISHED || blk.status == BLK_REBEL) {
             continue;
         }
-        blk.status = fs_knl::CountryEconomy::canPlayCity(i, owners, happiness, 0, enable_all_mis_)
+        blk.status = fs_knl::CountryEconomy::canPlayCity(
+                         i, owners, happiness, players_.currentSlot(), enable_all_mis_)
                          ? BLK_AVAIL
                          : BLK_UNAVAIL;
     }
@@ -283,10 +284,11 @@ int GameSession::getTaxRevenue(int population, int rate) {
  * \return true if rate has changed.
  */
 bool GameSession::addToTaxRate(int amount) {
-    int newRate = g_Blocks[selected_blck_].tax + g_Blocks[selected_blck_].addToTax + amount;
+    uint8_t selected = players_.current().selectedBlockId();
+    int newRate = g_Blocks[selected].tax + g_Blocks[selected].addToTax + amount;
 
     if (newRate <= 100 && newRate >= 0) {
-        g_Blocks[selected_blck_].addToTax += amount;
+        g_Blocks[selected].addToTax += amount;
         return true;
     }
 
@@ -306,9 +308,10 @@ uint32_t GameSession::updateCountries() {
     // port stores enemy owners as 0..6 and derives player ownership from the
     // block status, so build the original owner array on the fly.
     int8_t owners[fs_knl::CountryEconomy::kCountryCount];
+    const int8_t playerOwner = static_cast<int8_t>(players_.currentSlot());
     for (int i = 0; i < fs_knl::CountryEconomy::kCountryCount; i++) {
         bool playerOwned = (g_Blocks[i].status == BLK_FINISHED || g_Blocks[i].status == BLK_REBEL);
-        owners[i] = playerOwned ? 0 : static_cast<int8_t>(g_Blocks[i].syndicate_owner + 1);
+        owners[i] = playerOwned ? playerOwner : static_cast<int8_t>(g_Blocks[i].syndicate_owner + 1);
     }
 
     int amount = 0;
@@ -322,12 +325,13 @@ uint32_t GameSession::updateCountries() {
         }
 
         // AdjustStateHappiness uses the currently applied tax.
-        blk.happiness = fs_knl::CountryEconomy::adjustHappiness(i, blk.happiness, blk.tax, owners, 0);
+        blk.happiness = fs_knl::CountryEconomy::adjustHappiness(
+            i, blk.happiness, blk.tax, owners, players_.currentSlot());
         blk.popStatus = static_cast<Status_Pop>(fs_knl::CountryEconomy::statusFromHappiness(blk.happiness));
 
         // GetRevenueFromCity: only player cities pay, and only while the
         // currently selected country is not rebellious (happiness < 0xa0).
-        if (owners[i] == 0 && g_Blocks[selected_blck_].happiness < 0xa0) {
+        if (owners[i] == playerOwner && g_Blocks[players_.current().selectedBlockId()].happiness < 0xa0) {
             amount += fs_knl::CountryEconomy::taxRevenue(blk.population, plannedTax);
         }
 
@@ -389,133 +393,11 @@ void GameSession::computerPlaysMap(int8_t *owners) {
 
     // Write the enemy ownership changes back into the blocks. Player-owned
     // countries are left untouched (they are never conquered above).
+    const int8_t playerOwner = static_cast<int8_t>(players_.currentSlot());
     for (int i = 0; i < fs_knl::CountryEconomy::kCountryCount; i++) {
-        if (owners[i] != 0) {
+        if (owners[i] != playerOwner) {
             g_Blocks[i].syndicate_owner = static_cast<uint8_t>(owners[i] - 1);
         }
     }
 }
 
-//! Save instance to file
-bool GameSession::saveToFile(fs_utl::PortableFile &file) {
-    // Company name
-    file.write_string(company_name_, kNameMaxSize);
-    // User name
-    file.write_string(username_, kNameMaxSize);
-    // Logo
-    file.write32(static_cast<uint32_t>(logo_));
-    // Logo colour
-    file.write32(static_cast<uint32_t>(logo_colour_));
-    // Money
-    file.write32(money_);
-    // Time
-    file.write32(currentTime_.currentYear());
-    file.write32(currentTime_.currentDay());
-    file.write32(currentTime_.currentHour());
-
-    // Missions
-    for (int i=0; i<NB_MISSION; i++) {
-        file.write32(static_cast<uint32_t>(g_Blocks[i].population));
-        file.write32(static_cast<uint32_t>(g_Blocks[i].tax));
-        file.write32(g_Blocks[i].popStatus);
-        // NOTE: the original country_states happiness replaced the old
-        // daysToNextStatus field; popStatus is now derived from it.
-        file.write32(static_cast<uint32_t>(g_Blocks[i].happiness));
-        file.write32(static_cast<uint32_t>(g_Blocks[i].daysStatusElapsed));
-        file.write32(g_Blocks[i].status);
-        // NOTE : before 1.2 we were saving the block color
-        file.write8(g_Blocks[i].syndicate_owner);
-        file.write8(g_Blocks[i].infoLevel);
-        // NOTE: format version 1.0 had a bug where infoLevel was written again instead of enhanceLevel.
-        file.write8(g_Blocks[i].enhanceLevel);
-    }
-
-    return true;
-}
-
-//! Load instance from file
-bool GameSession::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v) {
-    // Read company name
-    company_name_ = infile.read_string(v == 0x0100 ? 17 : kNameMaxSize, true);
-    // Read user name
-    username_ = infile.read_string(v == 0x0100 ? 17 : kNameMaxSize, true);
-
-    // Read logo id
-    logo_ = infile.reads32();
-    // Read logo colour : before 1.3, we stored directly the color value
-    if (v.majorVersion() == 1 && v.minorVersion() < 3) {
-        int32_t color = infile.reads32();
-        // So find the index of the color now
-        for (int i = 0; i < g_LogoMgr.kMaxColour; i++) {
-            if (g_LogoMgr.getColorAtIndex(i) == color) {
-                logo_colour_ = i;
-                break;
-            }
-        }
-    } else {
-        logo_colour_ = infile.reads32();
-    }
-
-    // Read money
-    money_ = infile.read32();
-    // Read time
-    currentTime_.setTime(infile.read32(), infile.read32(), infile.read32());
-
-    // Missions
-    for (int i=0; i<NB_MISSION; i++) {
-        g_Blocks[i].population = infile.reads32();
-        g_Blocks[i].tax = infile.reads32();
-        int ival = infile.reads32();
-        switch (ival) {
-            case 0: g_Blocks[i].popStatus = STAT_REBEL;break;
-            case 1: g_Blocks[i].popStatus = STAT_DISCONTENT;break;
-            case 2: g_Blocks[i].popStatus = STAT_UNHAPPY;break;
-            case 3: g_Blocks[i].popStatus = STAT_CONTENT;break;
-            case 4: g_Blocks[i].popStatus = STAT_HAPPY;break;
-            case 5: g_Blocks[i].popStatus = STAT_VERY_HAPPY;break;
-            default: g_Blocks[i].popStatus = STAT_VERY_HAPPY;break;
-        }
-
-        g_Blocks[i].happiness = infile.reads32();
-        g_Blocks[i].daysStatusElapsed = infile.reads32();
-        // popStatus is a cached display of happiness now.
-        g_Blocks[i].popStatus = static_cast<Status_Pop>(fs_knl::CountryEconomy::statusFromHappiness(g_Blocks[i].happiness));
-
-        // Read status
-        ival = infile.reads32();
-        switch (ival) {
-            case 0: g_Blocks[i].status = BLK_UNAVAIL;break;
-            case 1: g_Blocks[i].status = BLK_AVAIL;break;
-            case 2: g_Blocks[i].status = BLK_FINISHED;break;
-            case 3: g_Blocks[i].status = BLK_REBEL;break;
-            default: g_Blocks[i].status = BLK_UNAVAIL;break;
-        }
-
-        // Read owner (before 1.2 it was color)
-        g_Blocks[i].syndicate_owner = 0;
-        uint8_t value = infile.read8();
-        if (v.majorVersion() == 1 && v.minorVersion() < 2) {
-            if (g_Blocks[i].status != BLK_FINISHED && g_Blocks[i].status != BLK_REBEL) {
-                // The block is not owned by the player
-                // so assigned it to the syndicate with the read color
-                for (uint8_t s_idx=0; s_idx<7; s_idx++) {
-                    if (value == g_syndicate_color_id[s_idx]) {
-                        g_Blocks[i].syndicate_owner = s_idx;
-                    }
-                }
-            }
-        } else {
-            // We read the owner
-            g_Blocks[i].syndicate_owner = value;
-        }
-
-        g_Blocks[i].infoLevel = infile.read8();
-        g_Blocks[i].enhanceLevel = infile.read8();
-    }
-
-    // Availability is derived, never stored: recompute it from the loaded
-    // ownership/happiness so the campaign matches the original predicate.
-    refreshAvailability();
-
-    return true;
-}

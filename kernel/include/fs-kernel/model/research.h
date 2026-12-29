@@ -27,8 +27,6 @@
 
 #include "fs-kernel/model/weapon.h"
 #include "fs-kernel/model/mod.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 
 namespace fs_knl {
 /*!
@@ -104,10 +102,6 @@ public:
     //! Boost research with an existing weapon
     void improve(Weapon *pWeapon);
 
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, EResType type, const fs_utl::FormatVersion& v);
 protected:
     void init(std::string name, int min);
     void updateProjection();

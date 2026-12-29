@@ -119,6 +119,26 @@ Weapon::WeaponType Weapon::fromOriginalType(uint8_t originalType) {
     }
 }
 
+uint8_t Weapon::toOriginalType(WeaponType type) {
+    switch (type) {
+        case Persuadatron:  return 0x01;
+        case Pistol:        return 0x02;
+        case GaussGun:      return 0x03;
+        case Shotgun:       return 0x04;
+        case Uzi:           return 0x05;
+        case Minigun:       return 0x06;
+        case Laser:         return 0x07;
+        case Flamer:        return 0x08;
+        case LongRange:     return 0x09;
+        case Scanner:       return 0x0A;
+        case MediKit:       return 0x0B;
+        case TimeBomb:      return 0x0C;
+        case AccessCard:    return 0x0D;
+        case EnergyShield:  return 0x11;
+        default:            return 0x00;
+    }
+}
+
 Weapon::Weapon(WeaponType w_type)
 {
     type_ = w_type;

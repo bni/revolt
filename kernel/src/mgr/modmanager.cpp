@@ -238,49 +238,6 @@ Mod *ModManager::loadMod(Mod::EModType mt, Mod::EModVersion ver) {
 
     return nullptr;
 }
-
-bool ModManager::saveToFile(fs_utl::PortableFile &file) {
-    file.write32(mods_.size());
-
-    for(unsigned int i=0; i<mods_.size(); i++) {
-        Mod *pMod = mods_.get(i);
-        file.write32(pMod->getType());
-        file.write32(pMod->getVersion());
-    }
-    return true;
-}
-
-bool ModManager::loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v) {
-
-    int nbMods = infile.read32();
-
-    for (int i=0;i<nbMods; i++) {
-        int type = infile.read32();
-        Mod::EModType mt = Mod::Unknown;
-        Mod::EModVersion mv = Mod::MOD_V1;
-        switch (type) {
-            case 0: mt = Mod::MOD_LEGS;break;
-            case 1: mt = Mod::MOD_ARMS;break;
-            case 2: mt = Mod::MOD_CHEST;break;
-            case 3: mt = Mod::MOD_HEART;break;
-            case 4: mt = Mod::MOD_EYES;break;
-            case 5: mt = Mod::MOD_BRAIN;break;
-            default: mt = Mod::Unknown;
-        }
-
-        int ver = infile.read32();
-        switch (ver) {
-            case 0: mv = Mod::MOD_V1;break;
-            case 1: mv = Mod::MOD_V2;break;
-            case 2: mv = Mod::MOD_V3;break;
-            default: mv = Mod::MOD_V1;
-        }
-        // enable weapon
-        enableMod(mt, mv);
-    }
-    return true;
-}
-
 Mod* ModManager::getHighestVersion(Mod::EModType mt)
 {
     int highest_ver = -1;

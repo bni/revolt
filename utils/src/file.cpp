@@ -53,9 +53,8 @@
 #endif
 
 #include "fs-utils/io/dernc.h"
+#include "fs-utils/io/originalsave.h"
 #include "fs-utils/log/log.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 
 namespace fs_utl {
 
@@ -349,11 +348,16 @@ static bool getResourcePath(fs::path& resourcePath) {
     }
 
     void File::getFullPathForSaveSlot(int slot, std::string &path) {
+        // Uppercase `.GAM`, matching the original DOS game's `NN.GAM` files.
+        getFullPathForSaveSlot(slot, path, "GAM");
+    }
+
+    void File::getFullPathForSaveSlot(int slot, std::string &path, const std::string &extension) {
         std::ostringstream filename;
         if (slot < 10) {
             filename << "0";
         }
-        filename << slot << ".fsg";
+        filename << slot << "." << extension;
 
         path.assign((savePath_ / filename.str()).string());
     }
@@ -516,30 +520,35 @@ static bool getResourcePath(fs::path& resourcePath) {
      *
      */
     void File::addSaveFilenameAtIndex(const fs::path& filename, std::vector<std::string> &files) {
-
-        if (filename.extension().compare(".fsg") == 0) {
-            std::istringstream iss( filename.stem().string() );
-            size_t index;
-            iss >> index;
-            if (index < 10) {
-                PortableFile infile;
-                infile.open_to_read(filename.string().c_str());
-
-                if (infile) {
-                    // FIXME: detect original game saves
-                    // Read version first
-                    unsigned char vMaj = infile.read8();
-                    unsigned char vMin = infile.read8();
-                    FormatVersion v(vMaj, vMin);
-                    // Read slot name
-                    if (v == 0x0100) {
-                        files[index] = infile.read_string(25, true);
-                    } else {
-                        files[index] = infile.read_string(31, true);
-                    }
-                }
-            }
+        // Only the original DOS savegame format is supported. Accept `.GAM`
+        // (the DOS name) and `.gam` (older port output) so DOS saves are found
+        // without renaming.
+        std::string extension = filename.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return std::tolower(c); });
+        if (extension != ".gam") {
+            return;
         }
+
+        // The slot name is the first 20 bytes of the file.
+        std::istringstream iss( filename.stem().string() );
+        size_t index;
+        iss >> index;
+        if (index >= 10) {
+            return;
+        }
+
+        std::ifstream infile(filename.string(), std::ios::binary);
+        if (!infile) {
+            return;
+        }
+        char name[OriginalSaveGame::kNameSize];
+        infile.read(name, OriginalSaveGame::kNameSize);
+        size_t len = 0;
+        while (len < OriginalSaveGame::kNameSize && name[len] != 0) {
+            ++len;
+        }
+        files[index] = std::string(name, len);
     }
 
     /*!

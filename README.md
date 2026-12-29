@@ -16,6 +16,7 @@ Make it playable with modern controls and high-resolution screens.
 - Double press key 1-4 to center on agent.
 - Data files from [GOG](https://www.gog.com/en/game/syndicate) works.
 - Accurate game logic verified against the original (In Progress).
+- Uses original .GAM save file format, fully compatible with DOS version. 
 
 ## Credits
 This project is a fork of [FreeSynd](https://freesynd.sourceforge.io).
@@ -72,6 +73,11 @@ folder in your home directory:
 
 - Linux / macOS: `~/.revolt/user.conf`, saves in `~/.revolt/save/`
 - Windows: `%USERPROFILE%\.revolt\user.conf`, saves in `%USERPROFILE%\.revolt\save\`
+
+Saves use the **original DOS `.GAM` format** (`NN.GAM`, slots 0..9), so they can
+be dropped in without renaming: a save made by the original loads in Revolt, and
+a save made by Revolt loads in the original. Revolt writes uppercase `NN.GAM`
+and also finds lowercase `NN.gam`.
 
 The file is created on first run.
 
@@ -136,7 +142,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Use original savegame format, so we can open saves from the original DOS game.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Building in Visual Studio on Windows.
 * American Revolt support.
@@ -146,7 +151,6 @@ cmake --build build --target all -j 6
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
 * Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
-* Touch pad panning.
-* Option to render menus/intro 320x200, 640x400, 1:1.2 (like today), or CRT shader scaled.
-* Make research, world map, clock, equip exist in mission, as a interactive popout UI. This will reinforce the simulation aspect being "live" while you play a mission.
-
+* Touch pad two finger panning.
+* Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
+* Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.

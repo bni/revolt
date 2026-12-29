@@ -27,7 +27,6 @@
 
 #include "fs-utils/common.h"
 #include "fs-utils/misc/seqmodel.h"
-#include "fs-utils/io/portablefile.h"
 #include "fs-utils/misc/singleton.h"
 #include "fs-kernel/model/agent.h"
 #include "fs-kernel/model/squad.h"
@@ -103,10 +102,6 @@ public:
     //! Return the slot that holds the given agent or Squad::kMaxSlot if no agent is found
     size_t getSquadSlotForAgent(Agent *pAgent);
 
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
     Agent *createAgent(bool onlyWomen = false);
 
     /*!

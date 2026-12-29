@@ -32,8 +32,6 @@
 #include "fs-utils/common.h"
 #include "fs-utils/misc/seqmodel.h"
 #include "fs-utils/misc/singleton.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 #include "fs-kernel/model/weapon.h"
 
 namespace fs_knl {
@@ -66,11 +64,6 @@ public:
     Weapon * getAvailable(Weapon::WeaponType wpn);
     //! Creates a list of available weapons of required damage
     void getAvailable(uint32_t dmg_type, std::vector <Weapon *> &wpns);
-
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
 
     //! checks existing weapons that can do such damage and sets whether they can shoot
     //! strict check

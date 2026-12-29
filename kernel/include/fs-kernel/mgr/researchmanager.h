@@ -25,8 +25,6 @@
 #include <fstream>
 
 #include "fs-utils/misc/seqmodel.h"
-#include "fs-utils/io/portablefile.h"
-#include "fs-utils/io/formatversion.h"
 #include "fs-kernel/model/research.h"
 #include "fs-kernel/mgr/weaponmanager.h"
 #include "fs-kernel/mgr/modmanager.h"
@@ -79,11 +77,6 @@ public:
     void start(Research *pResearch);
     //! Advances the active research by the given days (original DoResearch)
     int process(int hours, int moneyLeft);
-
-    //! Save instance to file
-    bool saveToFile(fs_utl::PortableFile &file);
-    //! Load instance from file
-    bool loadFromFile(fs_utl::PortableFile &infile, const fs_utl::FormatVersion& v);
 
 protected:
     Research *loadResearch(Weapon::WeaponType wt);
