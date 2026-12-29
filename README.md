@@ -136,9 +136,8 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Pre select all agents on mission start.
-* Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Use original savegame format, so we can open saves from the original DOS game.
+* Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * Building in Visual Studio on Windows.
 * American Revolt support.
 

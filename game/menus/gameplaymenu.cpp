@@ -110,12 +110,14 @@ bool GameplayMenu::handleBeforeShow() {
 
     mission_ = g_missionCtrl.mission();
     mission_->start(g_gameCtrl.weaponManager());
-    // init selection to the first selectable agent
+    // init selection with every alive agent of the squad
     selection_.setSquad(mission_->getSquad());
     selection_.setMission(mission_);
+    selection_.selectAllAgents(true);
 
     // init menu internal state
     isButtonSelectAllPressed_ = false;
+    updateSelectAll();
 
     // set graphic palette
     missionPalette_ = mission_->map()->getTileManager()->getPalette();
