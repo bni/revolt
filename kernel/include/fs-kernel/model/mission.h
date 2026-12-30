@@ -586,6 +586,21 @@ public:
      */
     MapObject * bulletTryColide(const ShootableMapObject *pObserver,
         int x, int y, int z, int rx, int ry, int rz);
+    /*!
+     * @brief Port of the `sprite_colide` box scan (0x12880).
+     *
+     * Applies `dtype` damage to every shootable object whose volume overlaps
+     * the axis-aligned box `[x +/- rx/2] x [y +/- ry/2] x [z .. z + rz]`, with
+     * the original `+0x20` x/y and `+0x100`/size z margins. The original stores
+     * the damage flag in the target's `thing[0xc]` (read by the target's own
+     * update); the port applies the damage immediately, which is equivalent
+     * for the one-tick effects the state machine uses.
+     * @param pOwner The effect that produced the box (used as `d_owner`)
+     * @param dtype The damage type (the original `sprite_colide` flag word)
+     * @return how many objects were damaged
+     */
+    int spriteColide(ShootableMapObject *pOwner, DamageType dtype,
+        int x, int y, int z, int rx, int ry, int rz);
     //! Returns all dynamic objects present at tile this tick.
     const std::vector<MapObject*>& getObjectsAtTile(const TilePoint & tile) const;
     ///@}
@@ -666,6 +681,14 @@ protected:
      */
     std::vector<std::vector<MapObject*>> staticSpatialGrid_;
     std::vector<std::vector<MapObject*>> dynamicSpatialGrid_;
+
+    /*!
+     * Things already damaged by a `sprite_colide` box during the current tick.
+     * The original `sprite_colide` only ORs the pending-hit flag into the
+     * target's `thing[0xc]`, so a target covered by several overlapping boxes
+     * (a ring of fire) is still damaged once per tick.
+     */
+    std::set<ShootableMapObject*> spriteHitsThisTick_;
 
     std::vector <ObjectiveDesc *> objectives_;
     /*!

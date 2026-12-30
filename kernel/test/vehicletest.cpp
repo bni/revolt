@@ -89,24 +89,33 @@ TEST_CASE( "Vehicle", "[kernel][vehicle]" ) {
         REQUIRE( pTrainBody.burningDirectionCount() == 2 );
     }
 
-    SECTION( "Bullets and lasers do not damage a vehicle, fire does") {
+    SECTION( "Bullets do 1 HP per projectile, lasers none, fire 10") {
         cut.setStartHealth(100, true);
 
         fs_knl::DamageToInflict dmg;
         dmg.d_owner = nullptr;
         dmg.pWeapon = nullptr;
 
+        // Original bullet_colide vehicle handler (func_13d1e): `dec 0x14` per
+        // projectile. A minigun shot's five projectiles cost five points.
         dmg.dtype = fs_knl::kDmgTypeBullet;
+        dmg.hitCount = 1;
         cut.handleHit(dmg);
-        REQUIRE( cut.health() == 100 );
+        REQUIRE( cut.health() == 99 );
 
-        dmg.dtype = fs_knl::kDmgTypeLaser;
+        dmg.hitCount = 5;
         cut.handleHit(dmg);
-        REQUIRE( cut.health() == 100 );
+        REQUIRE( cut.health() == 94 );
+
+        // affect_vehicle (0x395d0): a laser does no health damage.
+        dmg.dtype = fs_knl::kDmgTypeLaser;
+        dmg.hitCount = 1;
+        cut.handleHit(dmg);
+        REQUIRE( cut.health() == 94 );
 
         dmg.dtype = fs_knl::kDmgTypeBurn;
         cut.handleHit(dmg);
-        REQUIRE( cut.health() == 90 );
+        REQUIRE( cut.health() == 84 );
     }
 }
 

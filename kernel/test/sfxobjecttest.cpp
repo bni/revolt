@@ -26,10 +26,11 @@
 #include "fs-kernel/model/sfxobject.h"
 
 /*!
- * Pins the port's effect model (inventory C10). The original `move_effects`
- * (0x1eb80) drives the same effects from a 53-state machine with `e[0x14]`
- * timers; the port keeps an animation-driven approximation, of which the
- * explosion-ball rise and the life flags are the observable behaviour.
+ * Pins the port's effect model (inventory C10). R11 makes `SFXObject` run the
+ * original `move_effects` (0x1eb80) state machine; the state/timer/flags
+ * accessors and the legacy animation-driven fallback (used by projectile
+ * traces) are pinned here, and the full ring/damage behaviour lives in
+ * `engagementtest.cpp`.
  */
 TEST_CASE( "SFXObject effect model", "[kernel][effects]" ) {
     MemoryTileManager tileMgr;
@@ -68,5 +69,17 @@ TEST_CASE( "SFXObject effect model", "[kernel][effects]" ) {
         // maxTz == 4 -> the top usable level is (4 - 1) * 128.
         REQUIRE( sfx.tileZ() == 3 );
         REQUIRE( sfx.offZ() == 0 );
+    }
+
+    SECTION( "an effect can be configured with a move_effects state" ) {
+        fs_knl::SFXObject sfx(&map, fs_knl::SFXObject::sfxt_LargeFire);
+        REQUIRE_FALSE( sfx.hasEffectState() );
+
+        sfx.setEffectState(7, 0x2a, 3);
+        REQUIRE( sfx.hasEffectState() );
+        REQUIRE( sfx.effectState() == 7 );
+        REQUIRE( sfx.effectTimer() == 0x2a );
+        REQUIRE( sfx.effectOwner() == 3 );
+        REQUIRE( sfx.effectWorldFlags() == 0 );
     }
 }

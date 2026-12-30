@@ -367,10 +367,19 @@ void GenericCar::handleHit(DamageToInflict &d) {
     if (health_ <= 0)
         return;
 
-    // Fixed damage per type: bullets and lasers do not damage a vehicle, fire
-    // does little, collisions and explosions are heavy.
+    // Two original paths reach a vehicle:
+    //  * the per-projectile `bullet_colide` vehicle handler (`func_13d1e`,
+    //    0x13d1e) does `dec 0x14(%ebx)` -- one health point per bullet
+    //    projectile -- and records the damage flag;
+    //  * `affect_vehicle` (0x395d0) then applies the fixed flag table (fire 10,
+    //    collision/explosion 300, laser no health but ejects the passengers).
+    // The port resolves the bullet ray at fire time, so the projectile count is
+    // carried in `d.hitCount` and applied here for bullets.
     int damage = 0;
     switch (d.dtype) {
+        case kDmgTypeBullet:
+            damage = d.hitCount > 0 ? d.hitCount : 1;
+            break;
         case kDmgTypeBurn:
             damage = 10;
             break;

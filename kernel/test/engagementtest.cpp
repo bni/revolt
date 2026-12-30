@@ -24,6 +24,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "fs-kernel/ia/behaviour.h"
+#include "fs-kernel/model/shot.h"
 #include "testcase.h"
 
 using fs_knl::PedInstance;
@@ -654,6 +655,29 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         const uint32_t shotTime = advanceUntilShot(scenario, pPolice);
         REQUIRE( shotTime >= warning );
         REQUIRE( shotTime <= warning + 30 * MissionScenario::kTickDuration );
+    }
+
+    SECTION( "a police ignores CP-controlled enemy agents (only non-CP agents)") {
+        // The player's armed agent is beyond the officer's 1500-unit pick
+        // range, so only the CP enemy agent next to it is a candidate.
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 30, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pEnemyAgent = scenario.addPed(PedInstance::kPedTypeAgent, 11, 10);
+        scenario.giveWeapon(pEnemyAgent, fs_knl::Weapon::Pistol);
+        pEnemyAgent->setCPControlled(true);
+
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+        pPolice->setStartHealth(100000, true);
+        pPolice->behaviour().handleBehaviourEvent(
+            fs_knl::Behaviour::kBehvEvtWeaponOut, nullptr);
+
+        // Original `person_intel` police branch (`func_318fe` jump_31ae6): the
+        // candidate must be an armed non-CP agent (`data_60676` bit0|bit4). A
+        // CP-controlled enemy agent carries bit5 instead, so the officer never
+        // engages it and no police-vs-enemy firefight starts.
+        scenario.advance(2000);
+        REQUIRE( targetOf(pPolice) == nullptr );
     }
 
     SECTION( "a hit does not delay a guard: the next shot follows the FOLLOW_AND_ATTACK timer") {
@@ -1632,4 +1656,129 @@ TEST_CASE( "instant shot tile test follows sight_colide", "[kernel][scenario][sh
     mission.buildNavigationGraph();
     REQUIRE( mission.sightColide(8 * 256 + 128, wy, wz) );
     REQUIRE( shotBlocked() );
+}
+
+/*!
+ * @brief The explosion composition follows the original `func_1f88c` ring of
+ * fire (state 0x34) instead of drawing a ball above every object that was hit.
+ * The inner ring (radius 0x9c) emits ten `init_fireball` rising balls each, and
+ * the outer rings only add ring-flame animations. This pins the R11 fix: the
+ * fireballs come from the explosion origin, not from each hit object.
+ */
+TEST_CASE( "an explosion spawns the ring of fire and its rising fireballs",
+           "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    fs_knl::WorldPoint origin;
+    origin.x = 10 * 256 + 128;
+    origin.y = 10 * 256 + 128;
+    origin.z = MissionScenario::kWalkLevel * 128 + 64;
+    fs_knl::Explosion::createExplosion(&mission, nullptr, origin, 512);
+
+    // The state machine spawns the ring on the next tick, the inner ring emits
+    // its ten fireballs on the tick after that. Advance exactly three ticks so
+    // the fireballs exist before their short animation removes them.
+    scenario.advance(3 * MissionScenario::kTickDuration);
+
+    int balls = 0;
+    int flames = 0;
+    for (size_t i = 0; i < mission.numSfxObjects(); ++i) {
+        auto *sfx = mission.sfxObjects(i);
+        if (sfx->sfxType() == fs_knl::SFXObject::sfxt_ExplosionBall) {
+            ++balls;
+            // The ball is spawned one z-level above the ring, never four levels
+            // above (the removed `correctZ` added 512).
+            REQUIRE( sfx->tileZ() <= MissionScenario::kWalkLevel + 1 );
+        } else if (sfx->sfxType() == fs_knl::SFXObject::sfxt_ExplosionFire) {
+            ++flames;
+        }
+    }
+
+    // 4 inner ring elements x 10 fireballs.
+    REQUIRE( balls >= 40 );
+    // 4 + 8 + 16 deterministic ring flames (plus up to 32 optional outer ones).
+    REQUIRE( flames >= 28 );
+}
+
+/*!
+ * @brief R11: the explosion now applies damage through the effect state
+ * machine's per-tick `sprite_colide` boxes instead of one range-damage at
+ * creation. A civilian on the blast tile is killed when the ring runs.
+ */
+TEST_CASE( "an explosion damages through the effect state machine",
+           "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::PedInstance *pVictim =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 10);
+
+    fs_knl::WorldPoint origin;
+    origin.x = 10 * 256 + 128;
+    origin.y = 10 * 256 + 128;
+    origin.z = MissionScenario::kWalkLevel * 128 + 64;
+    fs_knl::Explosion::createExplosion(&mission, nullptr, origin, 512);
+
+    // The damage is no longer applied when the explosion is created.
+    REQUIRE( pVictim->isAlive() );
+
+    scenario.advance(30 * MissionScenario::kTickDuration);
+    REQUIRE_FALSE( pVictim->isAlive() );
+}
+
+/*!
+ * @brief R11 check: the explosion state machine must still damage vehicles
+ * through `sprite_colide`. A car at the blast tile takes the fixed 300
+ * explosion damage.
+ */
+TEST_CASE( "an explosion damages a vehicle through sprite_colide",
+           "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::GenericCar *pCar = scenario.addCar(10, 10);
+    pCar->setStartHealth(600, true);
+
+    fs_knl::WorldPoint origin;
+    origin.x = 10 * 256 + 128;
+    origin.y = 10 * 256 + 128;
+    origin.z = MissionScenario::kWalkLevel * 128 + 64;
+    fs_knl::Explosion::createExplosion(&mission, nullptr, origin, 512);
+
+    const int before = pCar->health();
+    scenario.advance(4 * MissionScenario::kTickDuration);
+    REQUIRE( pCar->health() < before );
+}
+
+/*!
+ * @brief A car is returned by the shot ray, so a bullet weapon reaches
+ * `GenericCar::handleHit` (original `bullet_colide`/`func_13d1e`). This is
+ * the path the minigun uses to whittle a vehicle down.
+ */
+TEST_CASE( "a car is a shot blocker", "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::GenericCar *pCar = scenario.addCar(12, 10);
+    pCar->setStartHealth(600, true);
+    // The shot object scan uses the dynamic spatial grid, rebuilt each tick.
+    scenario.advance(MissionScenario::kTickDuration);
+
+    fs_knl::WorldPoint origin;
+    origin.x = 5 * 256 + 128;
+    origin.y = 10 * 256 + 128;
+    origin.z = MissionScenario::kWalkLevel * 128 + 64;
+    fs_knl::WorldPoint aim;
+    aim.x = 12 * 256 + 128;
+    aim.y = 10 * 256 + 128;
+    aim.z = MissionScenario::kWalkLevel * 128 + 64;
+
+    fs_knl::Mission::BlockerCriteria crits;
+    crits.setBlocker = true;
+    crits.useSightColide = true;
+    crits.maxr = 4096;
+    crits.shotMargin = 0x40;
+    fs_knl::ShootableMapObject *pTarget = nullptr;
+    fs_knl::WorldPoint impact = aim;
+    mission.checkIfBlockersInShootingLine(origin, crits, &pTarget, &impact);
+    INFO( "pTarget=" << (void *)pTarget << " car=" << (void *)pCar );
+    REQUIRE( pTarget == pCar );
 }

@@ -125,7 +125,6 @@ class Explosion : public Shot {
 
     void inflictDamage(Mission *pMission) override;
  private:
-    void generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, double dmg_rng);
     //!
     void getAllShootablesWithinRange(
         Mission *pMission,

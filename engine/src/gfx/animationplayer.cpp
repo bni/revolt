@@ -145,6 +145,23 @@ bool AnimationPlayer::handleTick(uint32_t elapsed) {
     return false;
 }
 
+bool AnimationPlayer::step() {
+    if (!isPlaying_) {
+        return false;
+    }
+    ++frame_;
+    if (frame_ > lastFrame_) {
+        if (currentAnimation_.mode == kAnimationModeSingle) {
+            frame_ = lastFrame_;
+            isPlaying_ = false;
+            return true;
+        }
+        // Loop back to the first frame.
+        frame_ %= static_cast<uint8_t>(lastFrame_ + 1);
+    }
+    return false;
+}
+
 /*!
  * Used to rewind an already loaded animation to first frame.
  * Animation is stopped and must be started again to be animated

@@ -717,8 +717,20 @@ bool PedInstance::policeFindAndEngageNewTarget(Mission *pMission) {
 PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
     for (size_t i = 0; i < pMission->numArmedPeds(); i++) {
         PedInstance *pOtherPed = pMission->armedPedAtIndex(i);
-        if (this != pOtherPed && pOtherPed->type() != kPedTypePolice
-                && isCloseTo(pOtherPed, 1500)) {
+        if (this == pOtherPed) {
+            continue;
+        }
+        // Original `person_intel` police branch (`func_318fe` at jump_31ae6):
+        // the candidate must carry a lethal weapon (`data_60676` bit 0) AND
+        // have bit 4, set by `person_danger` only for a **non-CP agent**
+        // (`person[0x1c] & 0x2` with `person[0x1d] & 0x10` clear). A
+        // CP-controlled enemy agent gets bit 5 instead, and guards/other
+        // police never get bit 4, so the officer only reacts to the player's
+        // armed agents.
+        if (pOtherPed->type() != kPedTypeAgent || pOtherPed->isCPControlled()) {
+            continue;
+        }
+        if (isCloseTo(pOtherPed, 1500)) {
             return pOtherPed;
         }
     }

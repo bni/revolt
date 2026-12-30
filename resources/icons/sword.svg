@@ -5,7 +5,7 @@
   Black Syndicate sword on the classic red field, vectorised from the original
   in-game emblem.  This is the single source of truth; run
   ``resources/icons/generate_icons.py`` to rebuild the platform formats
-  (sword.icns, sword.ico, sword.png and the Linux hicolor PNG set).
+  (sword.icns, sword.ico).
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"
      viewBox="0 0 1024 1024" role="img" aria-label="Revolt">

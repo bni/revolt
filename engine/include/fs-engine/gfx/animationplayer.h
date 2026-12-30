@@ -85,6 +85,14 @@ public:
     bool handleTick(uint32_t elapsed);
 
     /*!
+     * Advance the animation by exactly one frame, ignoring the frame rate.
+     * This is the original `animate_model` (0x29290), which the `move_effects`
+     * state machine calls once per simulation tick. Returns true when a
+     * single-shot animation reached its last frame.
+     */
+    bool step();
+
+    /*!
      * Return true if the current animation id is the same as given in param
      * @param mapObjectAnimationId id to test
      * @return true if it's the same

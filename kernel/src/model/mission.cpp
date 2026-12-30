@@ -383,17 +383,21 @@ void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
     // original `affect_by_wind` (0x29330) applied.
     moveWorlds();
 
-    for (auto it = sfx_objects_.begin(); it != sfx_objects_.end(); ) {
-        auto& sfx = *it;
-
-        sfx->animate(diff);
-
-        if (sfx->sfxLifeOver()) {
-            it = sfx_objects_.erase(it);
-        } else {
-            ++it;
-        }
+    // The effect state machines run in the original `move_effects` slot; the
+    // per-tick pending-hit set is shared by every `sprite_colide` box of this
+    // tick (a target covered by several ring elements is damaged once).
+    spriteHitsThisTick_.clear();
+    // Only the effects present at the start of the pass are ticked; effects
+    // spawned by a state handler (a ring element, a fireball) run on the next
+    // tick, and effects that ended are erased afterwards. This mirrors the
+    // original's single forward walk over the effect array and keeps the
+    // container stable while handlers push new effects.
+    const size_t sfxCount = sfx_objects_.size();
+    for (size_t i = 0; i < sfxCount; ++i) {
+        sfx_objects_[i]->updateEffect(this, diff);
     }
+    std::erase_if(sfx_objects_,
+        [](const std::unique_ptr<SFXObject> &sfx) { return sfx->sfxLifeOver(); });
 
     for (PedInstance *pPed : peds_) {
         // Original move_people (0x34110): adjust_bar_levels runs once per tick
@@ -642,7 +646,9 @@ void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, in
                 // passenger or a non-car crew is left alone (original moveTo).
                 if (pVehicle->isCar()) {
                     auto pCar = dynamic_cast<GenericCar *>(pVehicle);
-                    if (pCar != nullptr && pCar->isDriver(pPed) && pPed->map()->adjustClickOnRoad(dest)) {
+                    if (pCar != nullptr && pCar->isDriver(pPed)) {
+                        // Original func_25c00 stores the packet destination
+                        // verbatim; there is no order-time road-mark fudge.
                         pPed->addActionDriveVehicle(pCar, dest, !accepted);
                     }
                 }
@@ -1616,6 +1622,71 @@ MapObject *Mission::bulletTryColide(const ShootableMapObject *pObserver,
         }
     }
     return nullptr;
+}
+
+int Mission::spriteColide(ShootableMapObject *pOwner, DamageType dtype,
+        int x, int y, int z, int rx, int ry, int rz) {
+    // Port of `sprite_colide` (0x12880). The original tests every thing on the
+    // map against the box `[x +/- rx/2, y +/- ry/2, z .. z + rz]` with a fixed
+    // 0x20 x/y margin and a 0x100 z margin, then ORs the damage flag into the
+    // target's `thing[0xc]`; the target's own update applies the damage once for
+    // the tick. The port applies it here, deduplicated per tick, which gives the
+    // same one-hit-per-tick result for overlapping ring/fireball boxes.
+    const int xLo = x - (rx >> 1) - 0x20;
+    const int xHi = x + (rx >> 1) + 0x20;
+    const int yLo = y - (ry >> 1) - 0x20;
+    const int yHi = y + (ry >> 1) + 0x20;
+    const int zLo = z - 0x100;
+    const int zHi = z + rz + 0x100;
+
+    DamageToInflict dmg{};
+    dmg.dtype = dtype;
+    dmg.range = 0;
+    dmg.hitCount = 1;
+    dmg.penetratingHits = -1;
+    dmg.d_owner = pOwner;
+    dmg.pWeapon = nullptr;
+    dmg.originLocW.x = x;
+    dmg.originLocW.y = y;
+    dmg.originLocW.z = z;
+    dmg.aimedLocW = dmg.originLocW;
+
+    int hits = 0;
+    auto test = [&](ShootableMapObject *pObj) {
+        if (pObj == nullptr || pObj == pOwner || !pObj->isAlive()) {
+            return;
+        }
+        if (spriteHitsThisTick_.count(pObj) != 0) {
+            return;
+        }
+        const WorldPoint p(pObj->position());
+        if (p.x + 0x20 < xLo || p.x - 0x20 > xHi) return;
+        if (p.y + 0x20 < yLo || p.y - 0x20 > yHi) return;
+        if (p.z > zHi || p.z + 0x190 < zLo) return;
+        // A wall between the box centre and the object blocks the blast (the
+        // original sweep calls `sight_colide` before each `sprite_colide`).
+        WorldPoint target = p;
+        if (checkBlockedByTile(dmg.originLocW, &target, false, 0x7fffffff) != 1) {
+            return;
+        }
+        pObj->handleHit(dmg);
+        spriteHitsThisTick_.insert(pObj);
+        ++hits;
+    };
+
+    for (size_t i = 0; i < peds_.size(); ++i) {
+        test(peds_[i]);
+    }
+    for (size_t i = 0; i < vehicles_.size(); ++i) {
+        test(vehicles_[i]);
+    }
+    for (size_t i = 0; i < statics_.size(); ++i) {
+        Static *st = statics(i);
+        if (st->canBlock()) {
+            test(st);
+        }
+    }
+    return hits;
 }
 
 /*!

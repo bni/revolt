@@ -27,6 +27,8 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
+#include <vector>
 
 #include "fs-utils/misc/random.h"
 
@@ -37,6 +39,27 @@
 #include "fs-kernel/model/vehicle.h"
 
 namespace fs_knl {
+
+namespace {
+/*!
+ * Initial `move_effects` state for an impact animation, so the effect runs the
+ * original state machine instead of the animation-driven lifetime. The port
+ * resolves instant shots at fire time, so a bullet impact is the already
+ * arrived tail of `func_1f034` (state 0x1f); flamer/laser/smoke use their own
+ * impact states.
+ */
+uint8_t effectStateForImpact(SFXObject::SfxType type) {
+    switch (type) {
+        // Visual-only states: `InstantImpactShot` already resolved the shot and
+        // applied its damage, so the impact effect must not `sprite_colide`
+        // again. State 0x1f animates and removes; state 0x28 removes on the
+        // animation end. Other types keep the legacy animation-driven path.
+        case SFXObject::sfxt_BulletHit:        return 31;
+        case SFXObject::sfxt_Fire_LongSmoke:   return 40;
+        default:                               return 0;
+    }
+}
+}  // namespace
 
 WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
     const WorldPoint &targetLocW, double angleDegrees) {
@@ -107,11 +130,12 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     // If there are many impacts, a target can be hit by several impacts
     // so this map stores number of impacts for a target
     std::map<ShootableMapObject *, int> hitsByObject;
-    // The original `create_ammo_effect` creates a single impact effect per shot
-    // (its quantity field carries the impact count); one sprite is drawn, not
-    // one per projectile.
-    WorldPoint impactAnimPosW = dmg_.aimedLocW;
-    ShootableMapObject *pImpactAnimHit = nullptr;
+    // One impact effect per projectile: the original `create_ammo_effect` is
+    // called once per shot/marching bullet (e.g. `func_3acfb`), so a shotgun's
+    // nine pellets each leave their own impact sprite. Each carries the weapon's
+    // `objectHit`/`groundHit` animation chosen from its own target.
+    std::vector<std::pair<ShootableMapObject *, WorldPoint>> impacts;
+    impacts.reserve(nbImpacts);
 
     for (int i = 0; i < nbImpacts; ++i) {
         WorldPoint impactPosW = dmg_.aimedLocW;
@@ -137,14 +161,12 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
         if (pTargetHit != nullptr) {
             hitsByObject[pTargetHit] = hitsByObject[pTargetHit] + 1;
         }
-        if (i == 0) {
-            impactAnimPosW = impactPosW;
-            pImpactAnimHit = pTargetHit;
-        }
+        impacts.emplace_back(pTargetHit, impactPosW);
     }
 
-    // A single impact sprite per shot.
-    createImpactAnimation(pMission, pImpactAnimHit, impactAnimPosW);
+    for (const auto &impact : impacts) {
+        createImpactAnimation(pMission, impact.first, impact.second);
+    }
 
     // finally distribute damage
     std::map<ShootableMapObject *, int>::iterator it;
@@ -316,7 +338,11 @@ void InstantImpactShot::createImpactAnimation(Mission *pMission, ShootableMapObj
         if (impactAnimId != SFXObject::sfxt_Unknown) {
             auto sfx = std::make_unique<SFXObject>(pMission->map(), impactAnimId);
             sfx->setPosition(impactPosW);
-            sfx->correctZ(pMission->map()->maxTz());
+            sfx->setDamageOwner(dmg_.d_owner);
+            const uint8_t state = effectStateForImpact(impactAnimId);
+            if (state != 0) {
+                sfx->setEffectState(state);
+            }
             pMission->addSfxObject(std::move(sfx));
         }
 }
@@ -366,83 +392,31 @@ Explosion::Explosion(const DamageToInflict &dmg) : Shot(dmg) {
  *
  */
 void Explosion::inflictDamage(Mission *pMission) {
-    std::vector<ShootableMapObject *> objInRangeLst;
-    // Get all destructible objects in range
-    getAllShootablesWithinRange(pMission, dmg_.originLocW, objInRangeLst);
-
-    bool updateStat = false;
-    if (dmg_.pWeapon && dmg_.pWeapon->isInstanceOf(Weapon::GaussGun)) {
-        // We only count explosions from Gaussgun in stats
-        // Gaussgun should always have a PedInstance as an owner
-        if (dmg_.pWeapon->owner()->isOurAgent()) {
-            updateStat = true;
-        }
-    }
-
-    for (auto it = objInRangeLst.begin();
-        it != objInRangeLst.end(); ++it)
-    {
-        ShootableMapObject *smo = *it;
-        // distribute damage
-        smo->handleHit(dmg_);
-        if (updateStat && smo->is(MapObject::kNaturePed)) {
-            // We update stats on when a ped is damaged and we stop
-            // at the first ped otherwise hit percentage is > 100% for 1 shot
-            pMission->stats()->incrHits();
-            updateStat = false;
-        }
-        // draw a explosion ball above each object that was hit
-        auto sfx = std::make_unique<SFXObject>(pMission->map(), SFXObject::sfxt_ExplosionBall);
-        sfx->setPosition(smo->position());
-        sfx->correctZ(pMission->map()->maxTz());
-        pMission->addSfxObject(std::move(sfx));
-    }
-    // create the ring of fire around the origin of explosion
-    generateFlameWaves(pMission, &dmg_.originLocW, dmg_.range);
-
-    g_SoundMgr.play(fs_eng::EXPLOSION_BIG);
-}
-
-/*! Draws animation of impact/explosion
- * \param pMission Mission data
- * \param pOrigin center of explosion
- * \param dmg_rng effective range for drawing
- */
-void Explosion::generateFlameWaves(Mission *pMission, WorldPoint *pOrigin, double dmg_rng)
-{
-    WorldPoint base_pos = *pOrigin;
-    pOrigin->z += 4;
-    if (pOrigin->z > (pMission->mmax_z_ - 1) * 128)
-        pOrigin->z = (pMission->mmax_z_ - 1) * 128;
-    // TODO: exclude flames on water, put these flames to the ground,
-    // don't draw in air(, stairs problem?)
-    double angle_inc = fs_utl::kPI;
-    const uint8_t waves = (int)dmg_rng / 144 + 1;
-
-    for (uint8_t i = 0; i < waves; i++) {
-        double base_angle = 0.0;
-        if (fs_utl::Random::nextU(100) > 74)
-            base_angle += angle_inc;
-
-        for (int j = 0; j < 4 << i; j++) {
-            double x = (double)(144 * i) * cos(base_angle);
-            double y = (double)(144 * i) * sin(base_angle);
-            base_angle += angle_inc;
-            WorldPoint flamePosW;
-            flamePosW.x = base_pos.x + (int)x;
-            flamePosW.y = base_pos.y + (int)y;
-            flamePosW.z = base_pos.z;
-
-            uint8_t block_mask = pMission->checkBlockedByTile(*pOrigin, &flamePosW, true, dmg_rng);
-            if (block_mask != 32) {
-                auto sfx = std::make_unique<SFXObject>(pMission->map(),
-                                                        rngDmgAnim_, true, 100 * fs_utl::Random::nextU(16));
-                sfx->setPosition(flamePosW);
-                pMission->addSfxObject(std::move(sfx));
+    // The original explosion is an effect: the bomb's timer creates a state
+    // 0x34 ring of fire (`func_1f88c`), whose elements apply `sprite_colide`
+    // damage per tick. The port no longer applies a one-shot range-damage; the
+    // state machine does it. Only the Gauss hit stat is kept here.
+    if (dmg_.pWeapon && dmg_.pWeapon->isInstanceOf(Weapon::GaussGun)
+            && dmg_.pWeapon->owner()->isOurAgent()) {
+        std::vector<ShootableMapObject *> objInRangeLst;
+        getAllShootablesWithinRange(pMission, dmg_.originLocW, objInRangeLst);
+        for (auto *smo : objInRangeLst) {
+            if (smo->is(MapObject::kNaturePed)) {
+                pMission->stats()->incrHits();
+                break;
             }
         }
-        angle_inc /= 2.0;
     }
+
+    auto ring = std::make_unique<SFXObject>(pMission->map(), rngDmgAnim_);
+    ring->setPosition(dmg_.originLocW);
+    // The effect outlives the explosion and damages on later ticks, so use the
+    // weapon (which persists) rather than a car/ped owner that may be freed.
+    ring->setDamageOwner(dmg_.pWeapon);
+    ring->setEffectState(52);
+    pMission->addSfxObject(std::move(ring));
+
+    g_SoundMgr.play(fs_eng::EXPLOSION_BIG);
 }
 
 /*!

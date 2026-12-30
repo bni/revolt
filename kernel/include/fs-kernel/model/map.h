@@ -152,8 +152,6 @@ public:
     bool isTileWalkableByCar(int x, int y, int z);
     //! Return a bitmask indicating what directions are possible when leaving this tile
     uint8_t getPossibleConnexionsForRoadTile(const TilePoint &tilePt);
-    //! Return true if this points to a road tile and adjust the point in some cases
-    bool adjustClickOnRoad(TilePoint &tilePt);
     ///@}
 
     void patchMap(int x, int y, int z, uint8_t tileNum);
