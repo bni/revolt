@@ -60,6 +60,11 @@ public:
     //! An unknown weapon has been found -> it will boost research
     bool handleWeaponDiscovered(Weapon *pWeapon);
 
+    //! Finds the available weapon research for the given weapon (nullptr if none).
+    Research *findWeaponSearch(Weapon::WeaponType wt);
+    //! Finds the available mod research for the given type/version (nullptr if none).
+    Research *findModSearch(Mod::EModType mt, Mod::EModVersion ver);
+
     /*!
      * Cheat: mark the research of the given weapon as finished, enabling it
      * and advancing its chain to the next weapon. Used by the dynamic

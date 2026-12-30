@@ -6,23 +6,23 @@
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
- *  published by the Free Software Foundation, either version 3 of the
+ *  published by the Free Software Foundation, either version 3 of the 
  *  License, or (at your option) any later version.
  *
  *   This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of 
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *  See the GNU General Public License for more details.
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of 
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *   GNU General Public License for more details.
  *
  *   You should have received a copy of the GNU General Public License
- *  along with this program. If not, see <https://www.gnu.org/licenses/>. 
+ *   along with this program. If not, see <https://www.gnu.org/licenses/>. 
  * 
  */
 #ifndef RESEARCH_H
 #define RESEARCH_H
 
+#include <cstdint>
 #include <string>
-#include <list>
 #include <fstream>
 
 #include "fs-kernel/model/weapon.h"
@@ -31,10 +31,14 @@
 namespace fs_knl {
 /*!
  * Represents a research on a specific field.
+ *
+ * The progression is stored exactly like the original `data_5559d` table
+ * (`DoResearch` 0x35e20): a 10×24 grid of cumulative point values, filled
+ * row-major. The first empty cell holds `previous cell + (coeff+1)*10` and the
+ * research completes when the newly filled cell reaches 0x960 (2400).
  */
 class Research {
 public:
-
     enum EResType {
         EQUIPS = 0,
         MODS = 1
@@ -47,14 +51,12 @@ public:
         FINISHED = 3
     };
 
-    /*!
-     * Represents a point on the progression graph.
-     */
-    struct ProgressPoint {
-        float percentage;
-        short hours;
-        short coeffId;
-    };
+    //! Original `data_5559d` grid dimensions.
+    static constexpr int kGridRows = 10;
+    static constexpr int kGridCols = 24;
+    static constexpr int kGridCells = kGridRows * kGridCols;
+    //! Original `DoResearch` completion threshold (compared against 0x960).
+    static constexpr int kCompletionPoints = 0x960;
 
     Research(Weapon::WeaponType wType, std::string name, int min, Weapon::WeaponType nextWeapon);
     Research(Mod::EModType mType, Mod::EModVersion ver, std::string name, int min);
@@ -84,10 +86,15 @@ public:
     void start() { status_ = STARTED; }
     //!Suspends the research
     void suspend() { status_ = SUSPENDED; }
-    int getProjectedHour() { return projectedHour_; }
-    std::list<ProgressPoint> &getProgressList() { return progressList_; }
-    //! Accumulated research points (original model; completion at 2400)
+
+    //! Original `data_5559d` cell (row-major cumulative progress).
+    uint16_t gridCell(int index) { return grid_[index]; }
+    //! Index of the first empty grid cell (== number of filled cells).
+    int filledCells();
+    //! Accumulated research points (last non-zero grid cell; completion 2400)
     int getPoints() { return points_; }
+    //! Funding coefficient (`data_55597`), -1 when funding is off.
+    int getCoeffIndex() { return coeffInd_; }
     //! Points gained per full game hour at the current funding
     int pointsPerHour();
     /*!
@@ -99,13 +106,17 @@ public:
      * 0x960 (2400).
      */
     int updateProgression(int hours, int budget);
-    //! Boost research with an existing weapon
+    //! Boost research with an existing weapon (original `debrief` +0x258)
     void improve(Weapon *pWeapon);
+    /*!
+     * Restores the progress from an original savegame blob: the funding
+     * coefficient (`data_55597`) and the `data_5559d` grid. The research is
+     * marked STARTED.
+     */
+    void restoreFromSave(int coeff, const uint16_t *cells);
 
 protected:
     void init(std::string name, int min);
-    void updateProjection();
-    void addProgressPoint();
 
     /*! A counter to have unique IDs.*/
     static int researchCnt;
@@ -131,13 +142,10 @@ protected:
     EResStatus status_;
     /*! Index of the multiplicator coeff for funding and progression.*/
     short coeffInd_;
-    /*! The projected duration in hour before the end of research.*/
-    int projectedHour_;
-    /*! Accumulated research points (original DoResearch model).*/
+    /*! Accumulated research points (last non-zero grid cell).*/
     int points_;
-    /*! Number of whole game hours the research has been running.*/
-    int elapsedHours_;
-    std::list<ProgressPoint> progressList_;
+    /*! Original `data_5559d` 10x24 cumulative grid (row-major).*/
+    uint16_t grid_[kGridCells];
 };
 
 /**

@@ -187,6 +187,29 @@ int eraForDistance(int distance) {
     return 5;
 }
 
+/*!
+ * Original `weapons` table index of each research target. `DoResearch` indexes
+ * the 501-byte records with `data_55596`; the index is recovered from the
+ * per-record `minFund` (`weapons[i]+0xd`) and the `next` chain
+ * (`weapons[i]+0x1f3`): Uzi 4 -> Minigun 5, Laser 6 -> GaussGun 2, Flamer 7 ->
+ * LongRange 8 -> TimeBomb 11, AccessCard 12 -> EnergyShield 16.
+ */
+struct WeaponResearchIndex {
+    Weapon::WeaponType weapon;
+    int index;
+};
+const WeaponResearchIndex kWeaponResearchIndex[] = {
+    {Weapon::Uzi,           4},
+    {Weapon::Minigun,       5},
+    {Weapon::Laser,         6},
+    {Weapon::GaussGun,      2},
+    {Weapon::Flamer,        7},
+    {Weapon::LongRange,     8},
+    {Weapon::TimeBomb,     11},
+    {Weapon::AccessCard,   12},
+    {Weapon::EnergyShield, 16},
+};
+
 }  // namespace
 
 GameController::GameController() :
@@ -467,10 +490,9 @@ bool GameController::loadOriginalSaveGame(const std::string &path) {
     originalSave_ = std::move(save);
     applyOriginalSave();
 
-    // The roster, weapon loadout and equipped mods are mapped in
-    // applyOriginalSave. Still preserved-but-unmapped: the `research` blob and
-    // the sub-hour clock. When the research model (R13) is ported, map the blob
-    // in apply/patchOriginalSave — see re/docs/17-save-format.md 7.1.
+    // The roster, weapon loadout, equipped mods and the active research (R13)
+    // are mapped in applyOriginalSave. Still preserved verbatim: the sub-hour
+    // clock (`players+0x04`).
     LOG(Log::k_FLG_IO, "GameController", "loadOriginalSaveGame", ("Loaded original savegame %s", path.c_str()))
     return true;
 }
@@ -593,10 +615,43 @@ void GameController::applyOriginalSave() {
         }
     }
 
-    // NOTE: the `research` blob and the tick counter (`players+0x04`) are
-    // preserved verbatim but not mapped into the port models. Fixing the
-    // research model (R13) must update this method and patchOriginalSave
-    // together — see re/docs/17-save-format.md 7.1.
+    // Active research (R13): the original `research` blob is the live
+    // `data_5559d` grid for the one active weapon/mod research. Restore it.
+    {
+        int kind = originalSave_->researchKind();
+        if (kind == 1 || kind == 2) {
+            uint16_t cells[fs_knl::Research::kGridCells];
+            for (int i = 0; i < fs_knl::Research::kGridCells; i++) {
+                cells[i] = originalSave_->researchGridCell(i);
+            }
+            int target = originalSave_->researchTarget();
+            fs_knl::Research *pRes = nullptr;
+            if (kind == 1) {
+                int mt = target / 3;
+                int ver = target % 3;
+                if (mt >= 0 && mt < Mod::Unknown) {
+                    pRes = g_Session.researchManager().findModSearch(
+                        static_cast<Mod::EModType>(mt),
+                        static_cast<Mod::EModVersion>(ver));
+                }
+            } else {
+                for (const WeaponResearchIndex &e : kWeaponResearchIndex) {
+                    if (e.index == target) {
+                        pRes = g_Session.researchManager().findWeaponSearch(e.weapon);
+                        break;
+                    }
+                }
+            }
+            if (pRes != nullptr) {
+                pRes->restoreFromSave(originalSave_->researchCoeff(), cells);
+                g_Session.researchManager().start(pRes);
+            }
+        }
+    }
+
+    // NOTE: the `players+0x04` sub-hour tick counter is left as loaded (the
+    // exact counter->hour relation still needs an oracle check). The research
+    // blob is now mapped (R13) — see re/docs/17-save-format.md 7.1.
     g_Session.refreshAvailability();
 }
 
@@ -708,9 +763,46 @@ void GameController::patchOriginalSave() {
         originalSave_->setTeamMember(static_cast<int>(s), index);
     }
 
-    // NOTE: the `research` blob and the tick counter (`players+0x04`) are left
-    // as loaded (not written from the port models). See the coupling table in
-    // re/docs/17-save-format.md 7.1.
+    // Active research (R13): write the live `data_5559d` grid back.
+    {
+        fs_knl::Research *pRes = g_Session.researchManager().getActiveSearch();
+        if (pRes != nullptr && pRes->getStatus() == fs_knl::Research::STARTED) {
+            int kind = (pRes->getType() == fs_knl::Research::EQUIPS) ? 2 : 1;
+            int target = 0;
+            if (kind == 2) {
+                for (const WeaponResearchIndex &e : kWeaponResearchIndex) {
+                    if (e.weapon == pRes->getSearchWeapon()) {
+                        target = e.index;
+                        break;
+                    }
+                }
+            } else {
+                target = static_cast<int>(pRes->getSearchModType()) * 3
+                         + static_cast<int>(pRes->getSearchModVersion());
+            }
+            originalSave_->setResearchState(0);
+            originalSave_->setResearchKind(static_cast<uint8_t>(kind));
+            originalSave_->setResearchTarget(static_cast<uint8_t>(target));
+            originalSave_->setResearchCoeff(pRes->getCoeffIndex());
+            originalSave_->setResearchBase(static_cast<uint16_t>(pRes->getMinFunding()));
+            for (int i = 0; i < fs_knl::Research::kGridCells; i++) {
+                originalSave_->setResearchGridCell(i, pRes->gridCell(i));
+            }
+        } else {
+            originalSave_->setResearchState(2);
+            originalSave_->setResearchKind(0);
+            originalSave_->setResearchTarget(0);
+            originalSave_->setResearchCoeff(-1);
+            originalSave_->setResearchBase(0);
+            for (int i = 0; i < fs_knl::Research::kGridCells; i++) {
+                originalSave_->setResearchGridCell(i, 0);
+            }
+        }
+    }
+
+    // NOTE: the `players+0x04` sub-hour tick counter is left as loaded. The
+    // research blob is now written from the port model (R13) — see the
+    // coupling table in re/docs/17-save-format.md 7.1.
 }
 
 void GameController::cheatFunds() {

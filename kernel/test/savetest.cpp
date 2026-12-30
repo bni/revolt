@@ -267,3 +267,36 @@ TEST_CASE( "OriginalSaveGame file round-trip", "[kernel][save]" ) {
     std::remove(path.c_str());
     REQUIRE_FALSE( OriginalSaveGame::isOriginalSave(path) );
 }
+
+TEST_CASE( "OriginalSaveGame research blob accessors", "[kernel][save]" ) {
+    OriginalSaveGame save;
+    save.loadStaticTemplate();
+
+    // Fresh template: idle (state 2), no active research, coefficient -1.
+    REQUIRE( save.researchState() == 0x02 );
+    REQUIRE( save.researchKind() == 0x00 );
+    REQUIRE( save.researchTarget() == 0x00 );
+    REQUIRE( save.researchCoeff() == -1 );
+    REQUIRE( save.researchBase() == 0 );
+    for (int i = 0; i < OriginalSaveGame::kResearchGridCells; i++) {
+        REQUIRE( save.researchGridCell(i) == 0 );
+    }
+
+    // A live research (Laser, index 6, coefficient 1).
+    save.setResearchState(0);
+    save.setResearchKind(2);
+    save.setResearchTarget(6);
+    save.setResearchCoeff(1);
+    save.setResearchBase(333);
+    save.setResearchGridCell(0, 10);
+    save.setResearchGridCell(1, 30);
+
+    REQUIRE( save.researchState() == 0 );
+    REQUIRE( save.researchKind() == 2 );
+    REQUIRE( save.researchTarget() == 6 );
+    REQUIRE( save.researchCoeff() == 1 );
+    REQUIRE( save.researchBase() == 333 );
+    REQUIRE( save.researchGridCell(0) == 10 );
+    REQUIRE( save.researchGridCell(1) == 30 );
+    REQUIRE( save.researchGridCell(2) == 0 );
+}

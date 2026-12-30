@@ -20,6 +20,8 @@
 
 #include "fs-kernel/model/countryeconomy.h"
 
+#include "fs-utils/misc/random.h"
+
 namespace fs_knl {
 
 // Decoded from `data_5b069` (re/syndre.sx): each record's first 8 bytes are the
@@ -206,6 +208,20 @@ int CountryEconomy::nextPopulation(int population, int random0To999) {
     return population + 500 - random0To999;
 }
 
+int CountryEconomy::initialOwner(uint32_t random0To6) {
+    if (random0To6 > 6) {
+        random0To6 %= 7;
+    }
+    return static_cast<int>(random0To6) + 1;
+}
+
+int CountryEconomy::initialPopulation(uint32_t random0To19) {
+    if (random0To19 > 19) {
+        random0To19 %= 20;
+    }
+    return (static_cast<int>(random0To19) + 40) * 1000000;
+}
+
 int CountryEconomy::statusFromHappiness(int happiness) {
     if (happiness < 0x2f) {
         return 5;  // very happy
@@ -244,6 +260,66 @@ int CountryEconomy::nthOwned(const int8_t *owners, int8_t owner, int n) {
         }
     }
     return index;
+}
+
+int CountryEconomy::computerPlaysMap(int8_t *owners, int8_t playerOwner) {
+    return computerPlaysMap(owners, playerOwner, &fs_utl::Random::nextU);
+}
+
+int CountryEconomy::computerPlaysMap(int8_t *owners, int8_t playerOwner,
+                                     RandomDraw random) {
+    if (owners == nullptr || random == nullptr) {
+        return 0;
+    }
+
+    int captures = 0;
+    for (int slot = 0; slot <= 7; slot++) {
+        if (slot == playerOwner) {
+            continue;
+        }
+
+        int owned = countOwned(owners, static_cast<int8_t>(slot));
+        if (owned == 0) {
+            continue;
+        }
+        if (owned == kCountryCount) {
+            // The original jumps straight to the function exit here.
+            return captures;
+        }
+
+        int pick = (owned == 1)
+                       ? 1
+                       : static_cast<int>(random(static_cast<uint32_t>(owned - 1))) + 1;
+        int state = nthOwned(owners, static_cast<int8_t>(slot), pick);
+
+        for (int cl = 0; cl < 8; cl++) {
+            int neighbour = kNeighbours[state][cl];
+            if (neighbour < 0) {
+                continue;
+            }
+
+            int8_t owner = owners[neighbour];
+            if (owner == slot) {
+                continue;
+            }
+
+            // The first country of another syndicate ends this slot's day:
+            // no capture attempt against the player, and a failed roll stops
+            // the scan instead of trying the next neighbour.
+            if (owner == playerOwner) {
+                break;
+            }
+            if (random(100) >= 50) {
+                break;
+            }
+
+            owners[neighbour] = static_cast<int8_t>(slot);
+            captures++;
+            break;
+        }
+    }
+
+    return captures;
 }
 
 int CountryEconomy::takeoverHappiness(int happiness, bool playerOwned) {

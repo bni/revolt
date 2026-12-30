@@ -286,27 +286,36 @@ void ResearchMenu::handleRender()
     }
 
     if (pResForGraph_) {
-        Point2D lastPt {205, 350};
-        Point2D projectedPt {pResForGraph_->getProjectedHour() + 205, 110};
-
-        // draw progression
-        std::list < fs_knl::Research::ProgressPoint > list = pResForGraph_->getProgressList();
-        for (auto it = list.begin();
-                it != list.end(); ++it) {
-            fs_knl::Research::ProgressPoint p = *it;
-            Point2D nextPt {p.hours + 205, 350 - (int)(p.percentage *2.4f)};
+        // The original `ResearchAndDevelop` (0x34ad0) plots the `data_5559d`
+        // grid itself: one vertex per filled cell, x = 204 + cell index,
+        // y = 350 - cell/10 (it stops at the first empty cell).
+        Point2D lastPt {204, 350};
+        int filled = 0;
+        for (int i = 0; i < fs_knl::Research::kGridCells; i++) {
+            int value = pResForGraph_->gridCell(i);
+            if (value == 0) {
+                break;
+            }
+            Point2D nextPt {204 + i, 350 - value / 10};
 
             g_System.drawLine(lastPt, nextPt, getMenuManager()->kMenuColorLightGreen);
             g_System.drawLine(lastPt.add(-1, 0), nextPt.add(-1, 0), getMenuManager()->kMenuColorLightGreen);
 
-            lastPt.x = nextPt.x;
-            lastPt.y = nextPt.y;
+            lastPt = nextPt;
+            filled++;
         }
 
-        // draw projection line
-        if (pResForGraph_->getCurrFunding() != 0) {
+        // Projection line (original `jump_350ed`): `remaining / (coeff+1)*10`
+        // more cells from the last point, up to y = 110.
+        int perHour = pResForGraph_->pointsPerHour();
+        if (pResForGraph_->getCurrFunding() != 0 && perHour > 0) {
+            int remaining = fs_knl::Research::kCompletionPoints - pResForGraph_->getPoints();
+            if (remaining < 0) {
+                remaining = 0;
+            }
+            Point2D projectedPt {lastPt.x + remaining / perHour, 110};
+            g_System.drawLine(lastPt.add(1, 0), projectedPt, getMenuManager()->kMenuColorDarkGreen);
             g_System.drawLine(lastPt, projectedPt, getMenuManager()->kMenuColorDarkGreen);
-            g_System.drawLine(lastPt.add(-1, 0), projectedPt.add(-1, 0), getMenuManager()->kMenuColorDarkGreen);
         }
     }
 }

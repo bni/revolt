@@ -212,6 +212,30 @@ public:
     uint8_t teamMember(int index) const;
     void setTeamMember(int index, uint8_t value);
 
+    // --- research blob (`data_55594`, 489 bytes) ---------------------------
+    //! Byte offsets inside the research blob (see re/docs/17-save-format.md).
+    static constexpr size_t kResearchStateOffset  = 0x00; //!< data_55594 (2 = idle)
+    static constexpr size_t kResearchKindOffset   = 0x01; //!< data_55595 (0 none, 1 mods, 2 weapons)
+    static constexpr size_t kResearchTargetOffset = 0x02; //!< data_55596 (weapons/cybmods index)
+    static constexpr size_t kResearchCoeffOffset  = 0x03; //!< data_55597 dword (-1 = none)
+    static constexpr size_t kResearchBaseOffset   = 0x07; //!< data_5559b word (minFund)
+    static constexpr size_t kResearchGridOffset   = 0x09; //!< data_5559d 10x24 cumulative words
+    static constexpr int    kResearchGridCells    = 240;
+
+    uint8_t researchState() const;
+    void setResearchState(uint8_t value);
+    uint8_t researchKind() const;
+    void setResearchKind(uint8_t value);
+    uint8_t researchTarget() const;
+    void setResearchTarget(uint8_t value);
+    int32_t researchCoeff() const;
+    void setResearchCoeff(int32_t value);
+    uint16_t researchBase() const;
+    void setResearchBase(uint16_t value);
+    //! Cell of the `data_5559d` grid (row-major, 0..239).
+    uint16_t researchGridCell(int index) const;
+    void setResearchGridCell(int index, uint16_t value);
+
     // --- little-endian primitives (usable by the mapper) -------------------
     uint8_t  read8(size_t offset) const;
     uint16_t read16(size_t offset) const;

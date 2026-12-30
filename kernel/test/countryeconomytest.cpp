@@ -17,11 +17,39 @@
  *  along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
  */
+#include <initializer_list>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "fs-kernel/model/countryeconomy.h"
+#include "fs-utils/misc/random.h"
 
 using fs_knl::CountryEconomy;
+
+namespace {
+
+//! Deterministic `random(bound)` for the `computerPlaysMap` tests.
+uint32_t gFakeValues[8] = {0};
+int gFakeCount = 0;
+int gFakeIndex = 0;
+
+void setFakeRolls(std::initializer_list<uint32_t> values) {
+    gFakeCount = 0;
+    gFakeIndex = 0;
+    for (uint32_t value : values) {
+        if (gFakeCount < 8) {
+            gFakeValues[gFakeCount++] = value;
+        }
+    }
+}
+
+uint32_t fakeRandom(uint32_t bound) {
+    uint32_t value = (gFakeIndex < gFakeCount) ? gFakeValues[gFakeIndex] : 0;
+    gFakeIndex++;
+    return (bound == 0) ? 0 : value % bound;
+}
+
+}  // namespace
 
 TEST_CASE("CountryEconomy", "[kernel][economy]") {
     SECTION("GetRevenueFromCity formula") {
@@ -52,6 +80,16 @@ TEST_CASE("CountryEconomy", "[kernel][economy]") {
         REQUIRE( CountryEconomy::nextPopulation(1'000'000, 0) == 1'000'500 );
         REQUIRE( CountryEconomy::nextPopulation(1'000'000, 500) == 1'000'000 );
         REQUIRE( CountryEconomy::nextPopulation(1'000'000, 999) == 999'501 );
+    }
+
+    // Original `set_default_player` (0x23880) new-game country init.
+    SECTION("New-game country owner is random(7)+1, population (random(20)+40)M") {
+        REQUIRE( CountryEconomy::initialOwner(0) == 1 );
+        REQUIRE( CountryEconomy::initialOwner(6) == 7 );
+
+        REQUIRE( CountryEconomy::initialPopulation(0) == 40'000'000 );
+        REQUIRE( CountryEconomy::initialPopulation(5) == 45'000'000 );
+        REQUIRE( CountryEconomy::initialPopulation(19) == 59'000'000 );
     }
 
     SECTION("AdjustStateHappiness") {
@@ -104,6 +142,85 @@ TEST_CASE("CountryEconomy", "[kernel][economy]") {
         REQUIRE( CountryEconomy::nthOwned(owners, 1, 1) == 3 );
         REQUIRE( CountryEconomy::nthOwned(owners, 1, 2) == 7 );
         REQUIRE( CountryEconomy::nthOwned(owners, 2, 1) == 9 );
+    }
+
+    // Original `ComputerPlaysMap` (0x18d80): one capture attempt per enemy
+    // syndicate per day.
+    SECTION("ComputerPlaysMap makes at most one capture per syndicate per day") {
+        int8_t owners[CountryEconomy::kCountryCount];
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            owners[i] = 0;
+        }
+        owners[0] = 7;  // Alaska, attacked last; neighbours 1 (NWT) and 8
+        owners[1] = 6;  // NWT and Yukon belong to the earlier syndicate 6
+        owners[8] = 6;
+
+        // Every roll is lucky, so only the "one attempt per day" rule can
+        // limit syndicate 7 to a single capture.
+        setFakeRolls({0, 0, 0, 0, 0, 0, 0, 0});
+        int captures = CountryEconomy::computerPlaysMap(owners, 0, fakeRandom);
+
+        REQUIRE( captures == 1 );
+        REQUIRE( owners[0] == 7 );
+        // The first neighbour was taken and the scan stopped there: Yukon was
+        // never attempted despite the lucky roll available for it.
+        REQUIRE( owners[1] == 7 );
+        REQUIRE( owners[8] == 6 );
+    }
+
+    SECTION("ComputerPlaysMap: a player country ends the syndicate's scan") {
+        int8_t owners[CountryEconomy::kCountryCount];
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            owners[i] = 0;
+        }
+        owners[0] = 1;  // Alaska, neighbours 1 and 8 are the player's
+
+        setFakeRolls({0, 0, 0, 0, 0, 0, 0, 0});
+        int captures = CountryEconomy::computerPlaysMap(owners, 0, fakeRandom);
+
+        REQUIRE( captures == 0 );
+        REQUIRE( owners[1] == 0 );
+        REQUIRE( owners[8] == 0 );
+        // The original never rolls against a player-owned neighbour.
+        REQUIRE( gFakeIndex == 0 );
+    }
+
+    SECTION("ComputerPlaysMap: a failed roll ends the scan") {
+        int8_t owners[CountryEconomy::kCountryCount];
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            owners[i] = 0;
+        }
+        owners[0] = 7;  // Alaska, attacked last
+        owners[1] = 6;  // NWT and Yukon belong to syndicate 6
+        owners[8] = 6;
+
+        // Syndicate 6 picks its first country (random(1) = 0), then syndicate
+        // 7 rolls 50 against NWT (failure) and must not try Yukon, for which
+        // the next roll would have been 0.
+        setFakeRolls({0, 50, 0, 0, 0, 0, 0, 0});
+        int captures = CountryEconomy::computerPlaysMap(owners, 0, fakeRandom);
+
+        REQUIRE( captures == 0 );
+        REQUIRE( owners[1] == 6 );
+        REQUIRE( owners[8] == 6 );
+    }
+
+    SECTION("ComputerPlaysMap uses the original generator by default") {
+        int8_t owners[CountryEconomy::kCountryCount];
+        int8_t replay[CountryEconomy::kCountryCount];
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            owners[i] = (i % 9 == 0) ? 1 : 0;
+            replay[i] = owners[i];
+        }
+
+        fs_utl::Random::seed(0x1234);
+        CountryEconomy::computerPlaysMap(owners, 0);
+        fs_utl::Random::seed(0x1234);
+        CountryEconomy::computerPlaysMap(replay, 0);
+
+        for (int i = 0; i < CountryEconomy::kCountryCount; i++) {
+            REQUIRE( owners[i] == replay[i] );
+        }
     }
 
     SECTION("level_finished takeover") {

@@ -162,6 +162,28 @@ Research *ResearchManager::loadResearch(Mod::EModType mt, Mod::EModVersion versi
     return new Research(mt, version, g_Ctx.getMessage(pDef->nameKey), pDef->minFund);
 }
 
+Research *ResearchManager::findWeaponSearch(Weapon::WeaponType wt) {
+    for (unsigned int i = 0; i < availableWeaponsSearch_.size(); i++) {
+        Research *pRes = availableWeaponsSearch_.get(i);
+        if (pRes != nullptr && pRes->getType() == Research::EQUIPS
+                && pRes->getSearchWeapon() == wt) {
+            return pRes;
+        }
+    }
+    return nullptr;
+}
+
+Research *ResearchManager::findModSearch(Mod::EModType mt, Mod::EModVersion ver) {
+    for (unsigned int i = 0; i < availableModsSearch_.size(); i++) {
+        Research *pRes = availableModsSearch_.get(i);
+        if (pRes != nullptr && pRes->getType() == Research::MODS
+                && pRes->getSearchModType() == mt && pRes->getSearchModVersion() == ver) {
+            return pRes;
+        }
+    }
+    return nullptr;
+}
+
 bool ResearchManager::reset() {
     destroy();
 

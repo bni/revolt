@@ -24,7 +24,6 @@
 
 #include <string>
 #include <set>
-#include <random>
 
 #include "fs-utils/common.h"
 #include "fs-utils/misc/singleton.h"
@@ -52,13 +51,22 @@ enum Status_Blk {
     BLK_REBEL = 3
 };
 
+/*!
+ * One country on the strategic map. `name`, `mis_id` and `paletteId` are the
+ * static data of the original country record (`data_5b069`/`data_5b071`); the
+ * remaining fields are runtime state initialised by `GameSession::reset` (or by
+ * an original save) and updated by the daily loop.
+ */
 struct Block {
+    /*! Resource name of the country. */
     const char *name;
-    /*! Default population number.*/
-    int defPopulation;
-    /*! Current population number.*/
-    int population;
+    /*! Mission id (also selects the briefing text). */
     int mis_id;
+    /*! The id to find the palette file hpal0X.dat */
+    uint8_t paletteId;
+
+    /*! Current population number. */
+    int population;
     int tax;
     /*!
      * A temporary buffer to holds tax update.
@@ -89,8 +97,6 @@ struct Block {
     unsigned char infoLevel;
     /*! Details level for briefing. */
     unsigned char enhanceLevel;
-    /*! The id to find the palette file hpal0X.dat*/
-    uint8_t paletteId;
     /*!
      * Original `country_states` happiness (0..255). Lower is happier. This is
      * the authoritative population mood; `popStatus` is only its display range.
@@ -272,8 +278,6 @@ public:
     //! Update population, status and returns money
     uint32_t updateCountries();
 
-    uint8_t getRandomEnemySyndicateId();
-
 private:
     //! Destroy GameSession resources
     void destroy();
@@ -295,14 +299,6 @@ private:
     bool replay_mission_;
     /*! Manager for researches. */
     fs_knl::ResearchManager researchMan_;
-
-    //! Random generator
-    std::mt19937 rng_;
-    /*!
-     * Distribution for choosing a random syndicate.
-     * NOTE : Using int as param cause on windows it does not allow uint8_t.
-     */
-    std::uniform_int_distribution<int> syndicateDist_;
 };
 
 #define g_Session   GameSession::singleton()

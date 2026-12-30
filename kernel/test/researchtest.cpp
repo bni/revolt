@@ -19,6 +19,8 @@
  */
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstring>
+
 #include "fs-kernel/mgr/researchmanager.h"
 #include "fs-kernel/mgr/weaponmanager.h"
 #include "fs-kernel/mgr/modmanager.h"
@@ -345,5 +347,68 @@ TEST_CASE( "Research cheat helpers replay a chain", "[kernel][research]" ) {
         REQUIRE( hasModResearch(Mod::MOD_LEGS, Mod::MOD_V3) );
         researchMgr.cheatCompleteMod(Mod::MOD_LEGS, Mod::MOD_V3);
         REQUIRE_FALSE( hasModResearch(Mod::MOD_LEGS, Mod::MOD_V3) );
+    }
+}
+
+/*
+ * Progression is stored in the original `data_5559d` grid: a 10x24 cumulative
+ * sequence filled row-major, one cell per game hour (`DoResearch` is called
+ * once per hour and fills exactly one cell), each cell holding the previous
+ * cell + (coeff+1)*10, completing when a cell reaches 0x960.
+ */
+TEST_CASE( "Research stores the original data_5559d grid", "[kernel][research]" ) {
+    fs_eng::AppContext appCtx;
+
+    Research res(Weapon::Uzi, "RESEARCH_AUTOMATIC", 4, Weapon::Minigun);
+    res.start();
+
+    SECTION( "one cell per game hour, previous cell + delta" ) {
+        res.updateProgression(3, 1000);
+        REQUIRE( res.filledCells() == 3 );
+        REQUIRE( res.gridCell(0) == 10 );
+        REQUIRE( res.gridCell(1) == 20 );
+        REQUIRE( res.gridCell(2) == 30 );
+        REQUIRE( res.getPoints() == 30 );
+
+        // The cell delta follows the funding coefficient.
+        REQUIRE( res.incrFunding() );
+        res.updateProgression(2, 1000);
+        REQUIRE( res.filledCells() == 5 );
+        REQUIRE( res.gridCell(3) == 50 );
+        REQUIRE( res.gridCell(4) == 70 );
+    }
+
+    SECTION( "completion is checked on the newly filled cell" ) {
+        for (int i = 0; i < 9; i++) {
+            REQUIRE( res.incrFunding() );
+        }
+        res.updateProgression(24, 100000);
+        REQUIRE( res.filledCells() == 24 );
+        REQUIRE( res.gridCell(23) == Research::kCompletionPoints );
+        REQUIRE( res.getStatus() == Research::FINISHED );
+    }
+
+    SECTION( "the discovery bonus appends the previous cell + 0x258" ) {
+        res.updateProgression(2, 1000);
+        Weapon uzi(Weapon::Uzi);
+        res.improve(&uzi);
+        REQUIRE( res.filledCells() == 3 );
+        REQUIRE( res.gridCell(2) == 620 );
+        REQUIRE( res.getPoints() == 620 );
+    }
+
+    SECTION( "restoreFromSave copies data_55597 and data_5559d" ) {
+        uint16_t cells[Research::kGridCells];
+        std::memset(cells, 0, sizeof(cells));
+        cells[0] = 10;
+        cells[1] = 20;
+        cells[2] = 620;
+        res.restoreFromSave(2, cells);
+        REQUIRE( res.getPoints() == 620 );
+        REQUIRE( res.filledCells() == 3 );
+        REQUIRE( res.getCoeffIndex() == 2 );
+        // data_5b95c[2] == 4 * minFund 4
+        REQUIRE( res.getCurrFunding() == 16 );
+        REQUIRE( res.getStatus() == Research::STARTED );
     }
 }

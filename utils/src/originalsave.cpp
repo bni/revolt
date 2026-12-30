@@ -516,4 +516,54 @@ void OriginalSaveGame::setTeamMember(int index, uint8_t value) {
     write8(kTeamOffset + index, value);
 }
 
+// --- research blob ---------------------------------------------------------
+
+uint8_t OriginalSaveGame::researchState() const {
+    return read8(kResearchOffset + kResearchStateOffset);
+}
+
+void OriginalSaveGame::setResearchState(uint8_t value) {
+    write8(kResearchOffset + kResearchStateOffset, value);
+}
+
+uint8_t OriginalSaveGame::researchKind() const {
+    return read8(kResearchOffset + kResearchKindOffset);
+}
+
+void OriginalSaveGame::setResearchKind(uint8_t value) {
+    write8(kResearchOffset + kResearchKindOffset, value);
+}
+
+uint8_t OriginalSaveGame::researchTarget() const {
+    return read8(kResearchOffset + kResearchTargetOffset);
+}
+
+void OriginalSaveGame::setResearchTarget(uint8_t value) {
+    write8(kResearchOffset + kResearchTargetOffset, value);
+}
+
+int32_t OriginalSaveGame::researchCoeff() const {
+    return static_cast<int32_t>(read32(kResearchOffset + kResearchCoeffOffset));
+}
+
+void OriginalSaveGame::setResearchCoeff(int32_t value) {
+    write32(kResearchOffset + kResearchCoeffOffset, static_cast<uint32_t>(value));
+}
+
+uint16_t OriginalSaveGame::researchBase() const {
+    return read16(kResearchOffset + kResearchBaseOffset);
+}
+
+void OriginalSaveGame::setResearchBase(uint16_t value) {
+    write16(kResearchOffset + kResearchBaseOffset, value);
+}
+
+uint16_t OriginalSaveGame::researchGridCell(int index) const {
+    return read16(kResearchOffset + kResearchGridOffset + index * 2);
+}
+
+void OriginalSaveGame::setResearchGridCell(int index, uint16_t value) {
+    write16(kResearchOffset + kResearchGridOffset + index * 2, value);
+}
+
 } // namespace fs_utl

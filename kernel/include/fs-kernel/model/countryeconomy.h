@@ -136,6 +136,21 @@ public:
     static int nextPopulation(int population, int random0To999);
 
     /*!
+     * Original `set_default_player` (0x23880) new-game country owner:
+     * `random(7) + 1`, i.e. uniform 1..7 with **no** balancing quota.
+     * \param random0To6 A `random(7)` draw in [0, 7)
+     * \return The original `country_states` owner (1..7, 0 is the player)
+     */
+    static int initialOwner(uint32_t random0To6);
+
+    /*!
+     * Original `set_default_player` new-game country population:
+     * `(random(20) + 40) * 1'000'000`, i.e. 40..59 M.
+     * \param random0To19 A `random(20)` draw in [0, 20)
+     */
+    static int initialPopulation(uint32_t random0To19);
+
+    /*!
      * Maps the original happiness value to the port's `Status_Pop` ordering
      * (5 = very happy .. 0 = rebel), using the thresholds from the original
      * country panel (0x292f0 area): 0x2f/0x5f/0xa0/0xd1/0xfe.
@@ -146,6 +161,42 @@ public:
     static int countOwned(const int8_t *owners, int8_t owner);
     //! The `n`-th country owned by `owner` (1-based, wrapping at kCountryCount).
     static int nthOwned(const int8_t *owners, int8_t owner, int n);
+
+    //! Source of `random(bound)` draws (returns a value in [0, bound)).
+    using RandomDraw = uint32_t (*)(uint32_t bound);
+
+    /*!
+     * Original `ComputerPlaysMap` (0x18d80): the daily enemy expansion.
+     *
+     * For every slot (0..7) except the player's:
+     *  - if it owns no country the slot is skipped, and if it owns every
+     *    country the whole pass stops;
+     *  - one of its countries is picked at random (`random(owned-1)+1`);
+     *  - that record's 8 `data_5b069` neighbours are walked in order. A
+     *    neighbour owned by the same slot is skipped. The **first** neighbour
+     *    owned by anybody else ends the scan: it is skipped too (no roll) when
+     *    it belongs to the player, it ends the scan without capture when
+     *    `random(100) >= 50`, and is captured otherwise. Either way the slot is
+     *    done for the day.
+     *
+     * A syndicate therefore makes **at most one capture attempt per day**, and
+     * a player-owned neighbour or a failed roll stops its expansion instead of
+     * letting it try the next neighbour.
+     *
+     * The original also records the source country in
+     * `next_mission_countries[slot]` (and 0xff otherwise); that array is only
+     * consumed by `map_selection` to redraw map areas, which the port derives
+     * from the owner array every frame, so it is not modelled here.
+     *
+     * \param owners Owner of every country (0 = player, 1..7 = enemies),
+     *               mutated in place.
+     * \param playerOwner The owner value that identifies the player (0).
+     * \return The number of countries captured by all enemy syndicates.
+     */
+    static int computerPlaysMap(int8_t *owners, int8_t playerOwner);
+    //! Same as above with an explicit RNG (for deterministic tests).
+    static int computerPlaysMap(int8_t *owners, int8_t playerOwner,
+                                RandomDraw random);
 
     /*!
      * Original `level_finished` mission-result takeover of one country:
