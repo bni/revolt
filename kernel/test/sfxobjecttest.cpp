@@ -21,9 +21,37 @@
 
 #include "testcase.h"
 
+#include "fs-engine/gfx/animationmanager.h"
 #include "fs-engine/gfx/tilemanager.h"
 #include "fs-kernel/model/map.h"
 #include "fs-kernel/model/sfxobject.h"
+
+namespace {
+/*!
+ * Three-frame animation manager, so `play`/`animate_model` frame behaviour can
+ * be observed (the shared `OneFrameAnimationManager` every other test uses has
+ * one-frame animations, which hides a frame-reset bug).
+ */
+class ThreeFrameAnimationManager : public fs_eng::AnimationManager {
+public:
+    ThreeFrameAnimationManager() {
+        addFrameElement(fs_eng::GameSpriteFrameElement());
+        fs_eng::GameSpriteFrame f0;
+        f0.flags = 0x100;
+        f0.nextFrame = 1;
+        addFrame(f0);
+        fs_eng::GameSpriteFrame f1;
+        f1.nextFrame = 2;
+        addFrame(f1);
+        fs_eng::GameSpriteFrame f2;
+        f2.nextFrame = 0;
+        addFrame(f2);
+        for (int i = 0; i < 4096; ++i) {
+            addFramesAnimation(0);
+        }
+    }
+};
+}  // namespace
 
 /*!
  * Pins the port's effect model (inventory C10). R11 makes `SFXObject` run the
@@ -82,4 +110,33 @@ TEST_CASE( "SFXObject effect model", "[kernel][effects]" ) {
         REQUIRE( sfx.effectOwner() == 3 );
         REQUIRE( sfx.effectWorldFlags() == 0 );
     }
+}
+
+/*!
+ * @brief R11 regression: a state handler that calls `playEffectAnimation` must
+ * not reset the animation frame. The original `jump_1fb10` only switches the
+ * animation when it changes, so `animate_model` can reach the end; restarting
+ * it every tick made state 0xe spawn ten fireballs forever (the columns of fire
+ * seen on screen).
+ */
+TEST_CASE( "SFXObject effect animation is not restarted by a state handler",
+           "[kernel][effects]" ) {
+    MemoryTileManager tileMgr;
+    fs_knl::Map map(&tileMgr, 0);
+    map.setTiles(4, 4, 4, nullptr);
+
+    // Becomes the AnimationManager singleton for this test case.
+    ThreeFrameAnimationManager animMgr;
+
+    fs_knl::SFXObject sfx(&map, fs_knl::SFXObject::sfxt_ExplosionBall);
+    sfx.playMainAnimation();
+    // 200 ms at 6 fps advances exactly one frame.
+    sfx.animate(200);
+    REQUIRE( sfx.currentAnimationFrame() == 1 );
+
+    // State 0x29 (41) calls playEffectAnimation; the frame must stay put.
+    sfx.setEffectState(41);
+    sfx.updateEffect(nullptr, 0);
+    REQUIRE( sfx.effectState() == 42 );
+    REQUIRE( sfx.currentAnimationFrame() == 1 );
 }

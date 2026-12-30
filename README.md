@@ -157,3 +157,5 @@ cmake --build build --target all -j 6
 * Active pause.
 * WASD for agent walking instead of panning?
 * Make the map/scanner click to expand, to view a much larger chunk of the map.
+* Excessive burning effects feature. Much longer burn time and larger fires than the original, on for example cars.
+* 

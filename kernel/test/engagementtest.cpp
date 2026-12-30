@@ -657,6 +657,25 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         REQUIRE( shotTime <= warning + 30 * MissionScenario::kTickDuration );
     }
 
+    SECTION( "a police keeps the FOLLOW_AND_ATTACK cadence between shots") {
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+        pPolice->setStartHealth(100000, true);
+        pPolice->behaviour().handleBehaviourEvent(
+            fs_knl::Behaviour::kBehvEvtWeaponOut, nullptr);
+        advanceUntilEngaged(scenario, pPolice, pAgent);
+        // First shot after the GIVE_WARNING countdown.
+        advanceUntilShot(scenario, pPolice);
+
+        // fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0) sets `person[0x2c] =
+        // 50 - get_person_adrenlin(50)` between shots, the same autonomous
+        // delay as a guard, not the ordered-shot zero delay.
+        requireTimeBetweenShots(advanceUntilShot(scenario, pPolice),
+            pPolice->getAutonomousReactionDelay());
+    }
+
     SECTION( "a police ignores CP-controlled enemy agents (only non-CP agents)") {
         // The player's armed agent is beyond the officer's 1500-unit pick
         // range, so only the CP enemy agent next to it is a candidate.
@@ -1781,4 +1800,46 @@ TEST_CASE( "a car is a shot blocker", "[kernel][scenario][shot]" ) {
     mission.checkIfBlockersInShootingLine(origin, crits, &pTarget, &impact);
     INFO( "pTarget=" << (void *)pTarget << " car=" << (void *)pCar );
     REQUIRE( pTarget == pCar );
+}
+
+/*!
+ * @brief A destroyed car must stop burning: the burning animation loops for the
+ * original 0x64-tick fire timer then `Vehicle::handleAnimationEnded` plays the
+ * burnt frame.
+ */
+TEST_CASE( "a burning car switches to the burnt frame after the fire timer",
+           "[kernel][scenario][vehicle]" ) {
+    MissionScenario scenario;
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+    pCar->setAnimations(2, 8);
+    pCar->setStartHealth(0, true);
+    pCar->playAnimation(pCar->burningAnimation());
+    REQUIRE( pCar->currentAnimationId() == pCar->burningAnimation() );
+
+    scenario.advance(11000);
+    REQUIRE( pCar->currentAnimationId() == pCar->burntAnimation() );
+}
+
+/*!
+ * @brief Regression for the R11 fireball fountain: a state handler that calls
+ * `playEffectAnimation` and then waits for `animate_model` to end must not
+ * restart the animation every tick, otherwise it spawns fireballs forever (the
+ * columns of fire seen on screen).
+ */
+TEST_CASE( "explosion effects expire instead of spawning fireballs forever",
+           "[kernel][scenario][shot]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+
+    fs_knl::WorldPoint origin;
+    origin.x = 10 * 256 + 128;
+    origin.y = 10 * 256 + 128;
+    origin.z = MissionScenario::kWalkLevel * 128 + 64;
+    fs_knl::Explosion::createExplosion(&mission, nullptr, origin, 512);
+
+    // The ring, ring flames and rising fireballs all run their animation to the
+    // end and remove themselves; nothing may be left (and, with the bug, the
+    // list would keep growing).
+    scenario.advance(80 * MissionScenario::kTickDuration);
+    REQUIRE( mission.numSfxObjects() == 0 );
 }

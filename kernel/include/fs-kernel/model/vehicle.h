@@ -59,6 +59,8 @@ public:
 
     //! Animation used when the vehicle is ok
     uint16_t regularAnimation() { return regularAnimation_; }
+    //! Animation used while the vehicle is burning
+    uint16_t burningAnimation() { return burningAnimation_; }
     //! Animation used when the vehicle is burnt
     uint16_t burntAnimation() { return burntAnimation_; }
 

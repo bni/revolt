@@ -738,8 +738,11 @@ PedInstance *PedInstance::policeFindArmedPedNotPolice(Mission *pMission) {
 }
 
 void PedInstance::policeFollowAndShootTarget(Mission *pMission, PedInstance *pArmedGuy) {
-    // Police officers keep their short delay between two shots (kShotOrdered).
-    warnAndFollowTarget(pArmedGuy, pMission, true, kShotOrdered);
+    // Original `fn_S_PERSON_FOLLOW_AND_ATTACK` (0x337b0): after
+    // `person_use_weapon` the police (like a guard) sets `person[0x2c] =
+    // 50 - get_person_adrenlin(50)`, so its cadence is the autonomous reaction
+    // delay, not the ordered-shot zero delay.
+    warnAndFollowTarget(pArmedGuy, pMission, true, kShotAutonomous);
     policeStatus_ = 2;  // follow and shoot
 }
 
@@ -2318,15 +2321,16 @@ int PedInstance::getAutonomousReactionDelay() const {
         return 0;
     }
 
-    if (type_ != kPedTypeGuard) {
+    if (type_ != kPedTypeGuard && type_ != kPedTypePolice) {
         // GUARD_AREA (0x33120) and the civilian states have no reaction timer.
         return 0;
     }
 
-    // Original person_intel (0x31830) guard branch: a guard enters GIVE_WARNING
-    // (0x22) and then FOLLOW_AND_ATTACK (0x20). fn_S_PERSON_FOLLOW_AND_ATTACK
-    // (0x337b0) sets `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state
-    // 0xd, WAIT_FOR_TIME) between shots. Convert to milliseconds for the port's
+    // Original person_intel (0x31830) guard/police branch: both enter
+    // GIVE_WARNING (0x22) and then FOLLOW_AND_ATTACK (0x20).
+    // fn_S_PERSON_FOLLOW_AND_ATTACK (0x337b0) sets
+    // `person[0x2c] = 50 - get_person_adrenlin(50)` ticks (state 0xd,
+    // WAIT_FOR_TIME) between shots. Convert to milliseconds for the port's
     // action timers.
     int ticks = 50 - getPersonAdrenaline(50);
     if (ticks < 0) {

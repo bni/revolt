@@ -142,11 +142,16 @@ void SFXObject::animateModel() {
 }
 
 void SFXObject::playEffectAnimation(SfxType) {
-    // Every state handler sets the animation that the object was built for
-    // (`init_effect` stores frame 0; the first handler switches to the real
-    // animation). Replaying the registered animation restarts it from frame 0,
-    // matching the original `start_ani` switch.
-    animationPlayer_->play(animationId_);
+    // Original `jump_1fb10`: the handler's desired animation index switches the
+    // effect's `e[0x10]` frame cursor to `starts_ani[index]` only when the
+    // animation **changes** (`e[0x12] != index`). The effect is already built
+    // with (and playing) its animation, so this must not restart the frame:
+    // a handler that waits for `animate_model` to reach the end (e.g. state
+    // 0xe/`func_1eecb`) would otherwise loop forever and spawn ten fireballs
+    // every tick.
+    if (animationPlayer_->currentAnimationId() != animationId_) {
+        animationPlayer_->play(animationId_);
+    }
 }
 
 void SFXObject::setWorld(int x, int y, int z) {
