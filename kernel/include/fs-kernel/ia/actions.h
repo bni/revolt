@@ -786,10 +786,11 @@ protected:
 };
 
 /*!
- * This action is used by peds that shoot at other peds.
- * It is used to insert a delay between 2 shoots.
- * When the ped is a policeman and the target is the player agent, the policeman
- * yields a warning.
+ * Ports the police GIVE_WARNING delay: a policeman that engages a target draws
+ * a loaded shooting weapon and then faces the target while counting
+ * `person[0x2c]` down (`fn_S_PERSON_GIVE_WARNING`, 0x33740), before the
+ * follow-and-shoot chain runs. The delay is the faithful tick counter, not a
+ * wall clock.
  */
 class WaitBeforeShootingAction : public MovementAction {
 public:
@@ -803,8 +804,6 @@ protected:
 
     /*! The ped watched by this ped.*/
     PedInstance *pTarget_;
-    /*! Duration of waiting.*/
-    fs_utl::Timer waitTimer_;
 };
 
 /*!

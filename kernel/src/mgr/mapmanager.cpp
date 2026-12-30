@@ -67,7 +67,6 @@ Map * MapManager::getMap(const LevelData::MapInfos &mapInfo) {
     }
 
     maps_[mapNum] = createMap(mapNum, mapData, mapInfo);
-    patchMap(mapNum);
 
     delete[] mapData;
 
@@ -131,34 +130,6 @@ Map * MapManager::createMap(uint16_t mapNum, uint8_t * mapData, const LevelData:
     delete[] tiles;
 
     return pMap;
-}
-
-void MapManager::patchMap(uint16_t mapNum) {
-    // patch for "YUKON" map
-    if (mapNum == 0x27) {
-        maps_[mapNum]->patchMap(60, 63, 1, 0x27);
-        maps_[mapNum]->patchMap(61, 63, 1, 0x27);
-        maps_[mapNum]->patchMap(62, 63, 1, 0x27);
-        maps_[mapNum]->patchMap(60, 64, 1, 0x27);
-        maps_[mapNum]->patchMap(61, 64, 1, 0x27);
-        maps_[mapNum]->patchMap(62, 64, 1, 0x27);
-        maps_[mapNum]->patchMap(60, 65, 1, 0x27);
-        maps_[mapNum]->patchMap(61, 65, 1, 0x27);
-        maps_[mapNum]->patchMap(62, 65, 1, 0x27);
-        maps_[mapNum]->patchMap(60, 66, 1, 0x27);
-        maps_[mapNum]->patchMap(61, 66, 1, 0x27);
-        maps_[mapNum]->patchMap(62, 66, 1, 0x27);
-        maps_[mapNum]->patchMap(60, 67, 1, 0x27);
-        maps_[mapNum]->patchMap(61, 67, 1, 0x27);
-        maps_[mapNum]->patchMap(62, 67, 1, 0x27);
-    }
-    // patch for "INDONESIA" map
-    // TODO: find better way to block access for our agents
-    if (mapNum == 0x5B) {
-        maps_[mapNum]->patchMap(49, 27, 2, 0);
-        maps_[mapNum]->patchMap(49, 28, 2, 0);
-        maps_[mapNum]->patchMap(49, 29, 2, 0);
-    }
 }
 
 /*!

@@ -1162,7 +1162,7 @@ bool WaitAction::doExecute(uint32_t elapsed, [[maybe_unused]] Mission *pMission,
 }
 
 WaitBeforeShootingAction::WaitBeforeShootingAction(PedInstance *pPed) :
-MovementAction(kActTypeWaitShoot, true), waitTimer_(2000) {
+MovementAction(kActTypeWaitShoot, true) {
     pTarget_ = pPed;
 }
 
@@ -1170,25 +1170,30 @@ void WaitBeforeShootingAction::doStart([[maybe_unused]] Mission *pMission, PedIn
     if (pTarget_->isDead()) {
         setFailed();
     } else {
-        waitTimer_.reset();
+        // Original person_intel police branch: choose_best_weapon(ped, 0) is
+        // called before the officer enters GIVE_WARNING (0x31bxx).
         pPed->clearDestination();
         pPed->selectShootingWeaponWithAmmo();
     }
 }
 
-bool WaitBeforeShootingAction::doExecute(uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
+bool WaitBeforeShootingAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     // point toward target
     pPed->setDirectionTowardObject(*pTarget_);
 
-    if (waitTimer_.update(elapsed)) {
-        // The alarm sample itself is emitted by
-        // PedInstance::policeFollowAndShootTarget when the faithful
-        // `data_55302` gate opens, not from this FreeSynd delay action.
-        setSucceeded();
+    // Original fn_S_PERSON_GIVE_WARNING (0x33740): face the linked target and
+    // count `person[0x2c]` down once per tick; the follow-and-shoot chain starts
+    // when the counter runs out (R7: the delay is this tick counter, not the
+    // FreeSynd 2000 ms wall clock). The alarm sample itself is emitted by
+    // PedInstance::policeFollowAndShootTarget when the faithful `data_55302`
+    // gate opens, not from this action.
+    if (pTarget_->isArmed() && pPed->stateTimer() > 0) {
+        pPed->decrStateTimer();
         return true;
     }
 
-    return false;
+    setSucceeded();
+    return true;
 }
 
 AimAction::AimAction(PedInstance *pTarget) :

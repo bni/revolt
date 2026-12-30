@@ -573,10 +573,6 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
                     if (obj->nature() != kNaturePed) continue;
                     auto *pPed = static_cast<PedInstance *>(obj);
                     found_peds.push_back(pPed);
-                    if (!found && pPed->hasAccessCard()) {
-                        setStateTo(kStateDoorOpen);
-                        found = true;
-                    }
                 }
             }
             *pFixedOffset = 1;
@@ -585,10 +581,6 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
                     if (obj->nature() != kNaturePed) continue;
                     auto *pPed = static_cast<PedInstance *>(obj);
                     found_peds.push_back(pPed);
-                    if (!found && pPed->hasAccessCard()) {
-                        setStateTo(kStateDoorOpen);
-                        found = true;
-                    }
                 }
             }
             *pFixedOffset = 0;
@@ -597,10 +589,6 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
                     if (obj->nature() != kNaturePed) continue;
                     auto *pPed = static_cast<PedInstance *>(obj);
                     found_peds_mid.push_back(pPed);
-                    if (!found && pPed->hasAccessCard()) {
-                        setStateTo(kStateDoorOpen);
-                        found = true;
-                    }
                 }
             }
             if (state_ == kStateDoorOpen) {
@@ -663,10 +651,6 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
                     if (obj->nature() != kNaturePed) continue;
                     auto *pPed = static_cast<PedInstance *>(obj);
                     found_peds.push_back(pPed);
-                    if (!found && pPed->hasAccessCard()) {
-                        setStateTo(kStateDoorOpening);
-                        found = true;
-                    }
                 }
             }
             *pFixedOffset = 1;
@@ -675,10 +659,6 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
                     if (obj->nature() != kNaturePed) continue;
                     auto *pPed = static_cast<PedInstance *>(obj);
                     found_peds.push_back(pPed);
-                    if (!found && pPed->hasAccessCard()) {
-                        setStateTo(kStateDoorOpening);
-                        found = true;
-                    }
                 }
             }
             terminatePath = state_ != kStateDoorOpening;

@@ -390,3 +390,44 @@ TEST_CASE( "Static damage uses the affect_object table", "[kernel][static][damag
         REQUIRE( pStatic->isDead() );
     }
 }
+
+/*!
+ * @brief R8: the original large doors react only to vehicles
+ * (`move_objects` 0x2b940, `check_square_for_model(object, 2, …)`); no code
+ * checks the access card. A pedestrian holding one must leave the door shut.
+ */
+TEST_CASE( "A large door does not open for a ped with an access card",
+           "[kernel][static][door]" ) {
+    auto addLargeDoor = [](MissionScenario &scenario) {
+        LevelData::Statics s = makeStatic(0x26);
+        auto pStatic = loadStatic(scenario, s);
+        auto *pDoor = dynamic_cast<fs_knl::LargeDoor *>(pStatic.get());
+        REQUIRE( pDoor != nullptr );
+        pDoor->setPosition(fs_knl::TilePoint(5, 6, MissionScenario::kWalkLevel));
+        scenario.mission().addStatic(std::move(pStatic));
+        return pDoor;
+    };
+
+    SECTION( "a pedestrian with an access card leaves the door closed" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(4, 6);
+        // The old FreeSynd `hasAccessCard()` also required a V3 Brain.
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_BRAIN, fs_knl::Mod::MOD_V3));
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::AccessCard);
+        fs_knl::LargeDoor *pDoor = addLargeDoor(scenario);
+
+        // The ped sits on a tile the large door scans (x-1, y-1..y+1).
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE( pDoor->state() == fs_knl::LargeDoor::kStateDoorClosed );
+    }
+
+    SECTION( "a vehicle still opens the large door" ) {
+        MissionScenario scenario;
+        // NS large door at (5,6) scans the vehicle at (x-1, y-2) = (4,4).
+        scenario.addCar(4, 4);
+        fs_knl::LargeDoor *pDoor = addLargeDoor(scenario);
+
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE( pDoor->state() == fs_knl::LargeDoor::kStateDoorOpening );
+    }
+}

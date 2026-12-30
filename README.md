@@ -155,3 +155,5 @@ cmake --build build --target all -j 6
 * Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
 * Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.
 * Active pause.
+* WASD for agent walking instead of panning?
+* Make the map/scanner click to expand, to view a much larger chunk of the map.

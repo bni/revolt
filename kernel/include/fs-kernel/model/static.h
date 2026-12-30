@@ -154,6 +154,9 @@ public:
 
     void draw(const Point2D &screenPos) override;
 
+    //! Return the current large door state
+    StateDoors state() const { return state_; }
+
 protected:
     void doUpdateState(uint32_t elapsed) override;
     void handleAnimationEnded() override;

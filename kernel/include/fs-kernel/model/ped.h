@@ -797,8 +797,6 @@ public:
      */
     bool reactsToThreats() const;
 
-    bool hasAccessCard();
-
     bool isArmed() { return selectedWeapon() != nullptr; }
 
     /*!

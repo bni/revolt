@@ -47,8 +47,6 @@ public:
 protected:
     //! Create a new Map using the game data
     Map * createMap(uint16_t mapId, uint8_t * mapData, const LevelData::MapInfos &mapInfo);
-    //! Use to correct some data after loading the map
-    void patchMap(uint16_t mapId);
 
 
     //! a cache of the latest maps

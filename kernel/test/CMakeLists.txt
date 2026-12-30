@@ -49,7 +49,8 @@ target_link_libraries(test-kernel PRIVATE Catch2::Catch2WithMain Revolt::Kernel 
 
 target_compile_definitions(test-kernel PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-    TEST_REF_DIR="${PROJECT_SOURCE_DIR}/data/ref")
+    TEST_REF_DIR="${PROJECT_SOURCE_DIR}/data/ref"
+    TEST_ORIGINAL_DATA_DIR="${FS_ORIGINAL_DATA_PATH}")
 
 # catch_discover_tests(test-kernel)
 add_test(test-kernel test-kernel)

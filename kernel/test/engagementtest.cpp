@@ -632,6 +632,30 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         REQUIRE( shotTime <= warning + 30 * MissionScenario::kTickDuration );
     }
 
+    SECTION( "a police warns for person[0x2c] ticks before firing (GIVE_WARNING 0x22)") {
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        scenario.giveWeapon(pPolice, fs_knl::Weapon::Pistol);
+        pPolice->setStartHealth(100000, true);
+        // The officer draws its weapon (the port's kBehvEvtWeaponOut) and starts
+        // scanning the dangerous-ped list for an armed target.
+        pPolice->behaviour().handleBehaviourEvent(
+            fs_knl::Behaviour::kBehvEvtWeaponOut, nullptr);
+
+        advanceUntilEngaged(scenario, pPolice, pAgent);
+
+        // Original fn_S_PERSON_GIVE_WARNING (0x33740): the officer faces the
+        // target for `person[0x2c] = 30 - get_person_adrenlin(30)` ticks before
+        // FOLLOW_AND_ATTACK starts to fire. This used to be a FreeSynd 2000 ms
+        // wall-clock delay (R7).
+        const uint32_t warning =
+            pPolice->getWarningDelayTicks() * MissionScenario::kTickDuration;
+        const uint32_t shotTime = advanceUntilShot(scenario, pPolice);
+        REQUIRE( shotTime >= warning );
+        REQUIRE( shotTime <= warning + 30 * MissionScenario::kTickDuration );
+    }
+
     SECTION( "a hit does not delay a guard: the next shot follows the FOLLOW_AND_ATTACK timer") {
         PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
         scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);

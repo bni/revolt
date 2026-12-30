@@ -2338,14 +2338,6 @@ PedInstance *PedInstance::autonomousTarget() {
     return targetPerson();
 }
 
-bool PedInstance::hasAccessCard()
-{
-    WeaponInstance * wi = selectedWeapon();
-    Mod *pMod = slots_[Mod::MOD_BRAIN];
-    return wi && pMod && wi->isInstanceOf(Weapon::AccessCard)
-        && pMod->getVersion() == Mod::MOD_V3 ? true : false;
-}
-
 /*!
  * Returns the number of points an agent must have to persuade
  * a ped of given type. Civilians or criminals are always persuaded.
