@@ -351,6 +351,11 @@ WanderAction::WanderAction() : MovementAction(kActTypeWalk) {
 
 void WanderAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     pPed->setSpeedToMax();
+    // Original fn_S_PERSON_WANDER sets `person[0xb] |= 0x10` (the walks flag),
+    // so `new_state_person` re-selects WANDER when the action chain ends (e.g.
+    // after the HUG_RIGHT/HUG_LEFT slide that the block below queues). Without
+    // it a scripted WANDER ran once and the ped froze after its first hug.
+    pPed->setWalks(true);
 }
 
 bool WanderAction::doExecute([[maybe_unused]] uint32_t elapsed, Mission *pMission, PedInstance *pPed) {

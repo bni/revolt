@@ -444,8 +444,12 @@ bool checkLane(const Mission *pMission, int x, int y, int z, int start, int dx,
             if (pCar == nullptr) {
                 continue;
             }
-            PedInstance *pDriver = pCar->getDriver();
-            if (pDriver == nullptr || !pDriver->isMoving()) {
+            // Original check_for_on_coming_cars (0x36730) skips a vehicle whose
+            // driver offset is zero (no driver) and requires the driver's
+            // movement step `person[0x54]` to be non-zero. `GenericCar::doMove`
+            // stores that same faithful step in the car's `speed_`, so use it
+            // directly instead of approximating with the driver's moving state.
+            if (pCar->getDriver() == nullptr || pCar->speed() <= 0) {
                 continue;
             }
             return true;

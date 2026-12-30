@@ -321,9 +321,8 @@ protected:
 /*!
  * This action ports the original `fn_S_PERSON_GOTO_POINT` (0x32130): the ped
  * steps toward a destination with the cursor primitives (`person_goto`), and
- * hugs an obstacle when the step is blocked. The original's
- * `decide_on_hug_direction` fallback is approximated by
- * `quickDecideOnHugDirection`.
+ * hugs an obstacle when the step is blocked with the faithful two-pass
+ * `decide_on_hug_direction` (0x307b0) fallback.
  */
 class GotoPointAction : public MovementAction {
 public:

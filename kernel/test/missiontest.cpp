@@ -522,3 +522,34 @@ TEST_CASE( "Mission end event is latched", "[kernel][mission][end]" ) {
 
     EventManager::remove_listener(handle);
 }
+
+/*!
+ * @brief The original `level_complete` (0x10510) / `level_failed` (0x104c0)
+ * only latch `byte_60AFC`; the main loop (0x101e0) keeps calling `single_play`
+ * and `move_it` until SPACE is pressed in `check_end_level` (which then clears
+ * bit 0x1). The squad must therefore stay under player control after the
+ * mission is marked over. The port used to freeze the whole simulation in
+ * `Mission::handleTick`, which pinned the agents in place.
+ */
+TEST_CASE( "the squad stays controllable after the mission ends", "[kernel][mission][end]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::PedInstance *agent = scenario.addPlayerAgent(4, 2);
+
+    fs_knl::PlayerCommand cmd;
+    cmd.type = fs_knl::kCPActGotoPoint;
+    cmd.tile = fs_knl::TilePoint(15, 2, MissionScenario::kWalkLevel);
+    mission.queuePlayerCommand(cmd, { agent });
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( agent->currentAction() != nullptr );
+
+    mission.endWithStatus(fs_knl::Mission::kMissionStatusCompleted);
+
+    // The order keeps executing: the agent is still walking to its destination.
+    const int beforeX = fs_knl::WorldPoint(agent->position()).x;
+    const int beforeY = fs_knl::WorldPoint(agent->position()).y;
+    scenario.advance(5 * MissionScenario::kTickDuration);
+    const fs_knl::WorldPoint after(agent->position());
+    const bool moved = (after.x != beforeX) || (after.y != beforeY);
+    REQUIRE( moved );
+}

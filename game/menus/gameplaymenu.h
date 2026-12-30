@@ -59,10 +59,10 @@ protected:
     bool handleMouseWheel(Point2D point, float scrollY) override;
     //! Handles the user's click on weapon selector
     void handleClickOnWeaponSelector(Point2D point, int button);
-    //! sets IPA level for defined agent, selector
-    void setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
-    //! Applies an IPA bar amount to the agent, or to the whole selection if that agent is selected
-    void applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage);
+    //! sets the raw IPA effect level for the defined agent / selector
+    void setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t rawLevel);
+    //! Applies an IPA bar level to the agent, or to the whole selection if that agent is selected
+    void applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t rawLevel);
     //! Adjusts all three IPA levels of every selected agent up/down by delta percent
     void adjustSelectionIPA(int delta);
     //! Changes the display scale (1x-5x, clamped so the HUD stays visible).

@@ -46,8 +46,9 @@ public:
     size_t agentSlot;
     /*! The type of IPA selected for eventType = kSelectIpa.*/
     IPAStim::IPAType IpaType;
-    /*! for eventType = kSelectIpa.*/
-    uint8_t percentage;
+    /*! for eventType = kSelectIpa: the raw effect byte to set (0..255),
+     * as the original click mapping `(x - barLeft) * 256 / 55` does. */
+    uint8_t rawLevel;
 };
 
 /*!
@@ -62,15 +63,15 @@ public:
     //! Renders the agent's selectors
     void render(SquadSelection & selection, fs_knl::Squad * pSquad, const fs_eng::Palette &palette);
 
-    //! gets percentage for any x coord
-    uint8_t getPercentageAnyX(size_t agent, int x) {
+    //! gets the raw IPA effect byte (0..255) for any x coord
+    uint8_t getRawLevelAnyX(size_t agent, int x) {
         int barLeft = getIpaBarLeftForAgent(agent);
         if (x < barLeft)
             x = barLeft;
         if (x > barLeft + kIpaBarWidth)
             x = barLeft + kIpaBarWidth;
 
-        return getPercentage(barLeft, x);
+        return getRawLevel(barLeft, x);
     }
 
 private:
@@ -128,10 +129,17 @@ private:
     /*!
      *
      */
-    uint8_t getPercentage(int left, int x)
+    uint8_t getRawLevel(int left, int x)
     {
+        // Original bar click (0x2e1d6): the raw effect byte is
+        // `(mouse_x - bar_left) * 0x100 / 0x37`, clamped to 0x00..0xff. The bar
+        // spans 0x37 = 55 pixels, so the far right maps to 0x100 -> 0xff.
         int offset = x - left;
-        return (uint8_t)((float)offset / (float) kIpaBarWidth * 100.0);
+        if (offset < 0) {
+            offset = 0;
+        }
+        int value = (offset << 8) / 0x37;
+        return static_cast<uint8_t>(value > 0xff ? 0xff : value);
     }
 
     void drawSelectorForAgent(size_t agentSlot, fs_knl::PedInstance *pAgent, bool isSelected, const fs_eng::Palette &palette);

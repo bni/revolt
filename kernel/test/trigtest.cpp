@@ -572,8 +572,21 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
         fs_knl::PedInstance *pDriver =
             scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
         pCar->setDriver(pDriver);
-        pDriver->setSpeedToMax();
+        // The original reads the driver step `person[0x54]`; the car's speed
+        // holds that faithful step (see GenericCar::doMove).
+        pCar->setSpeedToMax();
         REQUIRE( checkForOnComingCars(&mission, x, y, z) );
+    }
+
+    SECTION( "a stopped car heading the lane is not on-coming" ) {
+        fs_knl::GenericCar *pCar = scenario.addCar(4, 5);
+        pCar->setDirection(0xc0);  // westbound
+        fs_knl::PedInstance *pDriver =
+            scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
+        pCar->setDriver(pDriver);
+        // The driver is present but its step is zero (arrived/blocked).
+        pCar->stop();
+        REQUIRE_FALSE( checkForOnComingCars(&mission, x, y, z) );
     }
 
     SECTION( "a car without a driver is not on-coming" ) {
@@ -588,7 +601,7 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
         fs_knl::PedInstance *pDriver =
             scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
         pCar->setDriver(pDriver);
-        pDriver->setSpeedToMax();
+        pCar->setSpeedToMax();
         REQUIRE_FALSE( checkForOnComingCars(&mission, x, y, z) );
     }
 
@@ -598,7 +611,7 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
         fs_knl::PedInstance *pDriver =
             scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 20, 5);
         pCar->setDriver(pDriver);
-        pDriver->setSpeedToMax();
+        pCar->setSpeedToMax();
         REQUIRE_FALSE( checkForOnComingCars(&mission, x, y, z) );
     }
 
@@ -609,7 +622,7 @@ TEST_CASE( "check_for_on_coming_cars scans the road lane",
         fs_knl::PedInstance *pDriver =
             scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 6, 5);
         pCar->setDriver(pDriver);
-        pDriver->setSpeedToMax();
+        pCar->setSpeedToMax();
         REQUIRE_FALSE( checkForOnComingCars(&mission, 7 * 256 + 64, y, z) );
     }
 }
@@ -666,7 +679,7 @@ TEST_CASE( "A wandering ped on a road enters WALK_OFF_ROAD when a car is coming"
         fs_knl::PedInstance *pDriver =
             scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
         pCar->setDriver(pDriver);
-        pDriver->setSpeedToMax();
+        pCar->setSpeedToMax();
 
         scenario.advance(2 * MissionScenario::kTickDuration);
 
@@ -703,7 +716,7 @@ TEST_CASE( "person_on_block guards follow person[0x24] and person[0xa]",
     fs_knl::PedInstance *pDriver =
         scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 4, 5);
     pCar->setDriver(pDriver);
-    pDriver->setSpeedToMax();
+    pCar->setSpeedToMax();
 
     SECTION( "with no link the road reaction fires" ) {
         pPed->personOnBlock(&mission);
@@ -1013,7 +1026,7 @@ TEST_CASE( "wait_to_cross_road waits for on-coming cars", "[kernel][movement]" )
     fs_knl::PedInstance *pDriver =
         scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
     pCar->setDriver(pDriver);
-    pDriver->setSpeedToMax();
+    pCar->setSpeedToMax();
     pCar->setDirection(0xc0);  // westbound, in the lane being scanned
 
     fs_knl::WaitToCrossRoadAction action;
@@ -1071,4 +1084,40 @@ TEST_CASE( "A GOTO ped slides along a wall instead of re-deciding every tick",
     REQUIRE( arrived );
     REQUIRE( pPed->tileX() == 7 );
     REQUIRE( pPed->tileY() == 5 );
+}
+
+TEST_CASE( "goto_point arrives only within the Euclidean step",
+        "[kernel][movement]" ) {
+    // Original goto_point (0x29480) snaps the cursor onto the destination only
+    // when `step^2 > dx^2 + dy^2`; otherwise it advances `step` along the
+    // heading. A diagonal destination exactly `step` away on each axis must not
+    // arrive (the true distance is step*sqrt(2)).
+    MissionScenario scenario;
+    fs_knl::PedInstance *pPed =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 5, 5);
+    const int step = pPed->movementStep();
+    REQUIRE( step > 0 );
+
+    fs_knl::WorldPoint pos(pPed->position());
+    fs_knl::WorldPoint dest(pos);
+    dest.x += step;
+    dest.y += step;
+
+    REQUIRE_FALSE( pPed->gotoPointStep(&scenario.mission(), dest, 0x1f4) );
+    fs_knl::WorldPoint now(pPed->position());
+    INFO("now=(" << now.x << "," << now.y << ") dest=(" << dest.x << ","
+        << dest.y << ")");
+    // It stepped along the heading instead of snapping onto the destination.
+    REQUIRE_FALSE( (now.x == dest.x && now.y == dest.y) );
+    REQUIRE( now.x > pos.x );
+    REQUIRE( now.y > pos.y );
+
+    // Within the Euclidean step it does arrive (and snaps exactly).
+    fs_knl::WorldPoint near(pos);
+    near.x += step / 2;
+    near.y += step / 2;
+    REQUIRE( pPed->gotoPointStep(&scenario.mission(), near, 0x1f4) );
+    now = pPed->position();
+    REQUIRE( now.x == near.x );
+    REQUIRE( now.y == near.y );
 }

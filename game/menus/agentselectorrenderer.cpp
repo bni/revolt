@@ -78,7 +78,7 @@ void AgentSelectorRenderer::scanCoordsForIPA(int x, int y, SelectorEvent & evt)
                     evt.eventType = SelectorEvent::kSelectIpa;
                     evt.agentSlot = a;
                     evt.IpaType = types[i];
-                    evt.percentage = getPercentage(barLeft, x);
+                    evt.rawLevel = getRawLevel(barLeft, x);
                     return;
                 }
             }
@@ -140,24 +140,36 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
 
     IPAStim::IPAType type = stim.type();
 
-    // Draw a bar between the current level and the dependency marker
-    // x needs to be leftmost...
-    int left, width;
-    fs_utl::boxify(left, width, effect_x, dependency_x);
-    if(width > 0) {
-        g_System.drawFillRect({getIpaBarLeftForAgent(agent) + left,
-                          getIpaBarTop(agent, type)},
-                          width, kIpaBarHeight, colourForIpaType(type, palette));
-    }
-
-    // NB: this bar stops rendering when it's neck-a-neck with 'effect'
-    if(amount_x != effect_x)
-    {
-        fs_utl::boxify(left, width, amount_x, dependency_x);
-        if(width > 0) {
+    // Original draw_bars (0x2ee30) fills from the dependency marker out to both
+    // the effect (`0x49`/`0x4d`/`0x51`, bright) and the amount (`0x47`/`0x4b`/
+    // `0x4f`, dim), and always draws the interval *nearer* the dependency last
+    // so it stays visible. Draw the farther interval first, the nearer on top;
+    // getting this order wrong hides the effect while a drug is lowered.
+    auto fill = [&](int endX, fs_eng::FSColor colour) {
+        int left, width;
+        fs_utl::boxify(left, width, endX, dependency_x);
+        if (width > 0) {
             g_System.drawFillRect({getIpaBarLeftForAgent(agent) + left,
                               getIpaBarTop(agent, type)},
-                              width, kIpaBarHeight, dim_colour(type, palette));
+                              width, kIpaBarHeight, colour);
+        }
+    };
+
+    int amountSpan = amount_x > dependency_x ? amount_x - dependency_x
+                                             : dependency_x - amount_x;
+    int effectSpan = effect_x > dependency_x ? effect_x - dependency_x
+                                             : dependency_x - effect_x;
+    if (amountSpan > effectSpan) {
+        // Amount is farther from the marker: the effect (nearer) is drawn last.
+        if (amount_x != effect_x) {
+            fill(amount_x, dim_colour(type, palette));
+        }
+        fill(effect_x, colourForIpaType(type, palette));
+    } else {
+        // Effect is farther (or equal): the amount (nearer) is drawn last.
+        fill(effect_x, colourForIpaType(type, palette));
+        if (amount_x != effect_x) {
+            fill(amount_x, dim_colour(type, palette));
         }
     }
 

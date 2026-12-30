@@ -358,15 +358,17 @@ void Mission::start(WeaponManager& weaponMgr) {
  * @param diff 
  */
 void Mission::handleTick(uint32_t elapsed, uint32_t diff) {
-    // Original `level_failed` (0x104c0) / `level_complete` (0x10510) latch
-    // `byte_60AFC` (bit 0x4 / 0x2), after which the main loop stops running the
-    // world passes. Without this the people/CP simulation kept going after the
-    // mission was over: the enemy agents kept refilling and firing their
-    // automatic weapons at the player's corpse forever.
-    if (status_ != kMissionStatusRunning) {
-        return;
-    }
-
+    // Original `level_complete` (0x10510) / `level_failed` (0x104c0) only latch
+    // `byte_60AFC` (bit 0x2 complete / bit 0x4 failed); they do not stop the
+    // main loop (0x101e0). It keeps calling `single_play` /
+    // `process_computer_players` / `move_it` until the player presses SPACE (or
+    // ESC) in `check_end_level`, which then clears bit 0x1 and exits the loop.
+    // The world therefore keeps simulating after the mission is marked over:
+    // the squad stays under player control and a dying target finishes its
+    // animation while the "MISSION COMPLETE" hint waits for SPACE. Only the
+    // objective pass is latched (see `checkObjectives`), so the end is not
+    // reported again. Freezing the world here stopped the dying animation and
+    // pinned the agents mid-mission.
     buildDynamicSpatialGrid();
 
     // Player orders are packetised and executed once per tick (original

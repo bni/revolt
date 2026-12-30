@@ -734,9 +734,15 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
 
         switch (sc.type) {
             case 1: {  // GOTO_POINT: walk / drive to the command location
-                // Original func_3200b copies cmd x/y/z into person[0x2e..0x32].
+                // Original func_3200b (0x3200b) copies cmd x/y/z into
+                // person[0x2e..0x32]: x = tilex*128 + 0x40, y = tiley*128 +
+                // 0x40, z = tilez*128. The +0x40 is the quarter-tile centre
+                // offset; without it every GOTO lands 64 units short in both
+                // axes (the guards' own-tile GOTOs then pushed them into the
+                // wall).
                 TilePoint locT(sc.tilex >> 1, sc.tiley >> 1, sc.tilez,
-                    (sc.tilex & 0x01) << 7, (sc.tiley & 0x01) << 7);
+                    ((sc.tilex & 0x01) << 7) + 0x40,
+                    ((sc.tiley & 0x01) << 7) + 0x40);
                 if (v) {
                     if (v->isCar()) {
                         LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Drive car %d to (%d, %d, %d) (%d, %d)", v->id(), locT.tx, locT.ty, locT.tz, locT.ox, locT.oy))

@@ -824,11 +824,13 @@ TEST_CASE( "CP stops firing when the player dies", "[kernel][cpai]" ) {
 }
 
 /*!
- * `level_failed`/`level_complete` latch `byte_60AFC`, after which the world
- * passes stop. Without the guard the CP kept refilling and firing after the
- * mission was lost.
+ * `level_failed`/`level_complete` only latch `byte_60AFC`; the main loop keeps
+ * running the world passes until SPACE is pressed. The CP turn counter must
+ * therefore keep advancing after the mission is over, and it is the CP target
+ * selection (a dead squad leaves no target) that stops the firing, not a
+ * frozen simulation.
  */
-TEST_CASE( "a finished mission stops simulating", "[kernel][cpai]" ) {
+TEST_CASE( "a finished mission keeps simulating", "[kernel][cpai]" ) {
     MissionScenario scenario;
     scenario.addPlayerAgent(4, 2);
     scenario.addPed(PedInstance::kPedTypeAgent, 30, 30);
@@ -836,7 +838,7 @@ TEST_CASE( "a finished mission stops simulating", "[kernel][cpai]" ) {
     scenario.mission().endWithStatus(fs_knl::Mission::kMissionStatusFailed);
     uint32_t before = scenario.mission().cpManager().processTimer();
     scenario.advance(10 * MissionScenario::kTickDuration);
-    REQUIRE( scenario.mission().cpManager().processTimer() == before );
+    REQUIRE( scenario.mission().cpManager().processTimer() == before + 10 );
 }
 
 /*!

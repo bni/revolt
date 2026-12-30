@@ -1770,6 +1770,22 @@ void PedInstance::setIPAAmount(IPAStim::IPAType ipaType, uint8_t percentage) {
     }
 }
 
+void PedInstance::setIPAEffectRaw(IPAStim::IPAType ipaType, uint8_t effect) {
+    // Original command packets / bar click write person+0x49/0x4d/0x51 with a
+    // raw 0..255 byte (func_264c8, 0x2e1d6), not a percentage.
+    switch(ipaType) {
+        case IPAStim::Adrenaline:
+            adrenaline_.setEffect256(effect);
+            break;
+        case IPAStim::Perception:
+            perception_.setEffect256(effect);
+            break;
+        case IPAStim::Intelligence:
+            intelligence_.setEffect256(effect);
+            break;
+    }
+}
+
 void PedInstance::updateAllIPA(uint32_t elapsed) {
     // Original adjust_bar_levels (0x2fae0) runs once per tick; the game loop and
     // the test scenario pass the fixed simulation step. Accumulate so a
@@ -1965,7 +1981,14 @@ bool PedInstance::gotoPointStep(Mission *pMission, const WorldPoint &destW, int 
     int dy = destW.y - pos.y;
     const int step = movementStep();
     const bool forcePoint1 = walkProbeUsesPoint1();
-    if (movement::getDist(dx, dy) <= step) {
+    // Original goto_point (0x29480): the cursor snaps exactly onto the
+    // destination (and GOTO finishes) only when `step^2 > dx^2 + dy^2`;
+    // otherwise it advances `step` along the heading. A Chebyshev test
+    // (max(|dx|,|dy|) <= step) arrives early on diagonals and can snap the ped
+    // into a wall corner, because only the destination is probed, not the path.
+    if (static_cast<long long>(step) * step
+            > static_cast<long long>(dx) * dx
+                + static_cast<long long>(dy) * dy) {
         // goto_point moved the cursor exactly by (dx, dy) and returned -1.
         stopHug();
         int z = pos.z;

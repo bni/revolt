@@ -239,8 +239,9 @@ bool thereIsARoadHere(const Mission *pMission, int x, int y, int z);
 /*!
  * Port of `check_for_on_coming_cars` (0x36730): looks at the road type at
  * (x, y, z - 1) and scans the corresponding lane for a moving vehicle heading
- * the lane direction. In the original the vehicle's driver step (person[0x54])
- * must be non-zero; the port approximates that with the driver's moving state.
+ * the lane direction. The car must have a driver and the driver's step
+ * (`person[0x54]`) must be non-zero; that step is the car's `speed_` (see
+ * `GenericCar::doMove`).
  * \return true when a car is coming.
  */
 bool checkForOnComingCars(const Mission *pMission, int x, int y, int z);

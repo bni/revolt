@@ -504,11 +504,11 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
     if (ipa_chng_.ipa_chng != -1 && menu_manager_->isMouseDragged()) {
         fs_knl::PedInstance *p = mission_->ped(ipa_chng_.agent_used);
         if (p->isAlive()) {
-            uint8_t percent = agt_sel_renderer_.getPercentageAnyX(
+            uint8_t rawLevel = agt_sel_renderer_.getRawLevelAnyX(
                 ipa_chng_.agent_used, point.x);
 
             applyIPAFromBar(ipa_chng_.agent_used,
-                static_cast<IPAStim::IPAType>(ipa_chng_.ipa_chng), percent);
+                static_cast<IPAStim::IPAType>(ipa_chng_.ipa_chng), rawLevel);
             return;
         } else
             ipa_chng_.ipa_chng = -1;
@@ -559,7 +559,7 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
             case SelectorEvent::kSelectIpa:
                 ipa_chng_.ipa_chng = selEvt.IpaType;
                 ipa_chng_.agent_used = selEvt.agentSlot;
-                applyIPAFromBar(selEvt.agentSlot, selEvt.IpaType, selEvt.percentage);
+                applyIPAFromBar(selEvt.agentSlot, selEvt.IpaType, selEvt.rawLevel);
                 break;
             case SelectorEvent::kNone:
                 break;
@@ -607,12 +607,12 @@ void GameplayMenu::handleClickOnWeaponSelector(Point2D point, int button) {
     }
 }
 
-void GameplayMenu::setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage) {
+void GameplayMenu::setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_t rawLevel) {
     fs_knl::PedInstance *ped = mission_->ped(slot);
     if (ped->isDead())
         return;
 
-    ped->setIPAAmount(ipa_type, percentage);
+    ped->setIPAEffectRaw(ipa_type, rawLevel);
 }
 
 /*!
@@ -621,17 +621,17 @@ void GameplayMenu::setIPAForAgent(size_t slot, IPAStim::IPAType ipa_type, uint8_
  * Dead agents are ignored.
  * @param slot The slot of the agent whose bar was used
  * @param ipa_type The IPA level to change
- * @param percentage The new amount
+ * @param rawLevel The new raw effect byte (0..255)
  */
-void GameplayMenu::applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t percentage) {
+void GameplayMenu::applyIPAFromBar(size_t slot, IPAStim::IPAType ipa_type, uint8_t rawLevel) {
     if (selection_.isAgentSelected(slot)) {
         for (size_t i = 0; i < fs_knl::Squad::kMaxSlot; ++i) {
             if (selection_.isAgentSelected(i)) {
-                setIPAForAgent(i, ipa_type, percentage);
+                setIPAForAgent(i, ipa_type, rawLevel);
             }
         }
     } else {
-        setIPAForAgent(slot, ipa_type, percentage);
+        setIPAForAgent(slot, ipa_type, rawLevel);
     }
 }
 

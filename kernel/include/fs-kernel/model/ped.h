@@ -678,6 +678,10 @@ public:
     //! Set the amount for the given IPA Type
     void setIPAAmount(IPAStim::IPAType type, uint8_t amount);
 
+    //! Set the raw effect byte (person[0x49]/[0x4d]/[0x51], 0..255) for the
+    //! given IPA Type, as the original drug-bar click/command does.
+    void setIPAEffectRaw(IPAStim::IPAType type, uint8_t effect);
+
     /*!
      * @brief Triggers Panic Mode: sets the amount of all three IPA levels to 100.
      * Effect and dependency are unchanged and then evolve under the normal rules.

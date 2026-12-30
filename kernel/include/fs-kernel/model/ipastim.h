@@ -69,7 +69,8 @@ public:
     //! The original hold flag (person[0x4a]/[0x4e]/[0x52]): non-zero pins the bar
     uint8_t holdFlag()      const { return holdFlag_; }
 
-    //! Sets the amount from a percentage (as the player's drug slider does)
+    //! Sets the effect byte from a percentage (used by Panic Mode and tests;
+    //! the drug bar itself sets the raw byte via `setEffect256`)
     void setAmount(uint8_t percentage) { effect_ = toRaw(percentage); }
     //! Sets the raw effect byte (used by the vehicle-ejection pin)
     void setEffect256(uint8_t effect) { effect_ = effect; }
