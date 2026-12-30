@@ -158,6 +158,13 @@ if (NOT FS_DATA_DIR)
     endif()
 endif (NOT FS_DATA_DIR)
 
+# FS_DEPLOY_ORIGINAL_DATA controls whether the original Syndicate data is deployed with
+# the application: copied into the macOS app bundle (Resources) or next to the
+# executable on Windows/Linux (and installed alongside it). Revolt's own data
+# (lang/, ref/) is always deployed because the game cannot run without it. Set
+# this to OFF when the original data is managed separately.
+option(FS_DEPLOY_ORIGINAL_DATA "Deploy the original Syndicate data with the app" OFF)
+
 # FS_ORIGINAL_DATA selects which original Syndicate data set is bundled.
 set(FS_ORIGINAL_DATA "data_floppy" CACHE STRING
     "Original Syndicate data set: data_floppy|data_plus|data_revolt or an absolute path")
@@ -173,9 +180,11 @@ if (EXISTS "${FS_ORIGINAL_DATA_PATH}")
     set(FS_ORIGINAL_DATA_AVAILABLE TRUE)
 else ()
     set(FS_ORIGINAL_DATA_AVAILABLE FALSE)
-    message(WARNING
-        "FS_ORIGINAL_DATA='${FS_ORIGINAL_DATA}' not found at '${FS_ORIGINAL_DATA_PATH}'.\n"
-        "Place the original data in '${CMAKE_SOURCE_DIR}/${FS_ORIGINAL_DATA}' (or pass an absolute path) and reconfigure.")
+    if (FS_DEPLOY_ORIGINAL_DATA)
+        message(WARNING
+            "FS_ORIGINAL_DATA='${FS_ORIGINAL_DATA}' not found at '${FS_ORIGINAL_DATA_PATH}'.\n"
+            "Place the original data in '${CMAKE_SOURCE_DIR}/${FS_ORIGINAL_DATA}' (or pass an absolute path) and reconfigure.")
+    endif ()
 endif ()
 
 # The data set bundled at build time is only used to decide which folder is

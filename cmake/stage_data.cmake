@@ -29,6 +29,7 @@
 #   FS_SOURCE_DATA_DIR          Revolt's own data directory (data/)
 #   FS_ORIGINAL_DATA_PATH       selected original data directory
 #   FS_ORIGINAL_DATA_AVAILABLE  TRUE if the original data directory exists
+#   FS_DEPLOY_ORIGINAL_DATA              TRUE if the original data should be staged
 # ------------------------------------------------------------------
 
 file(REMOVE_RECURSE "${FS_DATA_STAGE}")
@@ -41,6 +42,9 @@ file(COPY "${FS_SOURCE_DATA_DIR}/lang/" DESTINATION "${FS_DATA_STAGE}/lang")
 # one matching the original data actually present.
 file(COPY "${FS_SOURCE_DATA_DIR}/ref/" DESTINATION "${FS_DATA_STAGE}/ref")
 
-if (FS_ORIGINAL_DATA_AVAILABLE)
+# Revolt's own data (lang/, ref/) above is always staged: the game cannot run
+# without it. The original Syndicate data is only staged when it is actually
+# deployed.
+if (FS_ORIGINAL_DATA_AVAILABLE AND FS_DEPLOY_ORIGINAL_DATA)
     file(COPY "${FS_ORIGINAL_DATA_PATH}/" DESTINATION "${FS_DATA_STAGE}")
 endif ()

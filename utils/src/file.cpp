@@ -759,6 +759,12 @@ static bool getResourcePath(fs::path& resourcePath) {
             data_version_ = best->version;
             FSINFO(Log::k_FLG_IO, "File", "testOriginalData",
                 ("Original data detected: %s. CRC32 for data is correct.", best->label.c_str()))
+            // Report the folder the original data is actually read from. It may
+            // have been auto-detected, set in user.conf, or found inside the app
+            // bundle / next to the executable; always print the absolute path.
+            FSINFO(Log::k_FLG_IO, "File", "testOriginalData",
+                ("Reading original data from: %s",
+                 fs::absolute(dataPath_).lexically_normal().string().c_str()))
             return true;
         }
 

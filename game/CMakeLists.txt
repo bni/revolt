@@ -93,10 +93,22 @@ if (APPLE)
 	target_sources(revolt PUBLIC ${MACOS_ASSETS})
 
 	add_dependencies(revolt revolt-data)
-	add_custom_command(TARGET revolt POST_BUILD
-						COMMAND ${CMAKE_COMMAND} -E copy_directory
-						"${FS_DATA_STAGE}"
-						"$<TARGET_FILE_DIR:revolt>/../Resources")
+	if (FS_DEPLOY_ORIGINAL_DATA)
+		add_custom_command(TARGET revolt POST_BUILD
+							COMMAND ${CMAKE_COMMAND} -E copy_directory
+							"${FS_DATA_STAGE}"
+							"$<TARGET_FILE_DIR:revolt>/../Resources")
+	else ()
+		# Revolt's own data (lang/, ref/) is always deployed: the game cannot
+		# run without it even when the original data is managed separately.
+		add_custom_command(TARGET revolt POST_BUILD
+							COMMAND ${CMAKE_COMMAND} -E copy_directory
+							"${FS_DATA_STAGE}/lang"
+							"$<TARGET_FILE_DIR:revolt>/../Resources/lang"
+							COMMAND ${CMAKE_COMMAND} -E copy_directory
+							"${FS_DATA_STAGE}/ref"
+							"$<TARGET_FILE_DIR:revolt>/../Resources/ref")
+	endif ()
 
 	add_custom_command(TARGET revolt POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E rename
@@ -169,7 +181,17 @@ if (NOT APPLE)
     # run finds it. The layout mirrors the Mac bundle / install tree:
     #   <exe-dir>/data/{lang,ref,<original data>}
     add_dependencies(revolt revolt-data)
-    add_custom_command(TARGET revolt POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${FS_DATA_STAGE}" "$<TARGET_FILE_DIR:revolt>/data")
+    if (FS_DEPLOY_ORIGINAL_DATA)
+        add_custom_command(TARGET revolt POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${FS_DATA_STAGE}" "$<TARGET_FILE_DIR:revolt>/data")
+    else ()
+        # Revolt's own data (lang/, ref/) is always deployed: the game cannot
+        # run without it even when the original data is managed separately.
+        add_custom_command(TARGET revolt POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${FS_DATA_STAGE}/lang" "$<TARGET_FILE_DIR:revolt>/data/lang"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${FS_DATA_STAGE}/ref" "$<TARGET_FILE_DIR:revolt>/data/ref")
+    endif ()
 endif ()

@@ -36,23 +36,31 @@ add_custom_target(revolt-data ALL
             "-DFS_SOURCE_DATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
             "-DFS_ORIGINAL_DATA_PATH=${FS_ORIGINAL_DATA_PATH}"
             "-DFS_ORIGINAL_DATA_AVAILABLE=${FS_ORIGINAL_DATA_AVAILABLE}"
+            "-DFS_DEPLOY_ORIGINAL_DATA=${FS_DEPLOY_ORIGINAL_DATA}"
             -P "${CMAKE_SOURCE_DIR}/cmake/stage_data.cmake"
     COMMENT "Staging Revolt data (original data set: ${FS_ORIGINAL_DATA})"
     VERBATIM)
 
-if (NOT FS_ORIGINAL_DATA_AVAILABLE)
+if (NOT FS_ORIGINAL_DATA_AVAILABLE AND FS_DEPLOY_ORIGINAL_DATA)
     message(WARNING
         "No original data found at '${FS_ORIGINAL_DATA_PATH}'. "
         "Building without original data; place the files there and reconfigure.")
 endif ()
 
-# Install data directory
-if (APPLE)
-    # On Mac the data is part of the app bundle. It is staged into the
-    # bundle's Resources folder by a POST_BUILD command on the Revolt
-    # target (see game/CMakeLists.txt), so nothing to do here.
-elseif(WIN32)
-    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "data")
-else ()
-    install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "${FS_DATA_DIR}")
-endif()
+# Install data directory. Revolt's own data (lang/, ref/) is always installed
+# because the game cannot run without it; the original Syndicate data is only
+# installed when FS_DEPLOY_ORIGINAL_DATA is enabled.
+if (NOT APPLE)
+    if (WIN32)
+        set(FS_DATA_INSTALL_DIR "data")
+    else ()
+        set(FS_DATA_INSTALL_DIR "${FS_DATA_DIR}")
+    endif ()
+
+    if (FS_DEPLOY_ORIGINAL_DATA)
+        install (DIRECTORY "${FS_DATA_STAGE}/" DESTINATION "${FS_DATA_INSTALL_DIR}")
+    else ()
+        install (DIRECTORY "${FS_DATA_STAGE}/lang" DESTINATION "${FS_DATA_INSTALL_DIR}")
+        install (DIRECTORY "${FS_DATA_STAGE}/ref" DESTINATION "${FS_DATA_INSTALL_DIR}")
+    endif ()
+endif ()
