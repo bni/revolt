@@ -116,17 +116,6 @@ public:
 
     //! The slot the local player currently controls.
     int currentSlot() const { return currentSlot_; }
-    void setCurrentSlot(int slot) {
-        if (slot >= 0 && slot < kMaxPlayer) {
-            currentSlot_ = slot;
-        }
-    }
-
-    bool isMultiplayer() const { return isMultiplayer_; }
-    void setMultiplayer(bool value) { isMultiplayer_ = value; }
-
-    int numberOfSlots() const { return numberOfSlots_; }
-    void setNumberOfSlots(int count) { numberOfSlots_ = count; }
 
     Player &current() { return players_[currentSlot_]; }
     const Player &current() const { return players_[currentSlot_]; }

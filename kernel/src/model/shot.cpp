@@ -61,43 +61,6 @@ uint8_t effectStateForImpact(SFXObject::SfxType type) {
 }
 }  // namespace
 
-WorldPoint computeAngularDeviation(const WorldPoint &originLocW,
-    const WorldPoint &targetLocW, double angleDegrees) {
-    if (angleDegrees <= 0.0)
-        return targetLocW;
-
-    double dtx = targetLocW.x - originLocW.x;
-    double dty = targetLocW.y - originLocW.y;
-    double dtz = targetLocW.z - originLocW.z;
-    double dist = sqrt(dtx * dtx + dty * dty + dtz * dtz);
-    if (dist == 0.0)
-        return targetLocW;
-
-    double angle = angleDegrees / (180.0 / fs_utl::kPI);
-    double angx = acos(dtx / dist);
-    double angy = acos(dty / dist);
-    double angz = acos(dtz / dist);
-
-    double setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
-    double diffAng = angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
-    angx += diffAng;
-    angle -= fabs(diffAng);
-
-    setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
-    diffAng = angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
-    angy += diffAng;
-    angle -= fabs(diffAng);
-
-    setSign = fs_utl::Random::nextU(100) < 50 ? -1.0 : 1.0;
-    angz += angle * (double)fs_utl::Random::nextU(100) / 200.0 * setSign;
-
-    WorldPoint deviatedLocW;
-    deviatedLocW.x = std::max(0, originLocW.x + (int)(cos(angx) * dist));
-    deviatedLocW.y = std::max(0, originLocW.y + (int)(cos(angy) * dist));
-    deviatedLocW.z = std::max(0, originLocW.z + (int)(cos(angz) * dist));
-    return deviatedLocW;
-}
-
 WorldPoint computeHeadingDeviation(const WorldPoint &originLocW,
     const WorldPoint &targetLocW, int deviation) {
     if (deviation <= 0)

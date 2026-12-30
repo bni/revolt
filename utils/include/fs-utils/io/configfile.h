@@ -93,9 +93,6 @@ public:
         setValue(trim(key), toText(value));
     }
 
-    //! Returns true when key is present in the file.
-    bool keyExists(const std::string &key) const;
-
     //! Removes key and the line it was read from.
     void remove(const std::string &key);
 

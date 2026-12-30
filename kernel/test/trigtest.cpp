@@ -20,7 +20,6 @@
 
 #include "fs-kernel/model/trig.h"
 #include "fs-kernel/model/movement.h"
-#include "fs-kernel/model/roadfield.h"
 #include "fs-kernel/model/ped.h"
 #include "testcase.h"
 
@@ -969,44 +968,6 @@ TEST_CASE( "WalkOffRoad action steers off a road", "[kernel][movement]" ) {
         // The action succeeded and re-dispatched; the heading is unchanged.
         REQUIRE( pPed->direction() == 0x40 );
     }
-}
-
-TEST_CASE( "Road field parses mapNN.dat", "[kernel][movement]" ) {
-    // Header {width=2, height=2, depth=3}, then four 32-bit column offsets,
-    // then the columns themselves.
-    std::vector<uint8_t> buf(40, 0);
-    auto put32 = [&buf](int off, uint32_t v) {
-        buf[off] = static_cast<uint8_t>(v);
-        buf[off + 1] = static_cast<uint8_t>(v >> 8);
-        buf[off + 2] = static_cast<uint8_t>(v >> 16);
-        buf[off + 3] = static_cast<uint8_t>(v >> 24);
-    };
-    put32(0, 2);
-    put32(4, 2);
-    put32(8, 3);
-    put32(12, 16);
-    put32(16, 19);
-    put32(20, 22);
-    put32(24, 25);
-    const uint8_t columns[4][3] = {{10, 11, 12}, {20, 21, 22},
-                                   {30, 31, 32}, {40, 41, 42}};
-    for (int c = 0; c < 4; ++c) {
-        for (int z = 0; z < 3; ++z) {
-            buf[12 + 16 + c * 3 + z] = columns[c][z];
-        }
-    }
-
-    fs_knl::RoadField field;
-    REQUIRE( field.parse(buf.data(), buf.size()) );
-    REQUIRE( field.width() == 2 );
-    REQUIRE( field.height() == 2 );
-    REQUIRE( field.depth() == 3 );
-    REQUIRE( field.roadByteAt(0, 0, 0) == 10 );
-    REQUIRE( field.roadByteAt(0, 0, 2) == 12 );
-    REQUIRE( field.roadByteAt(1, 0, 1) == 21 );
-    REQUIRE( field.roadByteAt(0, 1, 0) == 30 );
-    REQUIRE( field.roadByteAt(1, 1, 2) == 42 );
-    REQUIRE( field.roadByteAt(2, 0, 0) == 0 );  // out of range
 }
 
 TEST_CASE( "GotoPoint action reaches the destination", "[kernel][movement]" ) {

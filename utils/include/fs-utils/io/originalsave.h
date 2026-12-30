@@ -181,8 +181,6 @@ public:
     uint8_t agentTeamSlot(int slot, int agent) const;
     void setAgentTeamSlot(int slot, int agent, uint8_t teamSlot);
 
-    //! The `+0x01` word (0x0010 present, 0xffff empty).
-    uint16_t agentFlags(int slot, int agent) const;
     void setAgentFlags(int slot, int agent, uint16_t flags);
     //! The `+0x03` mod/gender bitfield (`kModShifts`, bit 0 = female).
     uint16_t agentModField(int slot, int agent) const;

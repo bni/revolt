@@ -1046,15 +1046,6 @@ void SystemSDL::showCursor() {
     }
 }
 
-void SystemSDL::warpMouseToCenter() {
-    int cx = viewportRect_.x + viewportRect_.w / 2;
-    int cy = viewportRect_.y + viewportRect_.h / 2;
-    SDL_WarpMouseInWindow(pWindow_, static_cast<float>(cx), static_cast<float>(cy));
-    // Discard the synthetic SDL_EVENT_MOUSE_MOTION event that the warp generates
-    // so it doesn't corrupt the panning delta on the next frame.
-    SDL_FlushEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION);
-}
-
 void SystemSDL::setRelativeMouseMode(bool enabled) {
     // SDL3 made the relative mouse mode a per window property
     SDL_SetWindowRelativeMouseMode(pWindow_, enabled);

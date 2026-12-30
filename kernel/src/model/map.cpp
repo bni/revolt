@@ -114,22 +114,6 @@ void Map::mapDimensions(int *x, int *y, int *z)
     *z = maxTz();
 }
 
-/*!
- * Clip x,y,z to map dimensions.
- */
-void Map::adjXYZ(int &x, int &y, int &z) {
-    if (x < 0)
-        x = 0;
-    if (y < 0)
-        y = 0;
-    if (z < 0 || z >= maxTz())
-        z = 0;
-    if (x >= maxTx())
-        x = maxTx() - 1;
-    if (y >= maxTy())
-        y = maxTy() - 1;
-}
-
 void Map::clip(Point2D *pPoint) {
     if (pPoint->x < 0) {
         pPoint->x = 0;
@@ -160,16 +144,6 @@ void Map::clip(TilePoint *pPoint) {
     if (pPoint->tz < 0 || pPoint->tz >= maxTz()) {
         pPoint->tz = 0;
     }
-}
-
-/**
- * Checks if a tile point is within the map boundaries.
- * @return true if point is within boundaries
- */
-bool Map::isWithinMapBounds(const TilePoint &point) const {
-    return point.tz >= 0 && point.tz < maxTz() &&
-           point.tx >= 0 && point.tx < maxTx() &&
-           point.ty >= 0 && point.ty < maxTy();
 }
 
 /**
@@ -239,26 +213,6 @@ TilePoint Map::screenToTilePoint(int x, int y)
     mtp.oy = (int) ((f_ty - mtp.ty) * 256.0f);
 
     return mtp;
-}
-
-int Map::maxZAt(int x, int y)
-{
-    assert(x < maxTx_);
-    assert(y < maxTy_);
-    /*
-    int idx = y * maxTx_ + x;
-    int mz = 0;
-    for (int z = 0; z < maxTz_; z++) {
-        int tile = map_data_[idx * maxTz_ + z];
-        if (tile > 5) {
-            mz = z;
-        }
-    }
-    */
-    // TODO: disabling this thing, causes a lot of speed drain
-    // find a better for such optimization, not all objects are drawn
-    // that is why I disabled it
-    return maxTz_ - 1;
 }
 
 fs_eng::Tile * Map::getTileAt(int x, int y, int z)
@@ -357,101 +311,6 @@ SurfaceType Map::getSurfaceTypeForTile(int tx, int ty, int tz) {
         LOG(Log::k_FLG_GAME, "Map", "getSurfaceTypeForTile", ("Unknown tileType at %d, %d, %d", tx, ty, tz));
         return SurfaceType::kUnknown;
     }
-}
-
-/**
- * Return true if tile at given position is traversable by a car.
- * \param x int X coordinate
- * \param y int Y coordinate
- * \param z int Z coordinate
- * \return bool
- *
- */
-bool Map::isTileWalkableByCar(int x, int y, int z)
-{
-    fs_eng::Tile *pTile = getTileAt(x, y, z);
-    int tileId = pTile->id();
-
-    if(tileId == fs_eng::Tile::kTileIdLargeDoorRailEW) {
-        fs_eng::Tile::EType near_type = getTileAt(x, y - 1, z)->type();
-        if((near_type < fs_eng::Tile::kRoadSideEW || near_type > fs_eng::Tile::kRoadSideNS)
-            && near_type != fs_eng::Tile::kRoadPedCross) {
-            return false;
-        }
-        near_type = getTileAt(x, y + 1, z)->type();
-         if((near_type < fs_eng::Tile::kRoadSideEW || near_type > fs_eng::Tile::kRoadSideNS)
-             && near_type != fs_eng::Tile::kRoadPedCross)
-         {
-            return false;
-         }
-        return true;
-    }
-    if(tileId == fs_eng::Tile::kTileIdLargeDoorRailNS) {
-        fs_eng::Tile::EType near_type = getTileAt(x - 1, y, z)->type();
-         if((near_type < fs_eng::Tile::kRoadSideEW || near_type > fs_eng::Tile::kRoadSideNS)
-             && near_type != fs_eng::Tile::kRoadPedCross)
-         {
-            return false;
-         }
-        near_type = getTileAt(x + 1, y, z)->type();
-         if((near_type < fs_eng::Tile::kRoadSideEW || near_type > fs_eng::Tile::kRoadSideNS)
-             && near_type != fs_eng::Tile::kRoadPedCross)
-         {
-            return false;
-         }
-        return true;
-    }
-
-    if(tileId == 119) {
-        return false;
-    }
-    return  pTile->isRoad();
-}
-
-/*!
- * Return a bifmask that tells which directions can be taken going out of this tile.
- * When a bit is set to 1, it means this direction is possible.
- * Bitmask is : 
- * - bit 4 : North
- * - bit 3 : South
- * - bit 2 : East
- * - bit 1 : West
- * @param tilePt 
- * @return A bitmask
- */
-uint8_t Map::getPossibleConnexionsForRoadTile(const TilePoint &tilePt) {
-    uint8_t possibleConnexions = 0;
-    uint8_t fromConnexions = getTileAt(tilePt)->getEdgeConnexionsForRoadTile();
-    
-    if (fs_utl::isBitsOnWithMask(fromConnexions, kConnexionMaskExitNorth)) {
-        uint8_t toConnexions = getTileAt(tilePt.tx, tilePt.ty - 1, tilePt.tz)->getEdgeConnexionsForRoadTile();
-        if (fs_utl::isBitsOnWithMask(toConnexions, kConnexionMaskEntrySouth)) {
-            possibleConnexions |= kConnexionMaskExitNorth;
-        }
-    }
-
-    if (fs_utl::isBitsOnWithMask(fromConnexions, kConnexionMaskExitSouth)) {
-        uint8_t toConnexions = getTileAt(tilePt.tx, tilePt.ty + 1, tilePt.tz)->getEdgeConnexionsForRoadTile();
-        if (fs_utl::isBitsOnWithMask(toConnexions, kConnexionMaskEntryNorth)) {
-            possibleConnexions |= kConnexionMaskExitSouth;
-        }
-    }
-
-    if (fs_utl::isBitsOnWithMask(fromConnexions, kConnexionMaskExitEast)) {
-        uint8_t toConnexions = getTileAt(tilePt.tx + 1, tilePt.ty, tilePt.tz)->getEdgeConnexionsForRoadTile();
-        if (fs_utl::isBitsOnWithMask(toConnexions, kConnexionMaskEntryWest)) {
-            possibleConnexions |= kConnexionMaskExitEast;
-        }
-    }
-
-    if (fs_utl::isBitsOnWithMask(fromConnexions, kConnexionMaskExitWest)) {
-        uint8_t toConnexions = getTileAt(tilePt.tx - 1, tilePt.ty, tilePt.tz)->getEdgeConnexionsForRoadTile();
-        if (fs_utl::isBitsOnWithMask(toConnexions, kConnexionMaskEntryEast)) {
-            possibleConnexions |= kConnexionMaskExitWest;
-        }
-    }
-
-    return possibleConnexions;
 }
 
 const uint8_t MiniMap::kOverlayNone = 0;

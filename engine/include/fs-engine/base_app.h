@@ -106,8 +106,6 @@ protected:
         return running_;
     }
 
-    void waitForKeyPress();
-
     //! Stop the running loop
     void onQuitHandler(QuitEvent *evt);
 

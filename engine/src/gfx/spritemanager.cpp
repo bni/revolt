@@ -33,25 +33,6 @@
 
 namespace fs_eng {
 
-void unpackBlocks1b(const uint8_t * data, uint8_t * pixels)
-{
-    for (int i = 0; i < 8; ++i) {
-        if (fs_utl::bitSet(data[0], 7 - i)) {
-            pixels[i] = 255;    // transparent
-        } else {
-            pixels[i] =
-                static_cast < uint8_t >
-                ((fs_utl::bitValue(data[1], 7 - i) << 0) & 0xff)
-                | static_cast < uint8_t >
-                ((fs_utl::bitValue(data[2], 7 - i) << 1) & 0xff)
-                | static_cast < uint8_t >
-                ((fs_utl::bitValue(data[3], 7 - i) << 2) & 0xff)
-                | static_cast < uint8_t >
-                ((fs_utl::bitValue(data[4], 7 - i) << 3) & 0xff);
-        }
-    }
-}
-
 const size_t SpriteManager::kMenuSpritesTextureWidth = 512;
 
 SpriteManager::SpriteManager(bool rle, size_t textureWidth):
@@ -304,21 +285,6 @@ bool SpriteManager::drawSprite(int spriteNum, int x, int y, bool flipped, bool x
         spritesetTexture_->renderExtended(pSprite->textureLocation(), {x, y}, pSprite->width(), pSprite->height(), ratio, flipped);
     }
 
-    return true;
-}
-
-/*!
- * This method is provided for debugging purpose to look inside the texture
- * without worrying at sprite locations.
- * @param src Where to take the origin of the texture
- * @param dst Where to copy the texture on the target
- * @param width Width of the portion of texture to copy
- * @param height Height of the portion of texture to copy
- * @return 
- */
-bool SpriteManager::drawTexture(Point2D src, Point2D dst, int width, int height) {
-    spritesetTexture_->render(src, dst, width, height);
-    
     return true;
 }
 

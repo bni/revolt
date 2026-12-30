@@ -33,7 +33,6 @@
 #include "fs-utils/common.h"
 #include "fs-engine/io/keys.h"
 #include "fs-engine/menus/widget.h"
-#include "fs-engine/gfx/dirtylist.h"
 
 namespace fs_eng {
 
@@ -180,9 +179,6 @@ public:
     void selectToggleAction(int id) { group_.selectButton(id); }
 
     void captureInputBy(TextField *pTextfield);
-    //! Return the Textfield that currently has the cursor or nullpointer if none
-    TextField * getCapturingInput() { return pCaptureInput_; }
-    bool isPaused() { return paused_; }
 
     MenuManager *getMenuManager() { return menu_manager_; }
 

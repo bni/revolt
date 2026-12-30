@@ -260,11 +260,6 @@ Static *Static::loadInstance(uint8_t * data, uint16_t id, Map *pMap)
         s->setPosition(gamdata->mapposx[1], gamdata->mapposy[1],
             z, gamdata->mapposx[0], gamdata->mapposy[0], oz);
 
-        //s->setMainType(gamdata->sub_type);
-#if 0
-        if (s->tileX() == 66 && s->tileY() == 49)
-            oz = 2;
-#endif
         s->setDirection(gamdata->orientation);
         s->setSubType(gamdata->sub_type);
     }
@@ -520,7 +515,7 @@ void LargeDoor::doUpdateState([[maybe_unused]] uint32_t elapsed) {
     found_peds.reserve(256);
     std::vector<PedInstance *> found_peds_mid;
     found_peds_mid.reserve(256);
-    char sign;
+    char sign = 1;
     bool terminatePath = false;
 
     switch(state_) {

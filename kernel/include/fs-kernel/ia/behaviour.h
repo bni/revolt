@@ -124,7 +124,6 @@ public:
     virtual ~BehaviourComponent() = default;
 
     bool isEnabled() { return enabled_; }
-    void setEnabled(bool val) { enabled_ = val; }
 
     virtual void execute(const Behaviour::BehaviourParam &param) = 0;
 

@@ -65,12 +65,6 @@ public:
     //! Creates a list of available weapons of required damage
     void getAvailable(uint32_t dmg_type, std::vector <Weapon *> &wpns);
 
-    //! checks existing weapons that can do such damage and sets whether they can shoot
-    //! strict check
-    bool checkDmgTypeCanShootStrict(uint32_t dmg, bool &can_shoot);
-    //! checks existing weapons that can do such damage and sets whether they can shoot
-    //! non strict check
-    bool checkDmgTypeCanShootNonStrict(uint32_t dmg, bool &can_shoot);
 protected:
     //! Loads the weapon from file
     Weapon *loadWeapon(Weapon::WeaponType wt);

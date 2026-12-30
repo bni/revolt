@@ -157,8 +157,7 @@ enum CPObjectiveType : uint8_t {
     kCPObjType7 = 7,
     kCPObjType8 = 8,
     kCPObjType9 = 9,
-    kCPObjType10 = 10,
-    kCPObjTypeMax = 10
+    kCPObjType10 = 10
 };
 
 /*! Flags stored at objective+0x06. */

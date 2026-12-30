@@ -83,32 +83,6 @@ void MapObject::setOffX(int n)
     }
 }
 
-void MapObject::setOffY(int n)
-{
-    pos_.oy = n;
-    while (pos_.oy < 0) {
-        pos_.oy += 256;
-        pos_.ty--;
-    }
-    while (pos_.oy > 255) {
-        pos_.oy -= 256;
-        pos_.ty++;
-    }
-}
-
-void MapObject::setOffZ(int n)
-{
-    pos_.oz = n;
-    while (pos_.oz < 0) {
-        pos_.oz += 128;
-        pos_.tz--;
-    }
-    while (pos_.oz > 127) {
-        pos_.oz -= 128;
-        pos_.tz++;
-    }
-}
-
 Point2D MapObject::addOffs(const Point2D &screenPos)
 {
     Point2D posWithOffs;
@@ -497,15 +471,6 @@ void ShootableMovableMapObject::blockPathWith(MapObject *blocker, bool terminate
     hold_on_.tilez = tilez;
     hold_on_.xadj = xadj;
     hold_on_.yadj = yadj;
-}
-
-/*!
- * @brief 
- * @param pObject 
- * @return 
- */
-bool ShootableMovableMapObject::isBlockedBy(const MapObject *pObject) {
-    return hold_on_.pathBlocker != nullptr && hold_on_.pathBlocker == pObject;
 }
 
 //! Unblock the object

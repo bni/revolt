@@ -93,7 +93,6 @@ public:
     int getX() { return x_; }
     int getY() { return y_; }
 
-    int getWidth() { return width_; }
     int getHeight() { return height_; }
 
     void setVisible(bool visible);

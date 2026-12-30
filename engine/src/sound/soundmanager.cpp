@@ -164,7 +164,6 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
     uint8_t *soundData = soundDataOri;
 
     tabData += tabentry_startoffset_;
-    uint32_t offset = 0;
 
     for (int i = 0; i < int(tabSize) - tabentry_offset_;
         i += tabentry_offset_)
@@ -189,7 +188,6 @@ void SoundManager::loadSounds(const std::string &tabFile, const std::string &dat
             delete []sample;
         }
         soundData += soundsize;
-        offset += soundsize;
 
         tabData += tabentry_offset_;
     }

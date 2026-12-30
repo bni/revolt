@@ -612,16 +612,6 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
 
 void MissionManager::createPeds(const LevelData::LevelDataAll &level_data, DataIndex &di, Mission *pMission) {
 
-#if 0
-    // for hacking peds data
-    char nameSp[256];
-    sprintf(nameSp, "peds%02X.hex", p_mission->mapId());
-    FILE *staticsFp = fopen(nameSp,"wb");
-    if (staticsFp) {
-        fwrite(level_data.people, 1, 256*92, staticsFp);
-        fclose(staticsFp);
-    }
-#endif
 #ifdef _DEBUG
     std::map <uint32_t, std::string> obj_ids;
     // NOTE: not very useful way of remembering "Who is who"

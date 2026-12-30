@@ -65,7 +65,6 @@ public:
         pModManager_ = pModManager;
     }
 
-    void loadAgents();
     void reset(bool onlyWomen = false);
     //! Destroy an agent from squad and cryo chamber
     void destroyAgentSlot(size_t squadSlot);

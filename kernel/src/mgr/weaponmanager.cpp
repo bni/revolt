@@ -207,41 +207,4 @@ Weapon * WeaponManager::loadWeapon(Weapon::WeaponType wt) {
     // the original `weapons` table lives in MAIN.EXE, which is not shipped.
     return new Weapon(wt);
 }
-bool WeaponManager::checkDmgTypeCanShootStrict(uint32_t dmg, bool &can_shoot)
-{
-    bool found = false;
-    can_shoot = false;
-
-    for (auto it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();++it)
-    {
-        if ((*it)->dmgType() == dmg) {
-            found = true;
-            if (((*it)->shotProperty() & Weapon::spe_CanShoot) != 0)
-                can_shoot = true;
-        }
-    }
-
-    return found;
-}
-
-bool WeaponManager::checkDmgTypeCanShootNonStrict(uint32_t dmg, bool &can_shoot)
-{
-    bool found = false;
-    can_shoot = false;
-
-    for (auto it = all_game_weapons_.begin();
-        it != all_game_weapons_.end();++it)
-    {
-        if (((*it)->dmgType() & dmg) != 0) {
-            found = true;
-            if ((*it)->canShoot())
-                can_shoot = true;
-        }
-    }
-
-    return found;
-
-}
-
 }

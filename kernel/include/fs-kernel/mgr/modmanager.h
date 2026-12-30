@@ -57,8 +57,6 @@ public:
     //! Returns the list of currently available weapons
     SequenceModel * getAvalaibleMods() { return &mods_; }
 
-    Mod *getHighestVersion(Mod::EModType mt);
-
 protected:
     //! Loads the mod from file
     Mod *loadMod(Mod::EModType mt, Mod::EModVersion ver);

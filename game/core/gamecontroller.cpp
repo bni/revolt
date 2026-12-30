@@ -36,9 +36,6 @@
 
 #include "core/gamesession.h"
 
-//! The maximum number of syndicate in the game
-constexpr uint8_t kMaxSyndicate { 8 };
-
 namespace {
 
 using fs_knl::Mod;

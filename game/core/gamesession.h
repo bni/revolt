@@ -272,7 +272,6 @@ public:
     //! Update population, status and returns money
     uint32_t updateCountries();
 
-    std::mt19937 & getRandomGenerator() { return rng_; }
     uint8_t getRandomEnemySyndicateId();
 
 private:

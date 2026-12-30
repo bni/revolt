@@ -229,7 +229,7 @@ protected:
     ListenerHandle handleMissionEnded_;
 
     // when ipa is manipulated this represents
-    struct IPA_manipulation {
+    struct {
         // ipa that is manipulated
         int8_t ipa_chng;
         // agent to base IPA's update on
@@ -244,7 +244,7 @@ protected:
      * A click on the map is held back for a short time, so that pressing
      * the other button meanwhile triggers Panic Mode instead of moving or shooting.
      */
-    struct PendingMapClick {
+    struct {
         //! True if a click is waiting
         bool active;
         //! Where the player clicked on the map

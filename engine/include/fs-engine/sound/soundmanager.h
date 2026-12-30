@@ -51,11 +51,6 @@ public:
     //! Loads the sounds for the game and possibly for the intro
     void initialize(Audio* audio, bool disabled, bool doLoadIntroSounds);
 
-    //! Return the number of sounds loaded for the intro
-    size_t getNumberOfIntroSounds() { return introSounds_.size(); }
-    //! Return the number of sounds loaded for the game
-    size_t getNumberOfGameSounds() { return sounds_.size(); }
-
     //! Plays the sound a number a time on the given channel
     virtual void play(size_t sample, int channel = -1, int loops = 0);
     //! Plays the sound a number a time on the given channel

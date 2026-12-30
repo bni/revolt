@@ -188,9 +188,6 @@ public:
     virtual void hideCursor() = 0;
     //! Shows the mouse cursor.
     virtual void showCursor() = 0;
-    //! Warps the mouse pointer to the centre of the game viewport and discards
-    //! the synthetic motion event that SDL generates for the warp.
-    virtual void warpMouseToCenter() {}
     //! Enable or disable SDL relative mouse mode for smooth panning.
     //! In relative mode the OS cursor is locked in place and motion events
     //! carry raw deltas unaffected by screen edges or platform dock friction.

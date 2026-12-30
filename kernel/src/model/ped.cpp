@@ -1526,16 +1526,6 @@ void PedInstance::leaveVehicle() {
     speedStat_ = baseSpeedStat_;
 }
 
-bool PedInstance::isFollowing() {
-    if (currentAction_) {
-        Action::ActionType type = currentAction_->type();
-        return type == Action::ActionType::kActTypeFollow ||
-            type == Action::ActionType::kActTypeFollowToShoot;
-    }
-
-    return false;
-}
-
 /*!
  * Return the damage after applying reduction of Mod protection.
  * @param damage Damage description
@@ -2342,16 +2332,6 @@ int PedInstance::getAutonomousReactionDelay() const {
 bool PedInstance::reactsToThreats() const {
     // Original func_318fe: `if get_person_intelligence(p, 100) <= 0: return`.
     return getPersonIntelligence(100) > 0;
-}
-
-PedInstance *PedInstance::autonomousTarget() {
-    // The autonomous target now lives on the ped (folded from the agent
-    // component). The ped forgets its target at its next execution after an
-    // order starts.
-    if (isCarryingOutOrder()) {
-        return nullptr;
-    }
-    return targetPerson();
 }
 
 /*!

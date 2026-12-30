@@ -132,8 +132,6 @@ public:
     int tileY() const { return pos_.ty; }
     int tileZ() const { return pos_.tz; }
 
-    void setTileX(int x) { pos_.tx = x; }
-    void setTileY(int y) { pos_.ty = y; }
     void setTileZ(int z) { pos_.tz = z; }
 
     int offX() const { return pos_.ox; }
@@ -141,9 +139,6 @@ public:
     int offZ() const { return pos_.oz; }
 
     void setOffX(int n);
-    void setOffY(int n);
-    void setOffZ(int n);
-
     int sizeX() { return size_x_;}
     int sizeY() { return size_y_;}
     int sizeZ() { return size_z_;}
@@ -202,14 +197,6 @@ public:
         int cx = pos_.tx * 256 + pos_.ox - pos.x;
         int cy = pos_.ty * 256 + pos_.oy - pos.y;
         int cz = pos_.tz * 128 + pos_.oz - pos.z;
-
-        return sqrt((double) (cx * cx + cy * cy + cz * cz));
-    }
-
-    double distanceToPosSz(const WorldPoint &pos) {
-        int cx = pos_.tx * 256 + pos_.ox - pos.x;
-        int cy = pos_.ty * 256 + pos_.oy - pos.y;
-        int cz = pos_.tz * 128 + pos_.oz + (size_z_ >> 1) - pos.z;
 
         return sqrt((double) (cx * cx + cy * cy + cz * cz));
     }
@@ -558,7 +545,6 @@ public:
                    int tilex = 0, int tiley = 0, int tilez = 0,
                    int xadj = 0, int yadj = 0);
     //! Return true if this object is blocked by the given object
-    bool isBlockedBy(const MapObject *pObject);
     //! Unblock the object
     void unblockPath();
 

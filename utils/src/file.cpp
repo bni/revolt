@@ -408,13 +408,6 @@ static bool getResourcePath(fs::path& resourcePath) {
     }
 
     /*!
-    * Adds a trailing slash if needed to the given string
-    */
-    void File::addMissingSlash(std::string& str) {
-        if (str[str.length() - 1] != '/') str.push_back('/');
-    }
-
-    /*!
     * Resolves a folder selected by the user to the folder that actually
     * contains the original data. GOG and the original media nest the files
     * under a known sub-folder, so the user can simply select the game folder.

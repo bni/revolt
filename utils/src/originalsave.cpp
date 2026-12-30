@@ -427,11 +427,6 @@ void OriginalSaveGame::setAgentTeamSlot(int slot, int agent, uint8_t teamSlot) {
            + agent * kAgentSize + kAgentTeamOffset, teamSlot);
 }
 
-uint16_t OriginalSaveGame::agentFlags(int slot, int agent) const {
-    return read16(kPlayersOffset + slot * kPlayerSize + kAgentsOffset
-                  + agent * kAgentSize + kAgentFlagsOffset);
-}
-
 void OriginalSaveGame::setAgentFlags(int slot, int agent, uint16_t flags) {
     write16(kPlayersOffset + slot * kPlayerSize + kAgentsOffset
             + agent * kAgentSize + kAgentFlagsOffset, flags);

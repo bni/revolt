@@ -142,14 +142,11 @@ bool Sprite::loadSprite(uint8_t * tabData, uint8_t * spriteData, int offset,
 
     if (rle) {
         for (int i = 0; i < height_; ++i) {
-            int spriteWidth = width_;
             currentPixel = sprite_data_ + i * stride_;
 
             uint8_t b = *spriteBlocks++;
             int runLength = b < 128 ? b : -(256 - b);
             while (runLength != 0) {
-                spriteWidth -= runLength;
-
                 if (runLength > 0) {
                     if (currentPixel < sprite_data_)
                         currentPixel = sprite_data_;
@@ -174,10 +171,6 @@ bool Sprite::loadSprite(uint8_t * tabData, uint8_t * spriteData, int offset,
                             currentPixel;
                     memset(currentPixel, 255, size_t(runLength));
                     currentPixel += runLength;
-
-                } else if (runLength == 0) {
-                    // end of the row
-                    spriteWidth = 0;
                 }
 
                 b = *spriteBlocks++;
@@ -220,14 +213,11 @@ uint8_t * Sprite::loadSprite(const uint8_t * spritesData, SpriteTabEntry entry, 
 
     if (rle) {
         for (int i = 0; i < height_; ++i) {
-            int spriteWidth = width_;
             currentPixel = spritePixel + i * stride_;
 
             uint8_t b = *spriteBlocks++;
             int runLength = b < 128 ? b : -(256 - b);
             while (runLength != 0) {
-                spriteWidth -= runLength;
-
                 if (runLength > 0) {
                     if (currentPixel < spritePixel)
                         currentPixel = spritePixel;
@@ -252,10 +242,6 @@ uint8_t * Sprite::loadSprite(const uint8_t * spritesData, SpriteTabEntry entry, 
                             currentPixel;
                     memset(currentPixel, 255, size_t(runLength));
                     currentPixel += runLength;
-
-                } else if (runLength == 0) {
-                    // end of the row
-                    spriteWidth = 0;
                 }
 
                 b = *spriteBlocks++;

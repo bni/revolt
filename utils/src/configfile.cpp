@@ -15,10 +15,6 @@ ConfigFile::ConfigFile(const std::string &filename) {
     parse(in);
 }
 
-bool ConfigFile::keyExists(const std::string &key) const {
-    return values_.find(key) != values_.end();
-}
-
 void ConfigFile::remove(const std::string &key) {
     auto it = values_.find(key);
     if (it == values_.end()) {

@@ -104,9 +104,6 @@ namespace fs_utl {
 
     private:
         static void addSaveFilenameAtIndex(const fs::path& filename, std::vector<std::string> &files);
-        //! Adds a trailing slash to the string
-        static void addMissingSlash(std::string& str);
-        
 
 
         /*! The path to the original game data.*/

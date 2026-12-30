@@ -157,9 +157,6 @@ public:
     bool walkProbeUsesPoint1() const {
         return walkToStructure_ || type_ == kPedTypeAgent;
     }
-    //! Original person[0x1d] bit 3: set while the ped walks to a structure.
-    void setWalkToStructure(bool value) { walkToStructure_ = value; }
-
     //! Original person[0x1e]: distance to the destination when the hug started.
     int hugLastDist() const { return hugLastDist_; }
     void setHugLastDist(int value) { hugLastDist_ = value; }
@@ -324,15 +321,6 @@ public:
      */
     TrackedThreats & trackedThreats() { return trackedThreats_; }
 
-    /*!
-     * @brief Returns the threat this player's agent currently fires at on its own.
-     * A shot ordered by the player is not autonomous: an agent carrying out an order
-     * has no autonomous target.
-     * @return The autonomous target, or nullptr if the ped fires at no one on its own,
-     * carries out an order or is not one of the player's agents
-     */
-    PedInstance *autonomousTarget();
-    
     //! Return true if a ped can go in panic mode
     bool isImmunedToPanic();
     //! Tells the ped not to panic
@@ -528,12 +516,6 @@ public:
      */
     int stepAlongHeading(Mission *pMission, int heading, int maxStep);
 
-    /*!
-     * @brief Moves the ped by a world-space offset, applying collision and
-     * wrapping. Used by the wander state to apply its cursor step.
-     * @return true if the offset was applied
-     */
-    bool moveByOffset(int dx, int dy) { return addOffsetToPosition(dx, dy); }
     ///@}
 
     /**
@@ -626,8 +608,6 @@ public:
     ///@{
     //! Return true if ped is persuaded
     bool isPersuaded() const { return owner_ != nullptr; }
-    //! Return true if ped is persuaded by one of the player's agents
-    bool isPersuadedByPlayer() const { return owner_ != nullptr && owner_->isOurAgent(); }
     //! Returns true if this ped can persuade that ped
     bool canPersuade(PedInstance *pOtherPed, int persuadotronRange);
     //! Return owner of persuaded
@@ -678,8 +658,6 @@ public:
 
     void putInVehicle(Vehicle *v);
     void leaveVehicle();
-    //! Return true if this ped is currently following someone
-    bool isFollowing();
 
     /**
      * @name IPA Management
@@ -723,18 +701,6 @@ public:
      * @return The group id
      */
     unsigned int objGroupID() const { return obj_group_id_; }
-
-    /*!
-     * @brief Returns the speed ceiling of this ped, common to all peds with the same base max speed.
-     * @return The base max speed x the speed ceiling factor of the capability table
-     */
-    float getSpeedCeiling() const;
-
-    /*!
-     * @brief Returns the IPA intensity applied to the speed of the peds persuaded by this ped.
-     * @return Half of the Adrenaline intensity for agents, 0 for other peds
-     */
-    float getPersuadedSpeedIntensity() const;
 
     /*!
      * @brief Returns the absolute deviation applied to a shot.

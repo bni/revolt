@@ -118,10 +118,6 @@ AgentManager::AgentManager() {
         agents_.add(nullptr);
 }
 
-void AgentManager::loadAgents() {
-    // TODO : load names from file
-}
-
 void AgentManager::destroy() {
     for (uint8_t i = 0; i != MAX_AGENT; ++i) {
         if (agents_.get(i)) {

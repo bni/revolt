@@ -77,8 +77,6 @@ public:
     bool isAnyWeaponSelected() { return selectedWeapon_ != nullptr; }
     //! Return true if the given weapon is currently selected
     bool isWeaponSelected(WeaponInstance *pWeapon);
-    //! Returns the range of the currently selected weapon, or 0 if none is selected
-    int selectedWeaponRange() const { return selectedWeapon_ ? selectedWeapon_->range() : 0; }
 
     //! Select any shooting weapon with ammo
     void selectShootingWeaponWithAmmo();

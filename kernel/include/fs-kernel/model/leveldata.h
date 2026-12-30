@@ -378,8 +378,6 @@ namespace LevelData {
                static_cast<uint16_t>(static_cast<uint16_t>(data.u01.unkn10[1]) << 8);
     }
 
-    /*! Constant for field People::location : Ped is on the map.*/
-    constexpr int kPeopleLocOnMap = 0x04;
     /*! Constant for field People::location : Ped is in a vehicle.*/
     constexpr int kPeopleLocInVehicle = 0x05;
     /*! Constant for field People::location : located level above possible walking surface, purpose?*/

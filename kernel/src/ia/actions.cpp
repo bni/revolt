@@ -1423,7 +1423,6 @@ WalkBurnHitAction::WalkBurnHitAction(DamageToInflict &d) :
  * \param pPed The ped executing the action.
  */
 void WalkBurnHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
-    moveDirdesc_.clear();
     walkedDist_ = 0;
     moveDirection_ = fs_utl::Random::nextU(256);
     pPed->setSpeedToMax();

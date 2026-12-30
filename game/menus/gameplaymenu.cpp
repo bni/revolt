@@ -409,40 +409,6 @@ void GameplayMenu::handleRender() {
     if (paused_) {
         drawPausePanel();
     }
-
-#ifdef _DEBUG
-    // drawing of different sprites
-//    g_SpriteMgr.sprite(9 * 40 + 1)->draw(0, 0, 0, false, true);
-#if 0
-    // 1601 == start of weapons icons for sidebar
-    // 1621 == start of selected weapons icons for sidebar
-    // 1748 == start of agent selectors for sidebar
-    // 1772 == start of selected agent selectors for sidebar
-    g_Screen.clear(1);
-    int x = 0, y = 0, my = 0;
-    for (int i = 1756; i < g_SpriteMgr.spriteCount(); i++) {
-        Sprite *s = g_SpriteMgr.sprite(i);
-
-        if (y + s->height() > GAME_SCREEN_HEIGHT) {
-            printf("last sprite %i\n", i - 1);
-            break;
-        }
-
-        if (x + s->width() > GAME_SCREEN_WIDTH) {
-            x = 0;
-            y += my;
-            my = 0;
-        }
-
-        s->draw(x, y, 0);
-        x += s->width();
-        if (s->height() > my)
-            my = s->height();
-    }
-#endif
-    // this is used in combination with keys
-
-#endif
 }
 
 void GameplayMenu::handleLeave()
@@ -1071,81 +1037,6 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     } else {
         consumed = false;
     }
-
-#ifdef _DEBUG
-#if 0
-    static int sound_num = 20;
-    if (key.unicode == 'i') {
-     g_SoundMgr.play((snd::InGameSample)sound_num);
-     printf("sn %i\n", sound_num);
-     sound_num++;
-     if (sound_num == 33)
-         sound_num = 20;
-    }
-#endif
-
-#if 0
-    if (key == KEY_i)
-        mission_->ped(0)->setTileY(mission_->ped(0)->tileY() - 1);
-
-    if (key == KEY_k)
-        mission_->ped(0)->setTileY(mission_->ped(0)->tileY() + 1);
-
-    if (key == KEY_j)
-        mission_->ped(0)->setTileX(mission_->ped(0)->tileX() - 1);
-
-    if (key == KEY_l)
-        mission_->ped(0)->setTileX(mission_->ped(0)->tileX() + 1);
-
-    if (key == KEY_PAGEUP) {
-        if (mission_->ped(0)->tileZ() < mission_->mmax_z_)
-            mission_->ped(0)->setTileZ(mission_->ped(0)->tileZ() + 1);
-    }
-
-    if (key == KEY_PAGEDOWN) {
-        if (mission_->ped(0)->tileZ() > 0)
-            mission_->ped(0)->setTileZ(mission_->ped(0)->tileZ() - 1);
-    }
-
-    if (key == KEY_o) {
-        mission_->ped(0)->setOffZ(mission_->ped(0)->offZ() + 8);
-        if (mission_->ped(0)->tileZ() >= mission_->mmax_z_) {
-            mission_->ped(0)->setTileZ(mission_->mmax_z_ - 1);
-            mission_->ped(0)->setOffZ(127);
-        }
-    }
-
-    if (key == KEY_p) {
-        mission_->ped(0)->setOffZ(mission_->ped(0)->offZ() - 8);
-        if (mission_->ped(0)->tileZ() < 0) {
-            mission_->ped(0)->setTileZ(0);
-            mission_->ped(0)->setOffZ(0);
-        }
-    }
-    if (mission_->ped(0)->offZ() != 0)
-        mission_->ped(0)->setVisZ(mission_->ped(0)->tileZ() - 1);
-    else
-        mission_->ped(0)->setVisZ(mission_->ped(0)->tileZ());
-
-    printf("%i %i %i\n", mission_->ped(0)->tileX(), mission_->ped(0)->tileY(),
-        mission_->ped(0)->tileZ());
-#endif
-
-#if 0
-    // when directional pathfinding will be implemented this will be used
-    // for tests
-    if (key == KEY_t) {
-        mission_->vehicle(0)->setDirection(
-                mission_->vehicle(0)->direction() + 1);
-    }
-
-    if (key == KEY_y) {
-        mission_->vehicle(0)->setDirection(
-                mission_->vehicle(0)->direction() - 1);
-    }
-#endif
-
-#endif //_DEBUG
 
     return consumed;
 }

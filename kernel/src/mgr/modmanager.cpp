@@ -238,19 +238,4 @@ Mod *ModManager::loadMod(Mod::EModType mt, Mod::EModVersion ver) {
 
     return nullptr;
 }
-Mod* ModManager::getHighestVersion(Mod::EModType mt)
-{
-    int highest_ver = -1;
-    Mod *pMod = nullptr;
-    for (unsigned i = 0; i != mods_.size(); ++i) {
-        if (mt == mods_.get(i)->getType()
-            && highest_ver < mods_.get(i)->getVersion())
-        {
-            highest_ver = mods_.get(i)->getVersion();
-            pMod = mods_.get(i);
-        }
-    }
-    return pMod;
-}
-
 }

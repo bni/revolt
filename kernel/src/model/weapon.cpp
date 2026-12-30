@@ -36,8 +36,6 @@
 
 namespace fs_knl {
 
-#define Z_SHIFT_TO_AIR   4
-
 uint16_t WeaponInstance::weaponIdCnt = 0;
 
 // Port-side EnergyShield ammo drain interval (the original EnergyShield is not

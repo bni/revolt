@@ -82,14 +82,10 @@ public:
     ///@}
 
     void mapDimensions(int *x, int *y, int *z);
-    //! Clip x,y,z to map dimensions
-    void adjXYZ(int &x, int &y, int &z);
     //! Clip x and y to map dimensions.
     void clip(Point2D *point);
     //! Clip x, y and z to map dimensions.
     void clip(TilePoint *point);
-    //!
-    bool isWithinMapBounds(const TilePoint &point) const;
     //!
     TilePoint projectToZLevel(const TilePoint &point, int targetZ);
 
@@ -134,8 +130,6 @@ public:
     //! Converts a screen position in pixel into a Map tile position
     TilePoint screenToTilePoint(int x, int y);
 
-    int maxZAt(int x, int y);
-
     fs_eng::Tile * getTileAt(int x, int y, int z);
     //! Return the tile at given position. Only uses tx, ty and tz
     fs_eng::Tile * getTileAt(const TilePoint &tilePt);
@@ -143,16 +137,6 @@ public:
     int getTileIdAt(int tx, int ty, int tz);
     //! Return the SurfaceType for the tile at given position
     SurfaceType getSurfaceTypeForTile(int tx, int ty, int tz);
-
-    /**
-     * @name Road related methods
-     */
-    ///@{
-    //! Return true if tile at given position is traversable by car
-    bool isTileWalkableByCar(int x, int y, int z);
-    //! Return a bitmask indicating what directions are possible when leaving this tile
-    uint8_t getPossibleConnexionsForRoadTile(const TilePoint &tilePt);
-    ///@}
 
     void patchMap(int x, int y, int z, uint8_t tileNum);
 

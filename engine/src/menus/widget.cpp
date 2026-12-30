@@ -610,19 +610,16 @@ void TextField::handleCharacter(FS_Key key) {
 }
 
 bool TextField::handleKey(FS_Key key) {
-    bool needRedraw = false;
     if (key.keyCode == kKeyCode_Left) {
         // Move caret to the left until start of the text
         if (caretPosition_ > 0) {
             caretPosition_--;
-            needRedraw = true;
         }
     } else if (key.keyCode == kKeyCode_Right) {
         auto dist = utf8::distance(text_.getText().begin(), text_.getText().end());
         // Move caret to the right until the end of the text
         if (caretPosition_ < dist) {
             caretPosition_++;
-            needRedraw = true;
         }
     } else if (key.keyCode == kKeyCode_Backspace) {
         handleBackSpace();
@@ -630,10 +627,8 @@ bool TextField::handleKey(FS_Key key) {
         handleDelete();
     } else if (key.keyCode == kKeyCode_Home) {
         caretPosition_ = 0;
-        needRedraw = true;
     } else if (key.keyCode == kKeyCode_End) {
         caretPosition_ = utf8::distance(text_.getText().begin(), text_.getText().end());
-        needRedraw = true;
     } else if (key.keyCode == kKeyCode_Text) {
         if (text_.getFont()->isPrintable(key.codePoint)) {
             handleCharacter(key);

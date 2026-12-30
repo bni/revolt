@@ -211,12 +211,6 @@ void MenuManager::loadMenuPalette() {
         menuPalette_[i].g = (g << 2) | (g >> 4);
         menuPalette_[i].b = (b << 2) | (b >> 4);
 
-#if 0
-        //if (like(palette[i].r, 28) && like(palette[i].g, 144)
-        //    && like(palette[i].b, 0))
-            printf("col %i = %i, %i, %i\n", i, palette[i].r, palette[i].g,
-                   palette[i].b);
-#endif
     }
 
     getColorFromMenuPalette(kMenuPaletteColorDarkGreen, kMenuColorDarkGreen);

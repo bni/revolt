@@ -50,55 +50,5 @@ Tile::Tile(int id, bool notAlpha, EType type, Point2D textLoc)
     textureLocation_ = textLoc;
 }
 
-/*!
- * Returns a 8-bit bitmask encoding the valid entry/exit directions for this tile.
- * The bitmask is divided into two nibbles (4 bits each), the first for entries and
- * second for exits:
- * \code
- *   bits  7-4   Entries N S E W : if bit is 1, then a car can enter this side of the tile
- *   bits  3-0   Exits N S E W : if bit is 1, then a car can exit this side of the tile
- * \endcode
- * @return 0 when tile cannot be entered or exited
- */
-uint8_t Tile::getEdgeConnexionsForRoadTile() {
-    switch (id_) {             // Entry: NSEW Exit: NSEW
-    case kTileIdLargeDoorRailEW: // Entry: 1100 Exit: 1100
-        return 0xCC;
-    case kTileIdLargeDoorRailNS: // Entry: 0011 Exit: 0011
-        return 0x33;
-    case kTileIdRoadNtoS :       // Entry: 1010 Exit: 0110
-        return 0xA6;
-    case kTileIdRoadStoN :       // Entry: 0101 Exit: 1001
-        return 0x59;
-    case kTileIdRoadWtoE :       // Entry: 1001 Exit: 1010
-        return 0x9A;
-    case kTileIdRoadEtoW :       // Entry: 0110 Exit: 0101
-        return 0x65;
-    case kTileIdCurveWtoS:       // Entry: 1001 Exit: 0110
-        return 0x96;
-    case kTileIdCurveNtoW:       // Entry: 1010 Exit: 0101
-        return 0xA5;
-    case kTileIdCurveStoE:       // Entry: 0101 Exit: 1010
-        return 0x5A;
-    case kTileIdCurveEtoN:       // Entry: 0110 Exit: 1001
-        return 0x69;
-    case kTileIdCurveNtoE:       // Entry: 1000 Exit: 0010
-        return 0x82;
-    case kTileIdCurveEtoS:       // Entry: 0010 Exit: 0100
-        return 0x24;
-    case kTileIdExtCurveStoW:    // Entry: 0100 Exit: 0001
-        return 0x41;
-    case kTileIdExtCurveWtoN:    // Entry: 0001 Exit: 1000
-        return 0x18;
-    case kTileIdPedCrossNS :     // Entry: 1100 Exit: 1100
-        return 0xCC;
-    case kTileIdPedCrossEW :     // Entry: 0011 Exit: 0011
-        return 0x33;
-    default:
-        // else no connexion possible
-        return 0;
-    }
-}
-
 }
 

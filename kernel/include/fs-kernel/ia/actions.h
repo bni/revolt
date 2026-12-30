@@ -23,7 +23,7 @@
 #define IA_ACTIONS_H_
 
 #include "fs-utils/misc/timer.h"
-#include "fs-kernel/model/path.h"
+#include "fs-kernel/model/position.h"
 #include "fs-kernel/model/static.h"
 #include "fs-kernel/model/pedactionstate.h"
 
@@ -206,8 +206,6 @@ public:
 
     //! Returns true if a failure of this action must stop the rest of the chain
     bool isBlocking() { return blocking_; }
-    //! Set if a failure of this action must stop the rest of the chain
-    void setBlocking(bool blocking) { blocking_ = blocking; }
 
     //! Returns true if Behaviour must be warned when action is finished
     bool warnBehaviour() { return warnBehaviour_; }
@@ -315,8 +313,6 @@ protected:
 
     /*! Where to walk to.*/
     WorldPoint destLocW_;
-    /*! Structure to hold information while walking.*/
-    DirMoveType moveDirdesc_;
     /*! Count the distance the ped has walked since starting the action.*/
     int distWalked_;
     int maxDistanceToWalk_;
@@ -983,8 +979,6 @@ protected:
     };
     //! Keep track of current phase
     BurnPhase phase_;
-    /*! Structure to hold information while walking.*/
-    DirMoveType moveDirdesc_;
     /*! Used to store the distance the ped has walked.*/
     int walkedDist_;
     /*! The direction he will walked towards.*/

@@ -53,7 +53,6 @@ public:
     bool isActive() { return active_; }
     void setActive(bool a) { active_ = a; }
     bool isAlive() { return is_alive_; }
-    void set_dead() { is_alive_ = false; }
 
     void destroyAllWeapons();
 

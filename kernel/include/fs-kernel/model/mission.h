@@ -541,8 +541,8 @@ public:
      * Port of `i_can_see_and_shoot_person` (0x30eb0). It rejects at
      * `getrdist(p, target) >= range`, then marches the ray in `range >> 7`
      * steps, sampling `sight_colide` at `z + 0x80` (one z-level above the
-     * feet). The object part (`bullet_try_colide`) is approximated by the
-     * port's `checkBlockedByObject`.
+     * feet). The object part (`bullet_try_colide`) is the port's
+     * `bulletTryColide`.
      * @param pObserver The observing object
      * @param pTarget The observed object
      * @param range Maximum distance to check

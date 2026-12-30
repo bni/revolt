@@ -94,24 +94,6 @@ namespace fs_utl {
     }
 
     /*!
-    * Unset the bit at given position.
-    * @param value 
-    * @param index 
-    * @return 
-    */
-    inline bool bitClear(const uint32_t value, int index) {
-        return !bitSet(value, index);
-    }
-    /*!
-     * Turn bits given by mask on in the given bitfield.
-     * \param bitfield the bitfield to update
-     * \param mask The bitmask to apply
-     */
-    inline void setBitsWithMask(uint32_t *bitfield, const uint32_t mask) {
-        *bitfield |= mask;
-    }
-
-    /*!
      * Return true is bits identified by mask are set in the bitfield
      * \param bitfield the bitfield to query
      * \param mask The bitmask to apply

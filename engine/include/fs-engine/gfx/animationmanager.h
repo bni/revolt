@@ -85,8 +85,6 @@ public:
 
     //! Sets the palette used for a mission
     bool setPalette(const Palette &missionPalette);
-    //! Returns the number of loaded animations
-    size_t getNumAnims() { return firstFramePerAnim_.size(); }
     //! Draw a single sprite without animation
     void drawSprite(int spriteId, const Point2D &screenPos);
     //! Draw a frame for a given animation

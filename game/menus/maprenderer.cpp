@@ -156,10 +156,6 @@ void MapRenderer::render() {
                     && screen_w + fs_eng::Tile::kTileWidth * 2 < cmw
                     && coord_h >= viewportOriginPt_.y - fs_eng::Tile::kTileHeight * 2
                     && coord_h + fs_eng::Tile::kTileHeight * 2 < cmh) {
-#if 0
-                    if (z > 2)
-                        continue;
-#endif
                     // draw a tile
                     if (tile_z < pMap_->maxTz()) {
                         fs_eng::Tile *pTile = pMap_->getTileAt(tile_x, tile_y, tile_z);
@@ -399,7 +395,6 @@ void MapRenderer::addObjectToDraw(fs_knl::MapObject *pObjectToAdd) {
  *
  */
 void MapRenderer::freeUnreleasedResources() {
-    int nbFreed = 0;
     std::map<int, ObjectToDraw *>::iterator itr = objectsByTile_.begin();
     while (itr != objectsByTile_.end()) {
         std::map<int, ObjectToDraw *>::iterator toErase = itr;
@@ -408,7 +403,6 @@ void MapRenderer::freeUnreleasedResources() {
         while(pObj != nullptr) {
             ObjectToDraw *pNext = pObj->getNext();
             pool_.releaseResource(pObj);
-            nbFreed++;
             pObj = pNext;
         }
         objectsByTile_.erase(toErase);

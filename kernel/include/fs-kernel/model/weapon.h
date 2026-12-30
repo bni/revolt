@@ -164,7 +164,6 @@ public:
 
     bool wasSubmittedToSearch() { return submittedToSearch_; }
     void submitToSearch() { submittedToSearch_ = true; }
-    void resetSubmittedToSearch() { submittedToSearch_ = false; }
 
     bool canShoot() const {
         return (shot_property_ & spe_CanShoot) != 0;
@@ -228,11 +227,6 @@ public:
         wspt_AccessCard = spe_Owner | spe_ChangeAttribute,
         wspt_EnergyShield =
             spe_Owner | spe_ChangeAttribute | spe_UsesAmmo,
-    };
-
-    enum SearchTargetMask {
-        stm_AllObjects = MapObject::kNaturePed | MapObject::kNatureVehicle
-        | MapObject::kNatureStatic | MapObject::kNatureWeapon
     };
 
     // (WeaponShotPropertyType)

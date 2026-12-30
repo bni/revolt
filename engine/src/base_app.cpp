@@ -190,29 +190,6 @@ void BaseApp::doDestroy() {}
  */
 int BaseApp::run() {
 
-#if 0
-    system_->updateScreen();
-    int nx = 0, ny = 0, my = 0;
-    for (int i = 0; i < tabSize / 6; i++) {
-        Sprite *s = menu_sprites_.sprite(i);
-        if (nx + s->width() >= Screen::kScreenWidth) {
-            nx = 0;
-            ny += my;
-            my = 0;
-        }
-        if (ny + s->height() > Screen::kScreenHeight)
-            break;
-        s->draw(nx, ny, 0);
-        system_->updateScreen();
-        nx += s->width();
-        if (s->height() > my)
-            my = s->height();
-    }
-
-    waitForKeyPress();
-    exit(1);
-#endif
-
     // Let the concrete app decide what menu to start with
     menus_.gotoMenu(getStartMenuId());
 
@@ -238,18 +215,6 @@ int BaseApp::run() {
     }
 
     return 0;
-}
-
-void BaseApp::waitForKeyPress() {
-
-    while (isRunning()) {
-        // small pause while waiting for key, also mouse event
-        system_->delay(20);
-        FS_Event fsEvt;
-        while(system_->pumpEvents(fsEvt)) {
-            menus_.handleEvent(fsEvt);
-        }
-    }
 }
 
 void BaseApp::onQuitHandler([[maybe_unused]] QuitEvent *evt) {

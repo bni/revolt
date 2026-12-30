@@ -111,7 +111,6 @@ enum FS_KeyCode {
 
 //! Valid key modifiers
 enum FS_KeyMod {
-    KMD_NONE = 0x0000,
     KMD_LSHIFT = 0x0001,
     KMD_RSHIFT = 0x0002,
     KMD_LCTRL = 0x0040,

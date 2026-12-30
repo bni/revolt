@@ -35,7 +35,6 @@
 #include "fs-engine/enginecommon.h"
 #include "fs-engine/system/system.h"
 #include "fs-engine/menus/menu.h"
-#include "fs-engine/gfx/dirtylist.h"
 #include "fs-engine/gfx/spritemanager.h"
 #include "fs-engine/gfx/logomanager.h"
 
@@ -116,9 +115,6 @@ public:
     void postSaveBackground();
     //! Copy a portion of the background texture to the screen
     void copyFromBackground(Point2D pos, int width, int height);
-
-    //! Returns true if a menu is being displayed
-    bool showingMenu() { return current_ != nullptr; }
 
     void resetSinceMouseDown() {
         since_mouse_down_ = 0;

@@ -403,7 +403,6 @@ GameFont::GameFont(SpriteManager *sprites, int offset, char base,
 void GameFont::drawText(int x, int y, const std::string& text, FSColor toColor) {
     int sc = 1;
     int ox = x;
-    uint8_t fromColor = 252;
 
     std::string newText(text);
     std::string::iterator b = newText.begin();
