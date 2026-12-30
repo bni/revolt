@@ -158,11 +158,12 @@ if (NOT FS_DATA_DIR)
     endif()
 endif (NOT FS_DATA_DIR)
 
-# FS_DEPLOY_ORIGINAL_DATA controls whether the original Syndicate data is deployed with
-# the application: copied into the macOS app bundle (Resources) or next to the
-# executable on Windows/Linux (and installed alongside it). Revolt's own data
-# (lang/, ref/) is always deployed because the game cannot run without it. Set
-# this to OFF when the original data is managed separately.
+# FS_DEPLOY_ORIGINAL_DATA controls whether the original Syndicate data is deployed
+# with the application: copied into the macOS app bundle (Resources) or next to
+# the executable on Windows/Linux (and installed alongside it). Off by default,
+# since the original data is usually supplied by the user at runtime; set it to
+# ON to bundle the selected data set. Revolt's own data (lang/, ref/) is always
+# deployed because the game cannot run without it.
 option(FS_DEPLOY_ORIGINAL_DATA "Deploy the original Syndicate data with the app" OFF)
 
 # FS_ORIGINAL_DATA selects which original Syndicate data set is bundled.

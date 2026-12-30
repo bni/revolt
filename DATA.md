@@ -21,7 +21,7 @@ The files are inside the `SYNDICAT/DATA` subdirectory.
 ### Syndicate: American Revolt
 The files are inside the `DATADISK/DATA` subdirectory.
 
-## Developer data files
+## _Developer_ data files and bundling the original data
 
 Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
 
@@ -33,6 +33,16 @@ cmake -DFS_ORIGINAL_DATA=data_plus -B build
 data_floppy/    # Syndicate original release floppy version
 data_plus/      # Syndicate Plus version (SYNDICAT folder)
 data_revolt/    # Syndicate: American Revolt (DATADISK folder)
+```
+
+By default the original Syndicate data is **not** deployed with the application.
+
+To bundle the selected data set with the application — copying it into the macOS
+app bundle (`Contents/Resources`) or next to the executable on Windows/Linux
+(`<exe-dir>/data`) — enable `FS_DEPLOY_ORIGINAL_DATA`:
+
+```bash
+cmake -DFS_DEPLOY_ORIGINAL_DATA=ON -B build
 ```
 
 ## Required files and their checksums
