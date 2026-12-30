@@ -227,7 +227,8 @@ static bool getResourcePath(fs::path& resourcePath) {
 #if defined(__APPLE__)
         const char *home = getenv("HOME");
         if (home) {
-            out.emplace_back(fs::path(home) / "Library/Application Support/Syndicate/DATA");
+            fs::path base = fs::path(home) / "Library/Application Support/Syndicate";
+            out.emplace_back(base / "SYNDICAT" / "DATA");
         }
 #elif defined(_WIN32)
         std::vector<fs::path> installDirs;
@@ -242,11 +243,10 @@ static bool getResourcePath(fs::path& resourcePath) {
         if (pf) {
             installDirs.emplace_back(fs::path(pf) / "GOG Galaxy/Games/Syndicate");
         }
+        // Every candidate above is a GOG install; only its SYNDICAT/DATA
+        // subfolder actually holds the original data files.
         for (const fs::path& dir : installDirs) {
             out.emplace_back(dir / "SYNDICAT" / "DATA");
-            out.emplace_back(dir / "SYNDICAT");
-            out.emplace_back(dir / "DATA");
-            out.emplace_back(dir);
         }
 #endif
     }
@@ -259,7 +259,7 @@ static bool getResourcePath(fs::path& resourcePath) {
         }
 #else
         // The runtime data is deployed next to the executable (build tree,
-        // Windows and portable installs): <exe-dir>/data/{lang,ref,data}.
+        // Windows and portable installs): <exe-dir>/data/{lang,ref,<original data>}.
         fs::path exeData = exeFolder();
         exeData /= "data";
         if (fs::is_directory(exeData)) {
@@ -414,6 +414,40 @@ static bool getResourcePath(fs::path& resourcePath) {
         if (str[str.length() - 1] != '/') str.push_back('/');
     }
 
+    /*!
+    * Resolves a folder selected by the user to the folder that actually
+    * contains the original data. GOG and the original media nest the files
+    * under a known sub-folder, so the user can simply select the game folder.
+    * \param folder the folder the user selected
+    * \param resolved set to the folder holding the original data
+    * \return true if a folder with the original data was found
+    */
+    bool File::findOriginalDataFolder(const std::string &folder, std::string &resolved) {
+        fs::path chosen(folder);
+
+        if (containsOriginalData(chosen)) {
+            resolved = chosen.string();
+            return true;
+        }
+
+        static const char *kSubFolders[] = {
+            "SYNDICAT/DATA",
+            "DATADISK/DATA",
+            "DATA",
+            "SYNDICAT",
+            "DATADISK"
+        };
+        for (const char *sub : kSubFolders) {
+            fs::path candidate = chosen / sub;
+            if (containsOriginalData(candidate)) {
+                resolved = candidate.string();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     void File::setOriginalDataFolder(const std::string& path) {
         if (!path.empty()) {
             fs::path candidate(path);
@@ -422,11 +456,12 @@ static bool getResourcePath(fs::path& resourcePath) {
             } else {
                 FSERR(Log::k_FLG_IO, "File", "setOriginalDataFolder",
                     ("original_data_dir must be an absolute path, ignoring: %s", path.c_str()));
-                dataPath_ = ourDataPath_ / "data";
+                dataPath_ = ourDataPath_;
             }
         } else {
-            // First try the bundled/installed layout, then platform fallbacks.
-            dataPath_ = ourDataPath_ / "data";
+            // Original data lives beside lang/ and ref/ in the Revolt root;
+            // try that bundled/installed layout first, then platform fallbacks.
+            dataPath_ = ourDataPath_;
             if (!containsOriginalData(dataPath_)) {
                 std::vector<fs::path> candidates;
                 platformOriginalDataCandidates(candidates);
@@ -705,19 +740,6 @@ static bool getResourcePath(fs::path& resourcePath) {
             candidate.count = entries.size();
             candidate.result = verifyCrcList(entries);
             candidates.push_back(candidate);
-        }
-
-        // Custom original data may ship its own checksum list.
-        {
-            std::vector<CrcEntry> entries;
-            if (readCrcList(getRevoltDataFullPath("ref/original_data.crc"), entries) && !entries.empty()) {
-                Candidate candidate;
-                candidate.version = OriginalDataVersion::k_Unknown;
-                candidate.label = "Custom data (original_data.crc)";
-                candidate.count = entries.size();
-                candidate.result = verifyCrcList(entries);
-                candidates.push_back(candidate);
-            }
         }
 
         if (candidates.empty()) {

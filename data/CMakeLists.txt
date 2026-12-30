@@ -22,13 +22,13 @@
 
 # ------------------------------------------------------------------
 # Stage all runtime data into a single build-tree directory. Revolt's
-# own data (lang/, ref/) is copied next to the selected original
-# Syndicate data set, which is staged as "data/". Every platform deploys
-# from this directory so the resulting layout is identical everywhere:
+# own data (lang/, ref/) and the selected original Syndicate data set
+# are staged side by side. Every platform deploys from this directory so
+# the resulting layout is identical everywhere:
 #
 #   ${FS_DATA_STAGE}/lang
 #   ${FS_DATA_STAGE}/ref
-#   ${FS_DATA_STAGE}/data       <- selected original data
+#   ${FS_DATA_STAGE}/<original data files>  <- selected original data
 # ------------------------------------------------------------------
 add_custom_target(revolt-data ALL
     COMMAND ${CMAKE_COMMAND}

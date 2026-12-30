@@ -30,8 +30,12 @@
 #endif // HAVE_SDL_MIXER
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <format>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 #include "utf8.h"
@@ -126,11 +130,13 @@ SystemSDL::~SystemSDL() {
 void SystemSDL::initialize(bool fullscreen) {
     LOG(Log::k_FLG_INFO, "SystemSDL", "initialize", ("initializing System SDL"))
 
+    fullscreen_ = fullscreen;
+
     if (!SDL_Init( SDL_INIT_VIDEO )) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
 
-    pWindow_ = createWindow(fullscreen);
+    pWindow_ = createWindow();
 
     if (pWindow_ == nullptr) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
@@ -177,19 +183,34 @@ void SystemSDL::initialize(bool fullscreen) {
     SDL_StopTextInput(pWindow_);
 }
 
-SDL_Window * SystemSDL::createWindow(bool fullscreen) {
-    SDL_Window *sdlWindow = nullptr;
-    if (fullscreen) {
-        sdlWindow = SDL_CreateWindow("Revolt",
-                             0, 0,
-                             SDL_WINDOW_FULLSCREEN);
-    } else {
-        sdlWindow = SDL_CreateWindow("Revolt",
-                          kScreenWidth * 2, kScreenWidth * 3 / 2,
-                          0);
+SDL_Window * SystemSDL::createWindow() {
+    // Create the window hidden and reveal it from showWindow() once the
+    // original data folder is known (a native folder dialog may be shown
+    // first). Creating it without the fullscreen flag and applying fullscreen
+    // explicitly on reveal is more reliable on macOS, where a window created
+    // fullscreen before the data dialog can end up as a regular window.
+    return SDL_CreateWindow("Revolt",
+                            kScreenWidth * 2, kScreenWidth * 3 / 2,
+                            SDL_WINDOW_HIDDEN);
+}
+
+void SystemSDL::showWindow() {
+    if (pWindow_ == nullptr) {
+        return;
     }
 
-    return sdlWindow;
+    SDL_ShowWindow(pWindow_);
+    if (fullscreen_) {
+        SDL_SetWindowFullscreen(pWindow_, true);
+    }
+    // Block until the map/fullscreen changes have been processed so the window
+    // is actually visible in the expected state. (macOS needs SDL_SyncWindow.)
+    SDL_SyncWindow(pWindow_);
+    SDL_RaiseWindow(pWindow_);
+
+    // The viewport was computed for the hidden windowed size; adapt it to the
+    // final (possibly fullscreen) size now that it is known.
+    syncViewportToWindow();
 }
 
 void SystemSDL::showError(const char *errorMsg) {
@@ -198,6 +219,45 @@ void SystemSDL::showError(const char *errorMsg) {
                                 errorMsg,
                                 pWindow_);
     FSERR(Log::k_FLG_IO, "SystemSDL", "showError", ("%s", errorMsg));
+}
+
+std::optional<std::string> SystemSDL::pickFolder(const char *defaultLocation) {
+    // SDL_ShowOpenFolderDialog is asynchronous: it returns immediately and the
+    // result is delivered to a callback that may run on another thread. Share
+    // the outcome through a mutex-protected state and keep pumping events until
+    // the answer arrives (the XDG-portal backend needs the event loop to run).
+    struct DialogState {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        std::string path;
+    } state;
+
+    SDL_ShowOpenFolderDialog(
+        [](void *userdata, const char * const *filelist, int /*filter*/) {
+            auto *dialog = static_cast<DialogState *>(userdata);
+            std::lock_guard<std::mutex> lock(dialog->mutex);
+            if (filelist != nullptr && filelist[0] != nullptr) {
+                dialog->path = filelist[0];
+            }
+            dialog->done = true;
+            dialog->cv.notify_all();
+        },
+        &state, pWindow_, defaultLocation, false);
+
+    std::unique_lock<std::mutex> lock(state.mutex);
+    while (!state.done) {
+        state.cv.wait_for(lock, std::chrono::milliseconds(16),
+                          [&state] { return state.done; });
+        lock.unlock();
+        SDL_PumpEvents();
+        lock.lock();
+    }
+
+    if (state.path.empty()) {
+        return std::nullopt;
+    }
+    return state.path;
 }
 
 /*!
@@ -210,6 +270,10 @@ bool SystemSDL::clearScreen() {
 }
 
 void SystemSDL::updateScreen() {
+    // The window may have been resized (fullscreen transition, user resize)
+    // since the viewport was computed; keep it in sync before drawing.
+    syncViewportToWindow();
+
     if (cursor_visible_) {
         SDL_FRect dst;
 
@@ -293,6 +357,28 @@ void SystemSDL::calculateGameViewport() {
         int scaledW = n * kScreenWidth;
         int scaledH = n * targetH;
         viewportRect_ = {(winW - scaledW) / 2, (winH - scaledH) / 2, scaledW, scaledH};
+    }
+
+    viewportWindowWidth_ = winW;
+    viewportWindowHeight_ = winH;
+}
+
+void SystemSDL::syncViewportToWindow() {
+    if (pWindow_ == nullptr) {
+        return;
+    }
+
+    int winW, winH;
+    SDL_GetWindowSize(pWindow_, &winW, &winH);
+    if (winW == viewportWindowWidth_ && winH == viewportWindowHeight_) {
+        return;
+    }
+
+    int oldGameWidth = gameWidth_;
+    int oldGameHeight = gameHeight_;
+    calculateGameViewport();
+    if (gameWidth_ != oldGameWidth || gameHeight_ != oldGameHeight) {
+        recreateGameTexture();
     }
 }
 

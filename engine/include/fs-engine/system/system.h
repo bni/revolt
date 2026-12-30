@@ -26,6 +26,8 @@
 #define SYSTEM_H
 
 #include <memory>
+#include <optional>
+#include <string>
 
 #include "fs-utils/common.h"
 #include "fs-utils/misc/singleton.h"
@@ -105,6 +107,18 @@ public:
 
     // Display an error message in a visible way for the user
     virtual void showError(const char *errorMsg) = 0;
+
+    //! Shows a native folder-selection dialog and blocks until the user
+    //! answers. Returns the chosen absolute path, or std::nullopt if the user
+    //! cancelled or the platform could not show a dialog.
+    virtual std::optional<std::string> pickFolder([[maybe_unused]] const char *defaultLocation) {
+        return std::nullopt;
+    }
+
+    //! Reveals the game window and applies fullscreen. The window is kept
+    //! hidden from initialize() until this is called, so a data-location dialog
+    //! can be shown first without flashing a window.
+    virtual void showWindow() = 0;
 
     virtual bool clearScreen() = 0;
     virtual void updateScreen() = 0;

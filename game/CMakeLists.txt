@@ -167,7 +167,7 @@ endif ()
 if (NOT APPLE)
     # Deploy the staged runtime data next to the executable so a build-tree
     # run finds it. The layout mirrors the Mac bundle / install tree:
-    #   <exe-dir>/data/{lang,ref,data}
+    #   <exe-dir>/data/{lang,ref,<original data>}
     add_dependencies(revolt revolt-data)
     add_custom_command(TARGET revolt POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory

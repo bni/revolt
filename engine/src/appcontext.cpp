@@ -261,4 +261,14 @@ void AppContext::updateSoundVolume(int volume) {
     saveUserConf();
 }
 
+/*!
+ * Remember the folder chosen by the user for the original data files.
+ * @param path absolute path to the original data directory
+ */
+void AppContext::setOriginalDataDir(const std::string &path) {
+    LOG(Log::k_FLG_IO, "AppContext", "setOriginalDataDir", ("Setting original_data_dir to %s in %s", path.c_str(), userConfPath_.string().c_str()))
+    userConf_.add("original_data_dir", path);
+    saveUserConf();
+}
+
 }

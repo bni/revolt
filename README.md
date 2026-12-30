@@ -150,7 +150,8 @@ cmake --build build --target all -j 6
 * American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
 * Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
-* Interpolate the animations of agents, NPCs, cars etc. Smother animations without affecting game speed.
+* Interpolate the animations of agents, NPCs, cars etc. Smoother animations without affecting game speed.
 * Touch pad two finger panning.
 * Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
 * Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.
+* Active pause.

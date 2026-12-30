@@ -21,6 +21,7 @@
 #include "fs-engine/base_app.h"
 
 #include <format>
+#include <optional>
 
 #include "fs-utils/log/log.h"
 #include "fs-utils/io/file.h"
@@ -110,13 +111,33 @@ bool BaseApp::initialize() {
         const CliParam& param = getCliParam();
         context_->readConfiguration();
 
+        // SDL must be initialized before the folder dialog can be shown.
+        system_->initialize(context_->isFullScreen());
+
         // The original data is always checked on every launch so that
-        // switching data sets is detected immediately.
-        if (!fs_utl::File::testOriginalData()) {
-            throw InitializationFailedException("Original files are not correct. Check logs for details");
+        // switching data sets is detected immediately. If it is missing or its
+        // checksums fail, ask the user to locate the folder with a native
+        // dialog and remember the choice in user.conf for the next launch.
+        while (!fs_utl::File::testOriginalData()) {
+            std::optional<std::string> folder = system_->pickFolder(nullptr);
+            if (!folder.has_value()) {
+                throw InitializationFailedException("Original files are not correct. Check logs for details");
+            }
+
+            // The user may select the game folder instead of its DATA
+            // sub-folder; resolve to the folder that really holds the files.
+            std::string dataFolder;
+            if (!fs_utl::File::findOriginalDataFolder(*folder, dataFolder)) {
+                dataFolder = *folder;
+            }
+
+            fs_utl::File::setOriginalDataFolder(dataFolder);
+            context_->setOriginalDataDir(dataFolder);
         }
 
-        system_->initialize(context_->isFullScreen());
+        // The window was created hidden so the dialog could be shown first;
+        // reveal it now and enter fullscreen when requested.
+        system_->showWindow();
 
         menus_.initialize(isLoadIntroResources());
 

@@ -58,6 +58,10 @@ public:
     void initialize(bool fullscreen) override;
     //! @copydoc System::showError()
     void showError(const char *errorMsg) override;
+    //! @copydoc System::pickFolder()
+    std::optional<std::string> pickFolder(const char *defaultLocation) override;
+    //! @copydoc System::showWindow()
+    void showWindow() override;
     bool clearScreen() override;
     //! Render back buffer to the screen
     void updateScreen() override;
@@ -129,8 +133,8 @@ public:
     std::unique_ptr<FSTexture> createTexture() override;
 
 protected:
-    //! Creates a SDL window either for fullscreen or not
-    SDL_Window * createWindow(bool fullscreen);
+    //! Creates the SDL window (hidden; revealed by showWindow())
+    SDL_Window * createWindow();
     //! Sets the opaque color used by the drawing primitives
     void setDrawColor(FSColor color);
     //! Loads the authentic cursor sprites from the original data files.
@@ -147,6 +151,9 @@ protected:
     void calculateGameViewport();
     //! (Re)create the offscreen game texture at 640 x gameHeight_
     void recreateGameTexture();
+    //! Recompute the viewport/texture when the window size has changed
+    //! (e.g. after the fullscreen transition that follows showWindow()).
+    void syncViewportToWindow();
     //! Transform a window-space point to game coordinates
     Point2D windowToGame(int x, int y) const;
 
@@ -168,6 +175,8 @@ protected:
 
     //! The main window
     SDL_Window *pWindow_;
+    //! Whether the window should be fullscreen once revealed
+    bool fullscreen_ = false;
     //! The renderer is necessary to manipulate SDL_Texture and use graphic acceleration
     SDL_Renderer *pRenderer_;
     //! Offscreen render target: all game rendering goes here (640x400)
@@ -185,6 +194,9 @@ protected:
     //! Minimum game width/height that must stay visible (in-game HUD). 0 = none.
     int minGameWidth_ = 0;
     int minGameHeight_ = 0;
+    //! Window size the current viewport was computed for (0 = not computed yet)
+    int viewportWindowWidth_ = 0;
+    int viewportWindowHeight_ = 0;
 
     /*!
      * A texture that holds all cursors images.

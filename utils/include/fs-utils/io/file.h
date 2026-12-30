@@ -64,6 +64,9 @@ namespace fs_utl {
         static bool getOrCreateUserConfFolder();
         //! Sets the path to the original data files.*/
         static void setOriginalDataFolder(const std::string& path);
+        //! Resolves a user-selected folder to the one that really holds the
+        //! original data (e.g. <folder>/SYNDICAT/DATA), if any.
+        static bool findOriginalDataFolder(const std::string& folder, std::string& resolved);
         //! Sets the path to our data files.*/
         static void setRevoltDataFolder(const std::string& path);
         //! Sets the path where to save all files.*/

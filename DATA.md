@@ -1,20 +1,16 @@
-# Syndicate original data files
+# Syndicate original game files
+Revolt needs the original Syndicate game data files. You have to supply them yourself from [GOG](https://www.gog.com/en/game/syndicate)  or the original media.
 
-Revolt needs the original Syndicate game data files. They are **not** included
-with this repository — you have to supply them yourself (for example from a
-[GOG](https://www.gog.com/en/game/syndicate) install or the original media).
+## Where to put the game data files
+* **macOS**: `~/Library/Application Support/Syndicate/`
+* **Windows**: Revolt should find a GOG install automatically.
 
-## Where to put the data
-
-* **macOS**: `~/Library/Application Support/Syndicate/DATA`
-* **Windows**: Revolt should find a GOG install automatically. You can also put
-  the files in a `DATA` sub-folder inside the Revolt folder.
+If Revolt fails to find files automatically you will get a dialog to locate them.
 
 ## Versions
+Syndicate Plus and Syndicate: American Revolt game files are what you have when buying this game on GOG.
 
-Only one set of files can be used at a time.
-
-Syndicate Plus and Syndicate: American Revolt data files are what you have when buying this game on GOG.
+The floppy version is rare and the way to have it is the original big box release from 1993.
 
 ### Syndicate (floppy)
 The files are inside the `DATA` subdirectory.
@@ -27,8 +23,7 @@ The files are inside the `DATADISK/DATA` subdirectory.
 
 ## Developer data files
 
-Put each data set in the repository root and select the one to bundle with
-`FS_ORIGINAL_DATA`:
+Put each data set in the repository root and select the one to bundle with `FS_ORIGINAL_DATA`:
 
 ```bash
 cmake -DFS_ORIGINAL_DATA=data_plus -B build

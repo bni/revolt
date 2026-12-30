@@ -65,6 +65,8 @@ public:
     void updateIntroFlag();
     //! Sets the sound volume parameter to the given value in the config file
     void updateSoundVolume(int volume);
+    //! Persists the original data directory in user.conf.
+    void setOriginalDataDir(const std::string &path);
 
     FS_Lang currLanguage() {return curr_language_; }
     std::string getMessage(const std::string & id);

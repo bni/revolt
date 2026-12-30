@@ -22,7 +22,7 @@
 # Resulting layout (identical on every platform):
 #   ${FS_DATA_STAGE}/lang
 #   ${FS_DATA_STAGE}/ref
-#   ${FS_DATA_STAGE}/data       <- selected original data
+#   ${FS_DATA_STAGE}/<original data files>  <- selected original data
 #
 # Input variables (passed with -D):
 #   FS_DATA_STAGE               destination directory
@@ -42,12 +42,5 @@ file(COPY "${FS_SOURCE_DATA_DIR}/lang/" DESTINATION "${FS_DATA_STAGE}/lang")
 file(COPY "${FS_SOURCE_DATA_DIR}/ref/" DESTINATION "${FS_DATA_STAGE}/ref")
 
 if (FS_ORIGINAL_DATA_AVAILABLE)
-    file(COPY "${FS_ORIGINAL_DATA_PATH}/" DESTINATION "${FS_DATA_STAGE}/data")
-endif ()
-
-# Original data provided as an absolute path may ship its own checksum list.
-# Stage it so the runtime can verify it as an extra candidate.
-if (EXISTS "${FS_ORIGINAL_DATA_PATH}/original_data.crc")
-    file(COPY "${FS_ORIGINAL_DATA_PATH}/original_data.crc"
-         DESTINATION "${FS_DATA_STAGE}/ref")
+    file(COPY "${FS_ORIGINAL_DATA_PATH}/" DESTINATION "${FS_DATA_STAGE}")
 endif ()
