@@ -43,7 +43,7 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
           start_line_(0), p_briefing_(nullptr), mm_renderer_(kMiniMapScreenPos) {
     cursorOnShow_ = kMenuCursor;
     
-    addStatic(42, 17, 272, "#BRIEF_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 18, fs_eng::kMenuWidth, "#BRIEF_TITLE", FontManager::SIZE_4, false);
     txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
 
     // Briefing scroll button

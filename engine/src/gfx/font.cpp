@@ -188,7 +188,10 @@ void Font::drawText(int x, int y, const std::string& text) {
 
                 sprites_->drawSprite(sprite->id(), x, y + y_offset, false);
 
-                x += sprite->width() - 1;
+                // The intro subtitle font advances by the full glyph width. The
+                // menu font (MenuFont) instead overlaps glyphs by one pixel and
+                // keeps the "- 1" below.
+                x += sprite->width();
             }
         } catch (const utf8::invalid_utf8& exc) {
 

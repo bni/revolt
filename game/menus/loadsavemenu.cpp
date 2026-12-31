@@ -44,7 +44,7 @@ LoadSaveMenu::LoadSaveMenu(fs_eng::MenuManager * m):
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
     // Title
-    addStatic(0, 20, fs_eng::kMenuWidth, "#LS_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 18, fs_eng::kMenuWidth, "#LS_TITLE", FontManager::SIZE_4, false);
 
     // Load button
     loadButId_ = addOption(23, 173, 49, 12, "#LS_LOAD_BUT", FontManager::SIZE_2);

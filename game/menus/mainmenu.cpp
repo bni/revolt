@@ -36,7 +36,7 @@ MainMenu::MainMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuIdMain, 
 {
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
-    addStatic(0, 20, fs_eng::kMenuWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 18, fs_eng::kMenuWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
 
     confButId_ = addOption(104, 65, 150, 12, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
     beginButId_ = addOption(104, 82, 150, 12, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);

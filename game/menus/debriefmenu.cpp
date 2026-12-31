@@ -41,12 +41,12 @@ using fs_eng::FontManager;
 
 DebriefMenu::DebriefMenu(fs_eng::MenuManager *m) : Menu(m, fs_game_menus::kMenuIdDebrief, fs_game_menus::kMenuIdMain, true) {
     cursorOnShow_ = kMenuCursor;
-    int y = 17;
+    int y;
     int right_x = 155;
     int left_x = 10;
     std::string str;
 
-    addStatic(42, y, 272, "#DEBRIEF_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 18, fs_eng::kMenuWidth, "#DEBRIEF_TITLE", FontManager::SIZE_4, false);
     y = 50;
     getMessage("DEBRIEF_SUBTITLE", str);
     addStatic(left_x, y, str.c_str(), FontManager::SIZE_2, true);

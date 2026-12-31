@@ -49,7 +49,7 @@ SelectMenu::SelectMenu(fs_eng::MenuManager * m):
     pSelectedMod_ = nullptr;
     weapon_dragged_ = nullptr;
 
-    addStatic(42, 17, 272, "#SELECT_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 18, fs_eng::kMenuWidth, "#SELECT_TITLE", FontManager::SIZE_4, false);
     txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
     moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 

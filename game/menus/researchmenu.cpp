@@ -43,7 +43,7 @@ ResearchMenu::ResearchMenu(fs_eng::MenuManager * m):
     pSelectedRes_ = nullptr;
     pResForGraph_ = nullptr;
 
-    addStatic(114, 17, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
+    addStatic(0, 18, fs_eng::kMenuWidth, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
     txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);     // Time
     moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 
