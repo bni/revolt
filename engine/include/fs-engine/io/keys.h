@@ -104,6 +104,10 @@ enum FS_KeyCode {
 
     kKeyCode_Plus,
     kKeyCode_Minus,
+    //! Physical top-left key (grave/backtick on QWERTY). Matched by scancode so
+    //! it also works on layouts where the key prints `` ` ``, `§`, `±`, `^`,
+    //! `²`, `º`, `\`, ... Used as an alias of 0 (select all agents).
+    kKeyCode_Grave,
 
     kKeyCode_Ctrl = 100,
     kKeyCode_Tab = 109

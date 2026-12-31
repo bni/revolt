@@ -58,8 +58,18 @@ public:
     int getSoundVolume() { return soundVolume_; }
     //! Return the forced scale factor (0 = auto-calculate)
     int getScaleFactor() { return scaleFactor_; }
-    //! Change the scale factor used at runtime. Not persisted to user.conf.
-    void setScaleFactor(int scale) { scaleFactor_ = scale; }
+    //! Change the scale factor used at runtime and persist it to user.conf.
+    void setScaleFactor(int scale);
+
+    //! Return the selected in-game HUD layout (0 = default, 1 = modern, 2 = hidden)
+    int getHudLayout() { return hudLayout_; }
+    //! Change the HUD layout and persist it to user.conf.
+    void setHudLayout(int layout);
+
+    //! Return whether the agent names are shown in the modern HUD layout.
+    bool isHudNames() { return hudNames_; }
+    //! Change the agent-name display and persist it to user.conf.
+    void setHudNames(bool show);
 
     //! Sets the intro flag to false in the config file
     void updateIntroFlag();
@@ -91,6 +101,10 @@ private:
     int soundVolume_;
     //! Forced integer scale factor for gameplay (0 = auto-calculate from window size)
     int scaleFactor_;
+    //! Selected in-game HUD layout (0 = default, 1 = modern, 2 = hidden)
+    int hudLayout_;
+    //! True when the agent names are shown above the cards in the modern HUD.
+    bool hudNames_;
     //! In-memory content of the per-user configuration file.
     ConfigFile userConf_;
     //! Full path of the per-user configuration file.

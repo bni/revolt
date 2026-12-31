@@ -50,6 +50,8 @@
 
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
+const int GameplayMenu::kAgentNamePanelHeight = HudLayout::kStatusBarHeight;
+const int GameplayMenu::kAgentNamePanelGap = 0;
 
 //! Maximum number of fixed simulation steps processed in a single frame. Caps
 //! catch-up after a stall so the simulation cannot spiral (a value of 5 allows
@@ -95,26 +97,93 @@ void GameplayMenu::initRenderers() {
 }
 
 /*!
+ * Declares the minimum game viewport and rebuilds the rectangle table for the
+ * active layout.
+ *
+ * The classic layout defines the minimum game viewport and therefore the
+ * maximum display scale. Declaring it unconditionally keeps the scale
+ * independent of the active layout: cycling layouts, or hiding the HUD, never
+ * rescales the game. The system then
+ * recomputes the game size, and only afterwards are the components placed using
+ * the final size (building the modern layout before the viewport is finalised
+ * left it laid out for the wrong screen).
+ */
+void GameplayMenu::applyHudLayout() {
+    HudLayout classic = HudLayout::makeClassic();
+    int minWidth = 0, minHeight = 0;
+    classic.requiredViewport(minWidth, minHeight);
+    g_System.setMinGameViewport(minWidth, minHeight);
+    g_System.setNativeAspectRatio(true);
+
+    rebuildHudLayout();
+}
+
+/*!
+ * Rebuilds the rectangle table for the active layout using the current game
+ * size, without touching the viewport. Called when the game size changes
+ * (e.g. Page Up/Down scale changes) so the HUD stays correctly placed.
+ */
+void GameplayMenu::rebuildHudLayout() {
+    switch (hudLayoutMode_) {
+        case HudLayoutMode::kModern:
+            hud_layout_ = HudLayout::makeModern(g_System.getGameWidth(),
+                                                g_System.getGameHeight());
+            break;
+        case HudLayoutMode::kClassic:
+            hud_layout_ = HudLayout::makeClassic();
+            break;
+        case HudLayoutMode::kHidden:
+            hud_layout_ = HudLayout::makeHidden();
+            break;
+        default:
+            break;
+    }
+
+    mm_renderer_.setScreenPosition(hud_layout_.part(HudPart::Minimap).pos);
+}
+
+/*!
+ * Advances to the next HUD layout (Backspace).
+ */
+void GameplayMenu::cycleHudLayout() {
+    int next = (static_cast<int>(hudLayoutMode_) + 1) %
+               static_cast<int>(HudLayoutMode::kCount);
+    hudLayoutMode_ = static_cast<HudLayoutMode>(next);
+    g_Ctx.setHudLayout(next);
+    applyHudLayout();
+}
+
+/*!
+ * Shows or hides the agent-name panels above the cards in the modern HUD.
+ * The new value is persisted to user.conf.
+ */
+void GameplayMenu::toggleAgentNames() {
+    showAgentNames_ = !showAgentNames_;
+    g_Ctx.setHudNames(showAgentNames_);
+}
+
+/*!
  * Called before the menu is first shown.
  * Place to do some initializing.
  */
 bool GameplayMenu::handleBeforeShow() {
-    // Build the on-screen placement of the eight HUD components and tell the
-    // system the minimum area it must keep visible, so the integer scale is
-    // capped and no component is ever clipped, whatever the window size.
-    hud_layout_ = HudLayout::makeDefault();
-    mm_renderer_.setScreenPosition(hud_layout_.part(HudPart::Minimap).pos);
-    int minWidth = 0, minHeight = 0;
-    hud_layout_.requiredViewport(minWidth, minHeight);
-    g_System.setMinGameViewport(minWidth, minHeight);
-    g_System.setNativeAspectRatio(true);
+    // Build the HUD placement for the configured layout. applyHudLayout() also
+    // declares the minimum viewport and recomputes the game size before placing
+    // the components, so the layout matches the final screen.
+    int mode = g_Ctx.getHudLayout();
+    if (mode < 0 || mode >= static_cast<int>(HudLayoutMode::kCount)) {
+        mode = 0;
+    }
+    hudLayoutMode_ = static_cast<HudLayoutMode>(mode);
+    showAgentNames_ = g_Ctx.isHudNames();
+    applyHudLayout();
 
     mission_ = g_missionCtrl.mission();
     mission_->start(g_gameCtrl.weaponManager());
-    // init selection with every alive agent of the squad
+    // Initialise the selection with only the squad leader (setSquad selects the
+    // first selectable agent); the player picks the rest.
     selection_.setSquad(mission_->getSquad());
     selection_.setMission(mission_);
-    selection_.selectAllAgents(true);
 
     // init menu internal state
     isButtonSelectAllPressed_ = false;
@@ -172,7 +241,30 @@ int GameplayMenu::isMousePositionScrollonY(Point2D point) {
  * @param point the mouse position in game coordinates
  */
 bool GameplayMenu::isPointerOverHud(const Point2D &point) const {
-    return hud_layout_.contains(point);
+    if (hud_layout_.contains(point)) {
+        return true;
+    }
+
+    // The agent-name panels are extra HUD elements only present in the modern
+    // layout; treat them as HUD so they don't trigger edge panning either.
+    if (hudLayoutMode_ == HudLayoutMode::kModern && showAgentNames_) {
+        for (size_t a = 0; a < fs_knl::Squad::kMaxSlot; ++a) {
+            Point2D pos, size;
+            agentNamePanelRect(a, pos, size);
+            if (point.x >= pos.x && point.x < pos.x + size.x &&
+                point.y >= pos.y && point.y < pos.y + size.y) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+void GameplayMenu::agentNamePanelRect(size_t slot, Point2D &pos, Point2D &size) const {
+    const HudPartRect &card = hud_layout_.agentSlot(slot);
+    size = {card.size.x, kAgentNamePanelHeight};
+    pos = {card.pos.x, card.pos.y - kAgentNamePanelHeight - kAgentNamePanelGap};
 }
 
 /*!
@@ -279,9 +371,14 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         if (g_System.isKeyDown(fs_eng::kKeyCode_W) || g_System.isKeyDown(fs_eng::kKeyCode_Up))    dy -= 1.f;
         if (g_System.isKeyDown(fs_eng::kKeyCode_S) || g_System.isKeyDown(fs_eng::kKeyCode_Down))  dy += 1.f;
 
-        // Mouse touching a screen edge pans with the same speed and smoothing.
-        dx += static_cast<float>(isMousePositionScrollonX(mousePos));
-        dy += static_cast<float>(isMousePositionScrollonY(mousePos));
+        // Mouse touching a screen edge pans with the same speed and smoothing,
+        // except while the pointer is over a HUD component: clicking a HUD
+        // widget near the edge should not scroll the map. With the HUD hidden
+        // there are no components, so edge panning always applies.
+        if (!isPointerOverHud(mousePos)) {
+            dx += static_cast<float>(isMousePositionScrollonX(mousePos));
+            dy += static_cast<float>(isMousePositionScrollonY(mousePos));
+        }
 
         // Keep the target speed unit-length even if a key and the edge agree.
         dx = std::clamp(dx, -1.f, 1.f);
@@ -362,17 +459,21 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 
 void GameplayMenu::handleRender() {
     map_renderer_.render();
-    // Each HUD component is drawn independently: fill its own rectangle black
-    // first, so the map shows through the margins between components.
-    for (size_t i = 0; i < static_cast<size_t>(HudPart::Count); ++i) {
-        const HudPartRect &r = hud_layout_.part(static_cast<HudPart>(i));
-        g_System.drawFillRect(r.pos, r.size.x, r.size.y, menu_manager_->kMenuColorBlack);
+
+    if (hud_layout_.isVisible()) {
+        // Each HUD component is drawn independently: fill its own rectangle
+        // black first, so the map shows through the spaces between components.
+        for (size_t i = 0; i < static_cast<size_t>(HudPart::Count); ++i) {
+            const HudPartRect &r = hud_layout_.part(static_cast<HudPart>(i));
+            g_System.drawFillRect(r.pos, r.size.x, r.size.y, menu_manager_->kMenuColorBlack);
+        }
+        agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_, hud_layout_);
+        drawSelectAllButton();
+        drawMissionHint();
+        drawWeaponSelectors();
+        mm_renderer_.render(missionPalette_);
+        drawAgentNames();
     }
-    agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_, hud_layout_);
-    drawSelectAllButton();
-    drawMissionHint();
-    drawWeaponSelectors();
-    mm_renderer_.render(missionPalette_);
 
     if (paused_) {
         drawPausePanel();
@@ -670,8 +771,7 @@ bool GameplayMenu::handleMouseWheel([[maybe_unused]] Point2D point, float scroll
 
 /*!
  * @brief Changes the gameplay display scale by delta, clamped to 1x-5x and so
- * that the HUD stays visible. The change is in memory only: user.conf is never
- * rewritten.
+ * that the HUD stays visible. The new value is persisted to user.conf.
  */
 void GameplayMenu::adjustScale(int delta) {
     int current = g_System.getGameScale();
@@ -680,8 +780,10 @@ void GameplayMenu::adjustScale(int delta) {
         return;
     }
     g_Ctx.setScaleFactor(next);
-    // Recompute the viewport and resize the offscreen game texture.
+    // Recompute the viewport and resize the offscreen game texture, then place
+    // the HUD again for the new game size.
     g_System.setNativeAspectRatio(true);
+    rebuildHudLayout();
 }
 
 /*!
@@ -920,14 +1022,25 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     }
 
     // Page Up/Down change the gameplay display scale (1x-5x), capped so the HUD
-    // stays fully visible. The change is kept in memory only: user.conf is
-    // never rewritten.
+    // stays fully visible. The new value is persisted to user.conf.
     if (key.keyCode == fs_eng::kKeyCode_PageUp) {
         adjustScale(1);
         return true;
     }
     if (key.keyCode == fs_eng::kKeyCode_PageDown) {
         adjustScale(-1);
+        return true;
+    }
+
+    // Backspace cycles through the available HUD layouts.
+    if (key.keyCode == fs_eng::kKeyCode_Backspace) {
+        cycleHudLayout();
+        return true;
+    }
+
+    // Insert toggles the agent names above the cards (modern layout only).
+    if (key.keyCode == fs_eng::kKeyCode_Insert) {
+        toggleAgentNames();
         return true;
     }
     if (paused_)
@@ -959,9 +1072,10 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         return true;
     }
 
-    // Handle agent selection by numeric keys. Key 0 cycles between one agent
+    // Handle agent selection by numeric keys. Key 0 (and the physical
+    // top-left key, whatever it prints on the layout) cycles between one agent
     // selection and all 4 agents.
-    if (key.keyCode == fs_eng::kKeyCode_0) {
+    if (key.keyCode == fs_eng::kKeyCode_0 || key.keyCode == fs_eng::kKeyCode_Grave) {
         // This code is exactly the same as for clicking on "group-button"
         // as you can see above.
         selectAllAgents();
@@ -1009,15 +1123,53 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 }
 
 void GameplayMenu::drawSelectAllButton() {
-    // Two 64x10 sprites drawn side by side inside the SelectAll component rect.
-    const Point2D &pos = hud_layout_.part(HudPart::SelectAll).pos;
-    if(isButtonSelectAllPressed_) {
-        g_SpriteMgr.drawSprite(1792, pos);
-        g_SpriteMgr.drawSprite(1793, {pos.x + 64, pos.y});
-    } else {
-        g_SpriteMgr.drawSprite(1796, pos);
-        g_SpriteMgr.drawSprite(1797, {pos.x + 64, pos.y});
+    // The two 64x10 sprites form one native 128px bar with a single centred
+    // marking. The modern layout widens the component to span the whole agent
+    // row: keep the native bar centred (so the marking keeps its proportions)
+    // and extend the dithered background on both sides by tiling a marking-free
+    // column slice of the sprites.
+    const HudPartRect &r = hud_layout_.part(HudPart::SelectAll);
+    const int leftSprite = isButtonSelectAllPressed_ ? 1792 : 1796;
+    const int rightSprite = isButtonSelectAllPressed_ ? 1793 : 1797;
+
+    constexpr int kPatternWidth = 128; // native width of the two sprites
+    if (r.size.x <= kPatternWidth) {
+        const int halfWidth = r.size.x / 2;
+        g_SpriteMgr.drawSpriteScaled(leftSprite, halfWidth, r.size.y, r.pos);
+        g_SpriteMgr.drawSpriteScaled(rightSprite, halfWidth, r.size.y,
+                {r.pos.x + halfWidth, r.pos.y});
+        return;
     }
+
+    const int centerX = r.pos.x + (r.size.x - kPatternWidth) / 2;
+    // The bar background is a diagonal dither with a period of 5px. Tile a full
+    // period (starting past the sprite's end-border columns) so the pattern
+    // continues seamlessly.
+    constexpr int kPeriod = 5;
+    // Width of the native bar's decorative end borders. They belong at the ends
+    // of the wide bar, not in its middle, so the inner region is drawn without
+    // them and the dithered extensions tile over where they would have been.
+    constexpr int kBorder = 4;
+
+    auto tileBackground = [&](int sprite, int srcStart, int startX, int endX) {
+        for (int x = startX; x < endX; ) {
+            const int w = std::min(kPeriod, endX - x);
+            g_SpriteMgr.drawSpriteSubRect(sprite, srcStart, 0, w, r.size.y,
+                    {x, r.pos.y}, w, r.size.y);
+            x += w;
+        }
+    };
+
+    // Extend the dithered background over the whole bar first.
+    tileBackground(leftSprite, 6, r.pos.x, centerX + kBorder);
+    tileBackground(rightSprite, 20, centerX + kPatternWidth - kBorder, r.pos.x + r.size.x);
+
+    // Then draw the native bar's inner region (its two 64px halves minus the
+    // end borders), so the single marking stays centred with native proportions.
+    g_SpriteMgr.drawSpriteSubRect(leftSprite, kBorder, 0, 64 - kBorder, r.size.y,
+            {centerX + kBorder, r.pos.y}, 64 - kBorder, r.size.y);
+    g_SpriteMgr.drawSpriteSubRect(rightSprite, 0, 0, 64 - kBorder, r.size.y,
+            {centerX + 64, r.pos.y}, 64 - kBorder, r.size.y);
 }
 
 /*!
@@ -1206,6 +1358,62 @@ void GameplayMenu::drawWeaponSelectors() {
                 g_SpriteMgr.drawSprite(s, {weaponLeft + 32 * i, weaponTop + j * 32});
             }
 
+    }
+}
+
+/*!
+ * Draws a small name panel above each agent card. Only shown in the modern
+ * layout when the user enabled them (Insert / hud_names), where the four cards
+ * sit in a row with free space above them.
+ */
+void GameplayMenu::drawAgentNames() {
+    if (hudLayoutMode_ != HudLayoutMode::kModern || !showAgentNames_) {
+        return;
+    }
+
+    fs_eng::PanelFont *panelFont = menu_manager_->fonts().panelFont();
+    if (panelFont == nullptr || !panelFont->loaded()) {
+        return;
+    }
+
+    for (size_t a = 0; a < fs_knl::Squad::kMaxSlot; ++a) {
+        fs_knl::Agent *pAgent = g_agentMgr.squadMember(a);
+        if (pAgent == nullptr) {
+            continue;
+        }
+
+        Point2D panelPos, panelSize;
+        agentNamePanelRect(a, panelPos, panelSize);
+
+        // Fill the panel first: the banner sprite's text window is transparent,
+        // so without this the map shows through the bottom of the panel.
+        g_System.drawFillRect(panelPos, panelSize.x, panelSize.y,
+                missionPalette_[fs_eng::kPaletteGameColorBlack]);
+        // Same graphic as the status panel: grey dotting and bottom lines.
+        g_SpriteMgr.drawSpritePart(1798, 0, panelSize.y, panelPos);
+
+        // The leader's name flashes yellow, in sync with the blinking leader
+        // marker on the map (same animation frame / phase).
+        bool yellow = false;
+        if (selection_.getLeaderSlot() == a) {
+            fs_knl::SFXObject *pMarker = mission_->sfxObjects(4 + a);
+            if (pMarker != nullptr) {
+                const uint8_t last = g_SpriteMgr.lastFrame(pMarker->currentAnimationBase());
+                yellow = pMarker->currentAnimationFrame() > last / 2;
+            }
+        }
+
+        // Orange name, centred. Names too long for the panel are shortened and
+        // ended with a single dot (e.g. ROBERTSON -> ROBERTS.).
+        std::string name = pAgent->getName();
+        if (name.size() > 8) {
+            name = name.substr(0, name.size() - 2) + ".";
+        }
+        int textWidth = panelFont->textWidth(name);
+        int textX = panelPos.x + (panelSize.x - textWidth) / 2;
+        panelFont->drawText(textX, panelPos.y, name,
+                missionPalette_[yellow ? fs_eng::kPaletteGameColorYellow
+                                       : fs_eng::kPaletteGameColorLightRed]);
     }
 }
 

@@ -25,6 +25,13 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
 
 ## Controls
 
+### Main menu
+ * F1: configure company.
+ * F2: begin mission.
+ * F3: load and save game.
+ * F4: restart game.
+ * F5: quit to DOS.
+
 ### World map
  * Left / Right : Move the mission selector on the map screen.
  * Up / Down : Increase / decrease the tax rate of the selected country by 1%.
@@ -40,13 +47,17 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * 1 - 4: select the corresponding agent. Press the same key again quickly to
    center the view on that agent; hold Control to add/remove the agent from the
    current selection.
- * 0: select all agents, or only the leader.
+ * 0 (or the top-left key):
+   select all agents, or only the leader.
  * Arrow keys or W A S D: scroll the map.
  * Hold Tab (or the middle mouse button) and move the mouse: pan the view.
  * Mouse wheel: raise or lower the Adrenaline, Perception and Intelligence
    levels of all selected agents.
  * Page Up / Page Down: increase or decrease the display scale (1x-5x, capped
    so the in-game HUD stays fully visible).
+ * Backspace: cycle the in-game HUD layout.
+ * Insert: show/hide the agent names above the agent cards in the modern HUD
+   layout.
  * P: pause the game.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
@@ -97,6 +108,8 @@ The file is created on first run.
 | --- | --- | --- | --- |
 | `fullscreen` | bool | `true` | Run in fullscreen mode. |
 | `scale_factor` | int | `0` | Forced integer pixel scale; `0` picks a factor from the screen resolution. |
+| `hud_layout` | int `0`–`2` | `0` | In-game HUD layout: `0` = modern, `1` = classic, `2` = hidden. |
+| `hud_names` | bool | `false` | Show the agent names above the cards in the modern HUD layout. Toggled with Insert in game. |
 | `language` | `en`, `fr`, `it`, `de`, `es` | `en` | UI language. |
 | `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
 | `sound_volume` | int 0–128 | `100` | Sound/music volume. |
@@ -149,7 +162,8 @@ cmake --build build --target all -j 6
 ## Wild ideas
 * American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
-* Modern HUD layouts that can be cycled with F12 in game. Bottom corners HUD layout.
+* Modern HUD layouts that can be cycled with Backspace in game. Bottom corners HUD layout. DONE
+* Display agents names in HUD. DONE
 * Interpolate the animations of agents, NPCs, cars etc. Smoother animations without affecting game speed.
 * Touch pad two finger panning.
 * Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
@@ -158,4 +172,4 @@ cmake --build build --target all -j 6
 * WASD for agent walking instead of panning?
 * Make the map/scanner click to expand, to view a much larger chunk of the map.
 * Excessive burning effects feature. Much longer burn time and larger fires than the original, on for example cars.
-* 
+* Right mouse button pan if no object hovered over. Click detection to prevent accidental pan.

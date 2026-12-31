@@ -47,6 +47,9 @@ public:
     virtual bool loadTextureFromSurface() = 0;
     //! Renders a rectangle from the current texture to the current renderer
     virtual void render(Point2D src, Point2D dst, int width, int height) = 0;
+    //! Renders a sub-rectangle of the texture scaled to an independent destination size
+    virtual void renderScaled(Point2D src, Point2D dst, int srcWidth, int srcHeight,
+            int dstWidth, int dstHeight) = 0;
     //! Renders a portion of the current texture to the destination with a given ration
     virtual void renderStretch(Point2D src, Point2D dst, int width, int height, int ratio) = 0;
     //! Renders a portion of the current texture to the destination with a given ration and horizontal flip

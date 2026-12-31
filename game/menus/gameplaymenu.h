@@ -67,7 +67,7 @@ protected:
     //! Adjusts all three IPA levels of every selected agent up/down by delta percent
     void adjustSelectionIPA(int delta);
     //! Changes the display scale (1x-5x, clamped so the HUD stays visible).
-    //! In memory only, not saved to user.conf.
+    //! The new value is saved to user.conf.
     void adjustScale(int delta);
     //! Handles the user's click on the map
     void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button);
@@ -106,6 +106,8 @@ protected:
     void updateCursorFromTarget(const Point2D &point);
     //! Returns true when the point (game coordinates) is over the in-game HUD
     bool isPointerOverHud(const Point2D &point) const;
+    //! Fills pos/size with the agent-name panel rect above the given card
+    void agentNamePanelRect(size_t slot, Point2D &pos, Point2D &size) const;
     ///@}
 
     /**
@@ -117,6 +119,8 @@ protected:
     void drawMissionHint();
     void drawWeaponSelectors();
     void drawPausePanel();
+    //! Draws the agent-name panels above the cards (modern layout only)
+    void drawAgentNames();
     ///@}
     
     //! Return the value to scroll if mouse is close to border
@@ -125,6 +129,16 @@ protected:
     int isMousePositionScrollonY(Point2D point);
     //! Initialize MapRenderer and MinimapRenderer
     void initRenderers();
+    //! Declares the minimum viewport (from the classic layout, so the scale is
+    //! independent of the active layout) and rebuilds the active HUD layout.
+    void applyHudLayout();
+    //! Rebuilds the active HUD layout for the current game size (no viewport change).
+    void rebuildHudLayout();
+    //! Advances to the next HUD layout (bound to Backspace).
+    void cycleHudLayout();
+    //! Toggles the agent names shown above the cards in the modern HUD
+    //! (bound to Insert). The choice is persisted to user.conf.
+    void toggleAgentNames();
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
     //! Selects/deselects all agents
@@ -151,6 +165,10 @@ protected:
     static const uint32_t kPanicModeWindowMs;
     //! Maximum time in millisecond to detect a double press on a key
     static const uint32_t kDoublePressMs;
+    //! Height of the agent-name panel drawn above each card in the modern layout
+    static const int kAgentNamePanelHeight;
+    //! Vertical gap between the agent-name panel and the card below it
+    static const int kAgentNamePanelGap;
 
     uint32_t tick_count_;
     /*! Accumulator of real elapsed time not yet consumed by fixed simulation steps. */
@@ -199,6 +217,11 @@ protected:
     MapRenderer map_renderer_;
     /*! On-screen placement of the eight independent HUD components.*/
     HudLayout hud_layout_;
+    /*! Active HUD layout, cycled with Backspace.*/
+    HudLayoutMode hudLayoutMode_ = HudLayoutMode::kModern;
+    /*! True when the agent-name panels are drawn above the cards in the
+     *  modern HUD. Toggled with Insert, persisted in user.conf.*/
+    bool showAgentNames_ = false;
     /*! This renderer is in charge of drawing the minimap.*/
     GamePlayMinimapRenderer mm_renderer_;
     /*! This renderer is in charge of drawing the IPA meters.*/

@@ -145,7 +145,7 @@ protected:
                          int hotspotX, int hotspotY, int scale);
 
     //! Sets the key arguments with some key codes
-    void fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut);
+    void fillKeyEvent(SDL_Keycode keyCode, SDL_Scancode scancode, int keyMods, FS_Event &evtOut);
     //! Compute the centered 4:3 integer-scaled destination rect for the game texture
     void calculateGameViewport();
     //! (Re)create the offscreen game texture at 640 x gameHeight_

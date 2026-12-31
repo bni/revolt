@@ -36,6 +36,15 @@ public:
     void handleAction(const ActionDesc &action) override;
 
 protected:
+    //! Handles the F1-F5 shortcuts shown next to the menu options.
+    bool handleUnMappedKey(fs_eng::FS_Key key) override;
+
+    /*! Id of the configure button.*/
+    int confButId_;
+    /*! Id of the begin mission button.*/
+    int beginButId_;
+    /*! Id of the load/save button.*/
+    int loadSaveButId_;
     /*! Id of the reset button.*/
     int resetButId_;
     /*! Id of the quit button.*/

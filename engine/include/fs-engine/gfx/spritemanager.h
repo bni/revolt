@@ -90,6 +90,19 @@ public:
     bool drawSpritePart(int spriteNum, int rowOffset, int partHeight, int x, int y,
             bool flipped = false);
 
+    /*!
+     * Draw a whole sprite scaled to an independent destination size. Used to
+     * stretch a repeating sprite (e.g. the select-all bar) to a wider component.
+     */
+    bool drawSpriteScaled(int spriteNum, int dstWidth, int dstHeight, int x, int y);
+
+    /*!
+     * Draw a sub-rectangle of a sprite scaled to an independent destination
+     * rectangle. Used to tile a background slice of a sprite.
+     */
+    bool drawSpriteSubRect(int spriteNum, int srcX, int srcY, int srcWidth, int srcHeight,
+            int dstX, int dstY, int dstWidth, int dstHeight);
+
 protected:
     
     //! Load sprites from the given files

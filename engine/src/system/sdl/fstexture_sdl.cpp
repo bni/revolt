@@ -110,6 +110,14 @@ void FSTextureSDL::render(Point2D src, Point2D dst, int width, int height) {
     SDL_RenderTexture( pRenderer_, pTexture_, &tileQuad, &renderQuad );
 }
 
+void FSTextureSDL::renderScaled(Point2D src, Point2D dst, int srcWidth, int srcHeight,
+        int dstWidth, int dstHeight) {
+    //Set rendering space and render to screen
+    SDL_FRect renderQuad = toFRect(dst.x, dst.y, dstWidth, dstHeight);
+    SDL_FRect tileQuad = toFRect(src.x, src.y, srcWidth, srcHeight);
+    SDL_RenderTexture( pRenderer_, pTexture_, &tileQuad, &renderQuad );
+}
+
 void FSTextureSDL::renderStretch(Point2D src, Point2D dst, int width, int height, int ratio) {
     //Set rendering space and render to screen
     SDL_FRect renderQuad = toFRect(dst.x, dst.y, width * ratio, height * ratio);

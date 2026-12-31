@@ -40,6 +40,20 @@ enum class HudPart {
 };
 
 /*!
+ * The HUD layouts the player can cycle through with Backspace.
+ */
+enum class HudLayoutMode {
+    //! Modern layout: minimap/status along the bottom-left, agents in a single
+    //! row in the bottom-right corner with the inventory to their left.
+    kModern = 0,
+    //! Classic layout: the whole HUD flush in the top-left corner.
+    kClassic,
+    //! Nothing is drawn.
+    kHidden,
+    kCount
+};
+
+/*!
  * Position (top-left corner) and size of a single HUD component, in game
  * coordinates.
  */
@@ -59,8 +73,8 @@ struct HudPartRect {
  * moved independently. A layout is just a table of rectangles: the drawing
  * and hit-testing code look up positions here instead of hard-coding them.
  *
- * Layouts are pure data, so a future F12 handler can simply cycle between
- * several pre-built layouts (top-left, top-right, bottom-left, ...).
+ * Layouts are pure data, so the Backspace handler simply cycles between several
+ * pre-built layouts (modern, classic, hidden).
  */
 class HudLayout {
 public:
@@ -90,11 +104,23 @@ public:
     static constexpr int kMinimapSize = 128;
 
     /*!
-     * Builds the default layout: anchored to the top-left corner, every part
-     * inset kMargin from the screen edges and separated from its neighbours by
-     * kMargin.
+     * Builds the classic layout: the whole HUD flush in the top-left corner.
      */
-    static HudLayout makeDefault();
+    static HudLayout makeClassic();
+
+    /*!
+     * Builds the modern layout: the minimap sits in the bottom-left corner
+     * with the status bar above it, and the four agent slots form a single row
+     * in the bottom-right corner with the select-all bar (spanning the row)
+     * below them and the inventory just to the row's left.
+     */
+    static HudLayout makeModern(int screenWidth, int screenHeight);
+
+    //! Builds an empty layout: nothing is drawn.
+    static HudLayout makeHidden();
+
+    //! False when the HUD must not be drawn (hidden layout).
+    bool isVisible() const { return visible_; }
 
     //! Rectangle of the given component.
     const HudPartRect &part(HudPart p) const {
@@ -126,6 +152,8 @@ private:
     }
 
     HudPartRect parts_[static_cast<size_t>(HudPart::Count)] {};
+    //! False for the hidden layout.
+    bool visible_ = true;
 };
 
 #endif // MENUS_HUDLAYOUT_H

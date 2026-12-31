@@ -43,7 +43,7 @@
  * Every component is kMargin away from the screen edge and kComponentGap
  * away from its neighbours.
  */
-HudLayout HudLayout::makeDefault() {
+HudLayout HudLayout::makeClassic() {
     HudLayout layout;
 
     const int leftColumn = kMargin;
@@ -76,6 +76,48 @@ HudLayout HudLayout::makeDefault() {
     layout.mutablePart(HudPart::Minimap) = {{leftColumn, y},
                                             {kMinimapSize, kMinimapSize}};
 
+    return layout;
+}
+
+HudLayout HudLayout::makeModern(int screenWidth, int screenHeight) {
+    HudLayout layout;
+
+    // --- Bottom-left: minimap, with the status bar directly above it.
+    const int minimapX = kMargin;
+    const int minimapY = screenHeight - kMargin - kMinimapSize;
+    layout.mutablePart(HudPart::Minimap) = {{minimapX, minimapY},
+                                            {kMinimapSize, kMinimapSize}};
+    layout.mutablePart(HudPart::StatusBar) = {{minimapX,
+                                               minimapY - kComponentGap - kStatusBarHeight},
+                                              {kPanelWidth, kStatusBarHeight}};
+
+    // --- Bottom-right cluster: the four agent slots in a single row, with the
+    //     select-all bar (widened to span the row) directly below them, and the
+    //     inventory just to the row's left.
+    const int rowWidth = 4 * kAgentSlotWidth;
+    const int rowX = screenWidth - kMargin - rowWidth;
+    const int selectAllY = screenHeight - kMargin - kSelectAllHeight;
+    const int rowY = selectAllY - kComponentGap - kAgentSlotHeight;
+
+    layout.mutablePart(HudPart::SelectAll) = {{rowX, selectAllY},
+                                              {rowWidth, kSelectAllHeight}};
+
+    for (int i = 0; i < 4; ++i) {
+        layout.mutablePart(static_cast<HudPart>(static_cast<int>(HudPart::AgentSlot1) + i)) =
+            {{rowX + i * kAgentSlotWidth, rowY}, {kAgentSlotWidth, kAgentSlotHeight}};
+    }
+
+    const int inventoryX = rowX - kComponentGap - kPanelWidth;
+    const int inventoryY = screenHeight - kMargin - kInventoryHeight;
+    layout.mutablePart(HudPart::Inventory) = {{inventoryX, inventoryY},
+                                              {kPanelWidth, kInventoryHeight}};
+
+    return layout;
+}
+
+HudLayout HudLayout::makeHidden() {
+    HudLayout layout;
+    layout.visible_ = false;
     return layout;
 }
 

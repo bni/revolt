@@ -36,6 +36,8 @@ public:
     ~FSTextureSDL();
 
     void render(Point2D src, Point2D dst, int width, int height) override;
+    void renderScaled(Point2D src, Point2D dst, int srcWidth, int srcHeight,
+            int dstWidth, int dstHeight) override;
     void renderStretch(Point2D src, Point2D dst, int width, int height, int ratio) override;
     void renderFullTextureStrech(int width, int height) override;
     //! @copydoc FSTexture::renderExtended()

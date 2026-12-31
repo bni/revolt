@@ -302,4 +302,32 @@ bool SpriteManager::drawSpritePart(int spriteNum, int rowOffset, int partHeight,
     return true;
 }
 
+bool SpriteManager::drawSpriteScaled(int spriteNum, int dstWidth, int dstHeight, int x, int y) {
+    Sprite *pSprite = sprite(spriteNum);
+    if (pSprite == nullptr) {
+        return false;
+    }
+
+    spritesetTexture_->renderScaled(pSprite->textureLocation(), {x, y},
+            pSprite->width(), pSprite->height(), dstWidth, dstHeight);
+
+    return true;
+}
+
+bool SpriteManager::drawSpriteSubRect(int spriteNum, int srcX, int srcY, int srcWidth, int srcHeight,
+        int dstX, int dstY, int dstWidth, int dstHeight) {
+    Sprite *pSprite = sprite(spriteNum);
+    if (pSprite == nullptr || srcX < 0 || srcY < 0 || srcWidth <= 0 || srcHeight <= 0 ||
+        srcX + srcWidth > pSprite->width() || srcY + srcHeight > pSprite->height()) {
+        return false;
+    }
+
+    Point2D loc = pSprite->textureLocation();
+    loc.x += srcX;
+    loc.y += srcY;
+    spritesetTexture_->renderScaled(loc, {dstX, dstY}, srcWidth, srcHeight, dstWidth, dstHeight);
+
+    return true;
+}
+
 }

@@ -475,10 +475,30 @@ bool SystemSDL::resetViewport() {
  * a not printable key) returns the corresponding entry in the KeyFunc enumeration.
  * \returns If key code is not a function key, returns KEY_UNKNOWN.
  */
-void SystemSDL::fillKeyEvent(SDL_Keycode keyCode, int keyMods, FS_Event &evtOut) {
+void SystemSDL::fillKeyEvent(SDL_Keycode keyCode, SDL_Scancode scancode, int keyMods, FS_Event &evtOut) {
     evtOut.type = EVT_KEY_DOWN;
     FS_Key key;
     key.keyCode = kKeyCode_Unknown;
+    // The physical top-left key is matched by scancode: its character depends on
+    // the keyboard layout (`, ~, §, ±, ^, ², º, \, ...) so the layout-dependent
+    // keycode cannot identify it reliably (and some layouts make it a dead key).
+    if (scancode == SDL_SCANCODE_GRAVE) {
+        key.keyCode = kKeyCode_Grave;
+        evtOut.key.key = key;
+        evtOut.key.keyMods = keyMods;
+        return;
+    }
+    // Function keys are matched by scancode as well: the OS can remap their
+    // keycode (macOS reports the top row as media keys unless Fn is held), while
+    // the physical scancode stays F1..F12. This keeps F1-F8 (inventory
+    // selection) and the other function-key shortcuts reliable on every
+    // platform and keyboard layout.
+    if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12) {
+        key.keyCode = static_cast<FS_KeyCode>(kKeyCode_F1 + (scancode - SDL_SCANCODE_F1));
+        evtOut.key.key = key;
+        evtOut.key.keyMods = keyMods;
+        return;
+    }
     switch(keyCode) {
         case SDLK_ESCAPE: key.keyCode = kKeyCode_Escape; break;
         case SDLK_BACKSPACE: key.keyCode = kKeyCode_Backspace;break;
@@ -579,7 +599,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                     // We pass the event only if it's not a allowed modifier key
                     // Plus, the application receives event only when key is pressed
                     // not released.
-                    fillKeyEvent(evtIn.key.key, keyModState_, evtOut);
+                    fillKeyEvent(evtIn.key.key, evtIn.key.scancode, keyModState_, evtOut);
                     break;
                 } // end switch
             } // end case SDL_EVENT_KEY_DOWN
@@ -616,7 +636,7 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
                     keyModState_ = keyModState_ & ~KMD_LALT;
                     break;
                 default:
-                    fillKeyEvent(evtIn.key.key, keyModState_, evtOut);
+                    fillKeyEvent(evtIn.key.key, evtIn.key.scancode, keyModState_, evtOut);
                     evtOut.type = EVT_KEY_UP;
                     break;
             }

@@ -41,6 +41,8 @@ AppContext::AppContext() {
     language_ = nullptr;
     soundVolume_ = 0;
     scaleFactor_ = 0;
+    hudLayout_ = 0;
+    hudNames_ = false;
 }
 
 AppContext::~AppContext() {
@@ -91,6 +93,8 @@ void AppContext::readOrCreateUserConf() {
     playIntro_ = userConf_.read("play_intro", true);
     soundVolume_ = userConf_.read("sound_volume", 100);
     scaleFactor_ = userConf_.read("scale_factor", 0);
+    hudLayout_ = userConf_.read("hud_layout", 0);
+    hudNames_ = userConf_.read("hud_names", false);
     // Language is an ISO 639-1 code (en/fr/it/de/es). It falls back to
     // English; malformed values are handled by readLanguage().
     std::string language = userConf_.read("language", std::string("en"));
@@ -115,6 +119,8 @@ void AppContext::readOrCreateUserConf() {
         userConf_.add("cheat_codes", std::string());
         userConf_.add("sound_volume", soundVolume_);
         userConf_.add("scale_factor", scaleFactor_);
+        userConf_.add("hud_layout", hudLayout_);
+        userConf_.add("hud_names", hudNames_);
 
         if (!saveUserConf()) {
             throw InitializationFailedException(std::format("Failed to write user configuration file: {}", userConfFullpath.string()));
@@ -258,6 +264,45 @@ void AppContext::updateSoundVolume(int volume) {
     }
     LOG(Log::k_FLG_IO, "AppContext", "updateSoundVolume", ("Updating sound volume to %d in %s", volume, userConfPath_.string().c_str()))
     userConf_.add("sound_volume", volume);
+    saveUserConf();
+}
+
+/*!
+ * Update the scale_factor parameter in the config file and remember it.
+ * @param scale forced integer scale factor (>= 0; 0 = auto-calculate)
+ */
+void AppContext::setScaleFactor(int scale) {
+    if (scale < 0) {
+        return;
+    }
+    LOG(Log::k_FLG_IO, "AppContext", "setScaleFactor", ("Updating scale_factor to %d in %s", scale, userConfPath_.string().c_str()))
+    scaleFactor_ = scale;
+    userConf_.add("scale_factor", scale);
+    saveUserConf();
+}
+
+/*!
+ * Update the hud_layout parameter in the config file and remember it.
+ * @param layout 0 = default HUD, 1 = modern HUD, 2 = hidden
+ */
+void AppContext::setHudLayout(int layout) {
+    if (layout < 0) {
+        return;
+    }
+    LOG(Log::k_FLG_IO, "AppContext", "setHudLayout", ("Updating hud_layout to %d in %s", layout, userConfPath_.string().c_str()))
+    hudLayout_ = layout;
+    userConf_.add("hud_layout", layout);
+    saveUserConf();
+}
+
+/*!
+ * Update the hud_names parameter in the config file and remember it.
+ * @param show true to show the agent names in the modern HUD layout
+ */
+void AppContext::setHudNames(bool show) {
+    LOG(Log::k_FLG_IO, "AppContext", "setHudNames", ("Updating hud_names to %d in %s", show ? 1 : 0, userConfPath_.string().c_str()))
+    hudNames_ = show;
+    userConf_.add("hud_names", show);
     saveUserConf();
 }
 

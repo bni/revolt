@@ -38,9 +38,9 @@ MainMenu::MainMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuIdMain, 
     cursorOnShow_ = kMenuCursor;
     addStatic(0, 40, fs_eng::kScreenWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
 
-    addOption(208, 130, 300, 25, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
-    addOption(208, 164, 300, 25, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
-    addOption(208, 198, 300, 25, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
+    confButId_ = addOption(208, 130, 300, 25, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
+    beginButId_ = addOption(208, 164, 300, 25, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
+    loadSaveButId_ = addOption(208, 198, 300, 25, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
     resetButId_ = addOption(208, 232, 300, 25, "#MAIN_RESET", FontManager::SIZE_3, fs_game_menus::kMenuIdMain, true, false);
     quitButId_ = addOption(208, 266, 300, 25, "#MAIN_QUIT", FontManager::SIZE_3, kMenuIdNoMenu, true, false);
 }
@@ -51,4 +51,27 @@ void MainMenu::handleAction(const ActionDesc &action)
         g_gameCtrl.reset();
     if (action.id == quitButId_)
         menu_manager_->gotoMenu(kMenuIdLogout);
+}
+
+/*!
+ * The main menu options are drawn with an F-key shortcut (F1..F5). Activate
+ * the matching option when one of those keys is pressed.
+ */
+bool MainMenu::handleUnMappedKey(fs_eng::FS_Key key)
+{
+    int optId = -1;
+    switch (key.keyCode) {
+        case fs_eng::kKeyCode_F1: optId = confButId_; break;
+        case fs_eng::kKeyCode_F2: optId = beginButId_; break;
+        case fs_eng::kKeyCode_F3: optId = loadSaveButId_; break;
+        case fs_eng::kKeyCode_F4: optId = resetButId_; break;
+        case fs_eng::kKeyCode_F5: optId = quitButId_; break;
+        default: return false;
+    }
+
+    fs_eng::Option *pOption = getOption(optId);
+    if (pOption != nullptr && pOption->isVisible() && pOption->isWidgetEnabled()) {
+        pOption->executeAction();
+    }
+    return true;
 }

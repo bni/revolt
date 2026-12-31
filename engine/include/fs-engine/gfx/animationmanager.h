@@ -89,6 +89,11 @@ public:
     void drawSprite(int spriteId, const Point2D &screenPos);
     //! Draw a horizontal slice of a sprite (rows [rowOffset, rowOffset+partHeight))
     void drawSpritePart(int spriteId, int rowOffset, int partHeight, const Point2D &screenPos);
+    //! Draw a whole sprite scaled to an independent destination size
+    void drawSpriteScaled(int spriteId, int dstWidth, int dstHeight, const Point2D &screenPos);
+    //! Draw a sub-rectangle of a sprite scaled to a destination rectangle
+    void drawSpriteSubRect(int spriteId, int srcX, int srcY, int srcWidth, int srcHeight,
+            const Point2D &dstPos, int dstWidth, int dstHeight);
     //! Draw a frame for a given animation
     bool drawFrame(uint16_t animId, int frameId, const Point2D &screenPos);
     //! Return true if the frameId is the last frame for given animation
