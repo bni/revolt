@@ -196,7 +196,7 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
         darkWidget_ = peer->menuSprites().sprite(darkWidgetId);
         lightWidget_ = peer->menuSprites().sprite(lightWidgetId);
         // there's a small pad between heading widget ant text
-        text_.setLocation(text_.getX() + darkWidget_->width() * 2 + 8, text_.getY());
+        text_.setLocation(text_.getX() + darkWidget_->width() + 4, text_.getY());
     }
 }
 
@@ -212,9 +212,9 @@ void Option::draw() {
     int x = x_;
 
     if (text_.isHighlighted() && lightWidget_ != nullptr) {
-        getPeer()->menuSprites().drawSprite(lightWidget_->id(), x, y_, false, true);
+        getPeer()->menuSprites().drawSprite(lightWidget_->id(), x, y_, false);
     } else if (darkWidget_ != nullptr) {
-        getPeer()->menuSprites().drawSprite(darkWidget_->id(), x, y_, false, true);
+        getPeer()->menuSprites().drawSprite(darkWidget_->id(), x, y_, false);
     }
 
     text_.draw();
@@ -333,7 +333,7 @@ void ListBox::draw() {
     int i=0;
     for (auto it = labels_.begin();
          it != labels_.end(); ++it, i++) {
-             pFont_->drawText(getX(), getY() + i * 12, *it, focusedLine_ == i);
+             pFont_->drawText(getX(), getY() + i * 6, *it, focusedLine_ == i);
     }
 }
 
@@ -341,7 +341,7 @@ void ListBox::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t state) 
 
     if (pModel_) {
         // Gets the line pointed by the mouse
-        unsigned int i = (point.y - getY()) / 12;
+        unsigned int i = (point.y - getY()) / 6;
         if (i < pModel_->size()) {
             if (pModel_->getElement(i)) {
                 // If line contains something, highlight it
@@ -375,7 +375,7 @@ void ListBox::handleFocusLost() {
     focusedLine_ = -1;
 }
 
-const int TeamListBox::LINE_OFFSET = 20;
+const int TeamListBox::LINE_OFFSET = 10;
 
 TeamListBox::TeamListBox(Menu *peer, int x, int y, int width, int height, MenuFont *pFont, bool visible) :
         ListBox(peer, x, y, width, height, pFont, visible) {
@@ -383,7 +383,7 @@ TeamListBox::TeamListBox(Menu *peer, int x, int y, int width, int height, MenuFo
     lUnderline_ = pFont_->textWidth(pTitle_->getText());
     xUnderline_ = (x + x + width) / 2  - lUnderline_ / 2;
     yUnderline_ = y + pFont_->textHeight();
-    yOrigin_ = yUnderline_ + 2;
+    yOrigin_ = yUnderline_ + 1;
     for (int i=0; i<4; i++) {
         squadLines_[i] = i;
     }
@@ -401,7 +401,7 @@ void TeamListBox::draw() {
 
     pTitle_->draw();
     //g_Screen.drawRect(xUnderline_, yUnderline_, lUnderline_, 2, 252);
-    g_System.drawFillRect({xUnderline_, yUnderline_}, lUnderline_, 2, getPeer()->getMenuManager()->kMenuColorLightGreen);
+    g_System.drawFillRect({xUnderline_, yUnderline_}, lUnderline_, 1, getPeer()->getMenuManager()->kMenuColorLightGreen);
 
     int i=0;
     for (auto it = labels_.begin();
@@ -411,13 +411,13 @@ void TeamListBox::draw() {
                      if (squadLines_[ln] ==  i) {
                         char tmp[5];
                         snprintf(tmp, sizeof(tmp), "%d", ln+1);
-                        pFont_->drawText(getX(), yOrigin_ + i * 12, tmp, focusedLine_ == i);
+                        pFont_->drawText(getX(), yOrigin_ + i * 6, tmp, focusedLine_ == i);
                         break;
                      }
                  }
-                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 12, *it, focusedLine_ == i);
+                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 6, *it, focusedLine_ == i);
              } else {
-                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 12, emptyLbl_, focusedLine_ == i);
+                 pFont_->drawText(getX() + LINE_OFFSET, yOrigin_ + i * 6, emptyLbl_, focusedLine_ == i);
              }
     }
 }
@@ -426,7 +426,7 @@ void TeamListBox::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t sta
 
     if (pModel_) {
         // Gets the line pointed by the mouse
-        int i = (point.y - yOrigin_) / 12;
+        int i = (point.y - yOrigin_) / 6;
         if (i >= 0 && i < (int) pModel_->size()) {
             if (pModel_->getElement(i)) {
                 // If line contains something, highlight it
@@ -465,7 +465,7 @@ TextField::TextField(Menu *peer, int x, int y, int width, int height,
     text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2 + 1);
     isDisplayEmpty_ = displayEmpty;
     caretPosition_ = 0;
-    caretScreenPos_.y = text_.getY() + text_.getFont()->textHeight(true);
+    caretScreenPos_.y = text_.getY() + text_.getFont()->textHeight();
     getPeer()->getMenuManager()->getColorFromMenuPalette(kMenuPaletteColorLightGreen, caretColor_);
     isInEdition_ = false;
     maxSize_ = maxSize;
@@ -683,7 +683,7 @@ void TextField::setText(const char* text) {
 }
 
 void TextField::drawCaret() {
-    int caretLength = 10; // 10 pixels by default
+    int caretLength = 5; // 5 pixels by default
     std::string tmpText;
     std::string::iterator b = text_.getText().begin();
     std::string::iterator e = text_.getText().end();
@@ -719,7 +719,7 @@ void TextField::drawCaret() {
     }
 
     // Draw caret
-    g_System.drawFillRect(caretScreenPos_, caretLength, 2, caretColor_);
+    g_System.drawFillRect(caretScreenPos_, caretLength, 1, caretColor_);
 }
 
 }

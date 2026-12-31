@@ -158,7 +158,7 @@ void MenuManager::initialize(bool loadIntroFont) {
     fonts_.loadFonts(&menuSprites_, menuPalette_, loadIntroFont);
 
     pBackgroundTexture_ = g_System.createTexture();
-    pBackgroundTexture_->createRenderTargetTexture(kScreenWidth, kScreenHeight);
+    pBackgroundTexture_->createRenderTargetTexture(kMenuWidth, kMenuHeight);
 }
 
 /*!
@@ -420,7 +420,7 @@ void MenuManager::copyFromBackground(Point2D pos, int width, int height) {
 void MenuManager::renderMenu() {
     if (current_) {
         if (current_->doNeedBackground()) {
-           pBackgroundTexture_->renderFullTextureStrech(kScreenWidth, kScreenHeight);
+           pBackgroundTexture_->renderFullTextureStrech(kMenuWidth, kMenuHeight);
         }
         current_->render();
     }

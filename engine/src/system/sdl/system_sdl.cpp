@@ -109,6 +109,9 @@ SystemSDL::~SystemSDL() {
         audio_->quit();
     }
 
+    // Release the GPU render state/shader before the renderer and device.
+    shader_.reset();
+
     if (pGameTexture_) {
         SDL_DestroyTexture(pGameTexture_);
         pGameTexture_ = nullptr;
@@ -117,6 +120,11 @@ SystemSDL::~SystemSDL() {
     if (pRenderer_) {
         SDL_DestroyRenderer(pRenderer_);
         pRenderer_ = nullptr;
+    }
+
+    if (pGpuDevice_) {
+        SDL_DestroyGPUDevice(pGpuDevice_);
+        pGpuDevice_ = nullptr;
     }
 
     if (pWindow_) {
@@ -142,11 +150,36 @@ void SystemSDL::initialize(bool fullscreen) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
 
-    pRenderer_ = SDL_CreateRenderer(pWindow_, nullptr);
+    // Prefer the GPU renderer: it is the only one able to run the custom CRT
+    // shader used to present the 320x200 intro/menu screens. We ship Metal
+    // source (macOS) and precompiled SPIR-V (Vulkan on Windows/Linux); SDL
+    // picks a backend supporting one of them. When it cannot be created, fall
+    // back to the regular renderer and the integer/linear scaling presentation.
+    pRenderer_ = nullptr;
+    pGpuDevice_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
+    if (pGpuDevice_ != nullptr) {
+        pRenderer_ = SDL_CreateGPURenderer(pGpuDevice_, pWindow_);
+        if (pRenderer_ == nullptr) {
+            FSERR(Log::k_FLG_GFX, "SystemSDL", "initialize", ("Could not create the GPU renderer, falling back: %s", SDL_GetError()))
+            SDL_DestroyGPUDevice(pGpuDevice_);
+            pGpuDevice_ = nullptr;
+        }
+    }
+    if (pRenderer_ == nullptr) {
+        pRenderer_ = SDL_CreateRenderer(pWindow_, nullptr);
+    }
     if (pRenderer_ == nullptr) {
         throw InitializationFailedException(std::format("Critical error, SDL could not be initialized! SDL Error :  {}", SDL_GetError()));
     }
     SDL_SetRenderVSync(pRenderer_, 1);
+
+    // Initialise the CRT shader. When the renderer is not a GPU renderer (or
+    // the shader is missing) this fails gracefully and the menus are scaled
+    // with the plain integer/linear fallback instead.
+    shader_ = std::make_unique<Shader>();
+    if (!shader_->init(pRenderer_)) {
+        FSINFO(Log::k_FLG_GFX, "SystemSDL", "initialize", ("CRT shader unavailable, using scaled presentation for menus"))
+    }
 
     // initialize the screen to black
     SDL_SetRenderDrawColor(pRenderer_, 0, 0, 0, 255);
@@ -289,14 +322,37 @@ void SystemSDL::updateScreen() {
     }
 
     // Switch to the screen, clear to black (fills letterbox borders), then
-    // blit the game texture stretched to the 4:3 integer-scaled viewport
+    // blit the game texture stretched to the 4:3 viewport.
     SDL_SetRenderTarget(pRenderer_, nullptr);
     SDL_SetRenderDrawColor(pRenderer_, 0, 0, 0, 255);
     SDL_RenderClear(pRenderer_);
     SDL_FRect viewport {
         static_cast<float>(viewportRect_.x), static_cast<float>(viewportRect_.y),
         static_cast<float>(viewportRect_.w), static_cast<float>(viewportRect_.h) };
+
+    // The CRT shader presents the 320x200 intro/menu screens; the in-game
+    // (native aspect) viewport is always drawn without it.
+    const bool useCrtShader = !nativeAspectRatio_ && shader_ && shader_->isAvailable();
+    if (!nativeAspectRatio_) {
+        // The shader does its own filtering, so keep the source crisp for it.
+        // The fallback uses nearest for the integer upscale and linear when the
+        // window is too small for even 1x and the 4:3 rect is scaled to fit.
+        const bool linear = !useCrtShader && menuLinearScale_;
+        SDL_SetTextureScaleMode(pGameTexture_,
+                                linear ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+    }
+    if (useCrtShader) {
+        int winW = 0, winH = 0;
+        SDL_GetWindowSize(pWindow_, &winW, &winH);
+        shader_->setUniforms(viewport, winW, winH);
+        shader_->enable();
+    }
+
     SDL_RenderTexture(pRenderer_, pGameTexture_, nullptr, &viewport);
+
+    if (useCrtShader) {
+        shader_->disable();
+    }
 
     SDL_RenderPresent(pRenderer_);
 
@@ -346,17 +402,49 @@ void SystemSDL::calculateGameViewport() {
         gameHeight_ = winH / n;
         viewportRect_ = {0, 0, n * gameWidth_, n * gameHeight_};
     } else {
-        // Menus: original 320x200 was displayed on a 4:3 CRT, equivalent to
-        // 640x480 in our doubled coordinate space. Stretch 400 source rows to
-        // 480 display rows to replicate the CRT pixel aspect ratio.
-        gameWidth_  = kScreenWidth;
-        gameHeight_ = kScreenHeight;
-        int targetH = kScreenWidth * 3 / 4; // 480
-        int n = std::min(winW / kScreenWidth, winH / targetH);
-        if (n < 1) n = 1;
-        int scaledW = n * kScreenWidth;
-        int scaledH = n * targetH;
-        viewportRect_ = {(winW - scaledW) / 2, (winH - scaledH) / 2, scaledW, scaledH};
+        // Menus/intro: the original 320x200 screens. They were displayed on a
+        // 4:3 monitor, i.e. with a 1:1.2 pixel aspect ratio, so present them
+        // centred in the largest 4:3 area of the window rather than 1:1 in the
+        // upper-left corner. The 4:3 equivalent of 320x200 is 320x240.
+        gameWidth_  = kMenuWidth;
+        gameHeight_ = kMenuHeight;
+
+        const int aspectW = kMenuWidth;              // 320
+        const int aspectH = kMenuWidth * 3 / 4;      // 240 (4:3)
+
+        int outW, outH;
+        const bool shaderAvailable = shader_ && shader_->isAvailable();
+        if (shaderAvailable) {
+            // The CRT shader does its own filtering/scaling, so it can fill
+            // the exact 4:3 area of the window.
+            if (winW * aspectH >= winH * aspectW) {
+                outH = winH;
+                outW = winH * aspectW / aspectH;
+            } else {
+                outW = winW;
+                outH = winW * aspectH / aspectW;
+            }
+            menuLinearScale_ = false;
+        } else {
+            // Fallback: prefer a pixel-perfect integer upscale of the 320x240
+            // (4:3) grid. If even 1x does not fit, use linear scaling instead.
+            const int n = std::min(winW / aspectW, winH / aspectH);
+            if (n >= 1) {
+                outW = aspectW * n;
+                outH = aspectH * n;
+                menuLinearScale_ = false;
+            } else {
+                if (winW * aspectH >= winH * aspectW) {
+                    outH = winH;
+                    outW = winH * aspectW / aspectH;
+                } else {
+                    outW = winW;
+                    outH = winW * aspectH / aspectW;
+                }
+                menuLinearScale_ = true;
+            }
+        }
+        viewportRect_ = {(winW - outW) / 2, (winH - outH) / 2, outW, outH};
     }
 
     viewportWindowWidth_ = winW;
@@ -1102,11 +1190,10 @@ void SystemSDL::setCursorSprite(int atlasX, int atlasY, int width, int height,
 void SystemSDL::useMenuCursor() {
     if (menuCursorRect_.w > 0) {
         // Original green menu arrow (mspr-0 sprite 63), tip at its top-left.
-        // The original draws the menu screens in a 320x200 buffer that is
-        // doubled on screen, so the cursor is doubled here too (as are the
-        // menu sprites and fonts).
+        // Menu screens are drawn in their original 320x200 space, so the
+        // cursor is drawn at 1x like the menu sprites and fonts.
         setCursorSprite(menuCursorRect_.x, menuCursorRect_.y,
-                        menuCursorRect_.w, menuCursorRect_.h, 0, 0, 2);
+                        menuCursorRect_.w, menuCursorRect_.h, 0, 0, 1);
     } else {
         // Fallback: white hpointer arrow, centred like the in-game pointer.
         setCursorSprite(kCursorSpriteWhite * kCursorWidth, 0, kCursorWidth, kCursorWidth,

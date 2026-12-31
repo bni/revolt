@@ -36,13 +36,13 @@ MainMenu::MainMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuIdMain, 
 {
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
-    addStatic(0, 40, fs_eng::kScreenWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 20, fs_eng::kMenuWidth, "#MAIN_TITLE", FontManager::SIZE_4, false);
 
-    confButId_ = addOption(208, 130, 300, 25, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
-    beginButId_ = addOption(208, 164, 300, 25, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
-    loadSaveButId_ = addOption(208, 198, 300, 25, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
-    resetButId_ = addOption(208, 232, 300, 25, "#MAIN_RESET", FontManager::SIZE_3, fs_game_menus::kMenuIdMain, true, false);
-    quitButId_ = addOption(208, 266, 300, 25, "#MAIN_QUIT", FontManager::SIZE_3, kMenuIdNoMenu, true, false);
+    confButId_ = addOption(104, 65, 150, 12, "#MAIN_CONF", FontManager::SIZE_3, fs_game_menus::kMenuIdConf, true, false);
+    beginButId_ = addOption(104, 82, 150, 12, "#MAIN_BEGIN", FontManager::SIZE_3, fs_game_menus::kMenuIdMap, true, false);
+    loadSaveButId_ = addOption(104, 99, 150, 12, "#MAIN_LOAD_SAVE", FontManager::SIZE_3, fs_game_menus::kMenuIdLdSave, true, false);
+    resetButId_ = addOption(104, 116, 150, 12, "#MAIN_RESET", FontManager::SIZE_3, fs_game_menus::kMenuIdMain, true, false);
+    quitButId_ = addOption(104, 133, 150, 12, "#MAIN_QUIT", FontManager::SIZE_3, kMenuIdNoMenu, true, false);
 }
 
 void MainMenu::handleAction(const ActionDesc &action)

@@ -222,17 +222,19 @@ void LogoManager::draw(Point2D pos, int logoId, int colorId, bool big) {
     // In both case, first we draw a background of the given color
     // and then on top the logo
     if (big) {
-        g_System.drawFillRect(pos, kLogoBigWidth*2, kLogoBigWidth*2, color);
-        logosTexture_->renderStretch(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth, 2);
+        g_System.drawFillRect(pos, kLogoBigWidth, kLogoBigWidth, color);
+        logosTexture_->renderStretch(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth, 1);
     } else if (miniLogosTexture_) {
         // World map selector: the original draws the 16x16 mini logos 1x into
-        // its 320x200 map screen, which is doubled on screen, so they are drawn
-        // doubled here to keep the same pixel size as the rest of the map.
-        g_System.drawFillRect(pos, kLogoBigWidth, kLogoBigWidth, color);
-        miniLogosTexture_->renderStretch(*miniLogoPositions_[logoId], pos, kLogoMiniWidth, kLogoMiniWidth, 2);
+        // its 320x200 map screen.
+        g_System.drawFillRect(pos, kLogoMiniWidth, kLogoMiniWidth, color);
+        miniLogosTexture_->renderStretch(*miniLogoPositions_[logoId], pos, kLogoMiniWidth, kLogoMiniWidth, 1);
     } else {
-        g_System.drawFillRect(pos, kLogoBigWidth, kLogoBigWidth, color);
-        logosTexture_->render(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth);
+        // Fallback when mminlogo.dat is missing: downscale the 32x32 logo to
+        // the 16x16 selector size.
+        g_System.drawFillRect(pos, kLogoMiniWidth, kLogoMiniWidth, color);
+        logosTexture_->renderScaled(*logoPositions_[logoId], pos, kLogoBigWidth, kLogoBigWidth,
+                                    kLogoMiniWidth, kLogoMiniWidth);
     }
 }
 

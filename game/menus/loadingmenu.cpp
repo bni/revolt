@@ -34,7 +34,7 @@ LoadingMenu::LoadingMenu(fs_eng::MenuManager * m):Menu(m, fs_game_menus::kMenuId
 {
     isCachable_ = false;
     do_load_ = true;
-    addStatic(0, 180, fs_eng::kScreenWidth, "#LDGAME_TITLE", fs_eng::FontManager::SIZE_4, true);
+    addStatic(0, 90, fs_eng::kMenuWidth, "#LDGAME_TITLE", fs_eng::FontManager::SIZE_4, true);
 }
 
 bool LoadingMenu::handleTick(uint32_t elapsed)

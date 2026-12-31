@@ -35,8 +35,8 @@
 
 using fs_eng::FontManager;
 
-const int LoadSaveMenu::X_ORIGIN = 165;
-const int LoadSaveMenu::Y_ORIGIN = 100;
+const int LoadSaveMenu::X_ORIGIN = 82;
+const int LoadSaveMenu::Y_ORIGIN = 50;
 const size_t LoadSaveMenu::NAME_MAX_SIZE = 31;
 
 LoadSaveMenu::LoadSaveMenu(fs_eng::MenuManager * m):
@@ -44,14 +44,14 @@ LoadSaveMenu::LoadSaveMenu(fs_eng::MenuManager * m):
     isCachable_ = false;
     cursorOnShow_ = kMenuCursor;
     // Title
-    addStatic(0, 40, fs_eng::kScreenWidth, "#LS_TITLE", FontManager::SIZE_4, false);
+    addStatic(0, 20, fs_eng::kMenuWidth, "#LS_TITLE", FontManager::SIZE_4, false);
 
     // Load button
-    loadButId_ = addOption(46, 346, 99, 25, "#LS_LOAD_BUT", FontManager::SIZE_2);
+    loadButId_ = addOption(23, 173, 49, 12, "#LS_LOAD_BUT", FontManager::SIZE_2);
     // Save button
-    saveButId_ = addOption(147, 346, 99, 25, "#LS_SAVE_BUT", FontManager::SIZE_2);
+    saveButId_ = addOption(73, 173, 49, 12, "#LS_SAVE_BUT", FontManager::SIZE_2);
     // Main menu button
-    addOption(501, 346, 126, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    addOption(250, 173, 63, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
     std::string label;
     g_Ctx.getMessage("MENU_LB_EMPTY", label);
@@ -59,8 +59,8 @@ LoadSaveMenu::LoadSaveMenu(fs_eng::MenuManager * m):
 
     int y = Y_ORIGIN;
     for (int i=0; i<10; i++) {
-        pTextFields_[i] = addTextField(X_ORIGIN, y, 370, 22, FontManager::SIZE_2, NAME_MAX_SIZE, true, true);
-        y += 24;
+        pTextFields_[i] = addTextField(X_ORIGIN, y, 185, 11, FontManager::SIZE_2, NAME_MAX_SIZE, true, true);
+        y += 12;
     }
 
     // by default no line is edited

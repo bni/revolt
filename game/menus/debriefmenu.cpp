@@ -41,60 +41,60 @@ using fs_eng::FontManager;
 
 DebriefMenu::DebriefMenu(fs_eng::MenuManager *m) : Menu(m, fs_game_menus::kMenuIdDebrief, fs_game_menus::kMenuIdMain, true) {
     cursorOnShow_ = kMenuCursor;
-    int y = 35;
-    int right_x = 310;
-    int left_x = 20;
+    int y = 17;
+    int right_x = 155;
+    int left_x = 10;
     std::string str;
 
-    addStatic(85, y, 545, "#DEBRIEF_TITLE", FontManager::SIZE_4, false);
-    y = 100;
+    addStatic(42, y, 272, "#DEBRIEF_TITLE", FontManager::SIZE_4, false);
+    y = 50;
     getMessage("DEBRIEF_SUBTITLE", str);
     addStatic(left_x, y, str.c_str(), FontManager::SIZE_2, true);
     separatorSize_ = getMenuFont(FontManager::SIZE_2)->textWidth(str);
 
-    y = 118;
+    y = 59;
     addStatic(left_x, y, "#DEBRIEF_STATUS", FontManager::SIZE_2, true);
     txtStatusId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_AGENTS", FontManager::SIZE_2, true);
     txtUsedId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_NEW_AGENT", FontManager::SIZE_2, true);
     txtAgentCapturedId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_TIME", FontManager::SIZE_2, true);
     txtTimeId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_AGT_KILLED", FontManager::SIZE_2, true);
     txtAgentKilledId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_CRIM_KILLED", FontManager::SIZE_2, true);
     txtCrimKilledId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_CIV_KILLED", FontManager::SIZE_2, true);
     txtCivilKilledId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_POL_KILLED", FontManager::SIZE_2, true);
     txtPoliceKilledId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_GUARD_KILLED", FontManager::SIZE_2, true);
     txtGardKilledId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_PERSUADED", FontManager::SIZE_2, true);
     txtConvincedId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     addStatic(left_x, y, "#DEBRIEF_HIT", FontManager::SIZE_2, true);
     txtPrecisionId_ = addStatic(right_x, y, "", FontManager::SIZE_2, true);
 
-    y += 20;
+    y += 10;
     txtSearchId_ = addStatic(left_x, y, "", FontManager::SIZE_2, true);
-    y += 20;
+    y += 10;
     txtNewWeap1Id_ = addStatic(left_x, y, "", FontManager::SIZE_2, true);
-    y += 14;
+    y += 7;
     txtNewWeap2Id_ = addStatic(left_x, y, "", FontManager::SIZE_2, true);
 
-    addOption(16, 346, 129, 25, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMap);
-    addOption(500, 347,  128, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    addOption(8, 173, 64, 12, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMap);
+    addOption(250, 173,  64, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 }
 
 /*!
@@ -172,11 +172,10 @@ void DebriefMenu::checkNewWeaponFound() {
 
 void DebriefMenu::handleRender() {
     // Display team logo
-    g_LogoMgr.draw({18, 14}, g_Session.getLogo(), g_Session.getLogoColour(), true);
+    g_LogoMgr.draw({9, 7}, g_Session.getLogo(), g_Session.getLogoColour(), true);
 
     // Draws separator line between title and statistics
-    g_System.drawHLine({20, 117}, separatorSize_, getMenuManager()->kMenuColorLightGreen);
-    g_System.drawHLine({20, 116}, separatorSize_, getMenuManager()->kMenuColorLightGreen);
+    g_System.drawHLine({10, 58}, separatorSize_, getMenuManager()->kMenuColorLightGreen);
 }
 
 void DebriefMenu::handleLeave() {

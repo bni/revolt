@@ -49,60 +49,60 @@ struct BlockDisplay {
     //! End position of the line that links the logo to the selected block
     Point2D line_end;
 } g_BlocksDisplay[50] = {
-    { {46, 18}, {14, 12}, {48, 32}, {76, 36}},
-    { {90, 16}, {14, 12}, {48, 32}, {107, 40}},
-    { {122, 6}, {226, 78}, {226, 78}, {181, 33}},
-    { {218, 16}, {226, 78}, {245, 78}, {250, 40}},
-    { {320, 22}, {289, 24}, {322, 52}, {344, 60}},
-    { {370, 20}, {353, 12}, {387, 45}, {404, 62}},
-    { {434, 10}, {353, 12}, {388, 34}, {458, 48}},
-    { {482, 30}, {585, 69}, {583, 79}, {527, 53}},
-    { {70, 36}, {13, 59}, {49, 73}, {100, 63}},
-    { {290, 70}, {243, 93}, {279, 107}, {316, 97}},
-    { {334, 54}, {289, 22}, {325, 57}, {360, 88}},
-    { {372, 58}, {353, 12}, {381, 47}, {406, 90}},
-    { {436, 74}, {353, 12}, {389, 45}, {452, 102}},
-    { {434, 62}, {585, 69}, {584, 85}, {487, 81}},
-    { {532, 76}, {585, 69}, {584, 89}, {541, 93}},
-    { {160, 52}, {225, 77}, {224, 87}, {177, 69}},
-    { {56, 76}, {13, 59}, {49, 83}, {74, 91}},
-    { {76, 76}, {13, 59}, {49, 83}, {96, 93}},
-    { {110, 76}, {149, 123}, {149, 123}, {117, 91}},
-    { {140, 76}, {149, 123}, {163, 122}, {157, 91}},
-    { {278, 124}, {243, 93}, {279, 123}, {300, 135}},
-    { {288, 124}, {243, 93}, {279, 123}, {326, 153}},
-    { {344, 116}, {421, 185}, {423, 183}, {385, 137}},
-    { {398, 106}, {421, 185}, {435, 184}, {427, 129}},
-    { {474, 98}, {565, 133}, {564, 143}, {511, 119}},
-    { {56, 98}, {13, 127}, {49, 135}, {86, 113}},
-    { {100, 106}, {149, 123}, {148, 133}, {107, 117}},
-    { {198, 130}, {207, 165}, {217, 164}, {207, 137}},
-    { {266, 140}, {207, 165}, {243, 177}, {284, 163}},
-    { {336, 156}, {243, 209}, {279, 215}, {358, 167}},
-    { {378, 146}, {421, 185}, {421, 184}, {401, 159}},
-    { {440, 118}, {421, 185}, {449, 184}, {468, 143}},
-    { {492, 136}, {565, 133}, {564, 149}, {509, 147}},
-    { {66, 122}, {13, 127}, {49, 141}, {80, 135}},
-    { {120, 172}, {61, 179}, {97, 195}, {138, 189}},
-    { {280, 170}, {243, 209}, {279, 211}, {312, 181}},
-    { {326, 166}, {285, 251}, {317, 250}, {352, 205}},
-    { {370, 172}, {421, 185}, {420, 203}, {385, 203}},
-    { {118, 206}, {89, 257}, {115, 256}, {131, 217}},
-    { {142, 184}, {207, 165}, {206, 191}, {159, 211}},
-    { {180, 196}, {243, 209}, {242, 225}, {195, 223}},
-    { {328, 226}, {285, 251}, {321, 259}, {342, 249}},
-    { {354, 212}, {412, 249}, {412, 259}, {363, 243}},
-    { {502, 250}, {459, 253}, {495, 278}, {522, 285}},
-    { {542, 246}, {597, 259}, {596, 275}, {569, 271}},
-    { {542, 282}, {597, 259}, {596, 283}, {567, 293}},
-    { {152, 230}, {215, 265}, {214, 269}, {173, 243}},
-    { {148, 242}, {215, 265}, {214, 283}, {159, 281}},
-    { {170, 252}, {215, 265}, {214, 277}, {179, 269}},
-    { {504, 160}, {471, 197}, {507, 211}, {536, 207}}
+    { {23, 9}, {7, 6}, {24, 16}, {38, 18}},
+    { {45, 8}, {7, 6}, {24, 16}, {53, 20}},
+    { {61, 3}, {113, 39}, {113, 39}, {90, 16}},
+    { {109, 8}, {113, 39}, {122, 39}, {125, 20}},
+    { {160, 11}, {144, 12}, {161, 26}, {172, 30}},
+    { {185, 10}, {176, 6}, {193, 22}, {202, 31}},
+    { {217, 5}, {176, 6}, {194, 17}, {229, 24}},
+    { {241, 15}, {292, 34}, {291, 39}, {263, 26}},
+    { {35, 18}, {6, 29}, {24, 36}, {50, 31}},
+    { {145, 35}, {121, 46}, {139, 53}, {158, 48}},
+    { {167, 27}, {144, 11}, {162, 28}, {180, 44}},
+    { {186, 29}, {176, 6}, {190, 23}, {203, 45}},
+    { {218, 37}, {176, 6}, {194, 22}, {226, 51}},
+    { {217, 31}, {292, 34}, {292, 42}, {243, 40}},
+    { {266, 38}, {292, 34}, {292, 44}, {270, 46}},
+    { {80, 26}, {112, 38}, {112, 43}, {88, 34}},
+    { {28, 38}, {6, 29}, {24, 41}, {37, 45}},
+    { {38, 38}, {6, 29}, {24, 41}, {48, 46}},
+    { {55, 38}, {74, 61}, {74, 61}, {58, 45}},
+    { {70, 38}, {74, 61}, {81, 61}, {78, 45}},
+    { {139, 62}, {121, 46}, {139, 61}, {150, 67}},
+    { {144, 62}, {121, 46}, {139, 61}, {163, 76}},
+    { {172, 58}, {210, 92}, {211, 91}, {192, 68}},
+    { {199, 53}, {210, 92}, {217, 92}, {213, 64}},
+    { {237, 49}, {282, 66}, {282, 71}, {255, 59}},
+    { {28, 49}, {6, 63}, {24, 67}, {43, 56}},
+    { {50, 53}, {74, 61}, {74, 66}, {53, 58}},
+    { {99, 65}, {103, 82}, {108, 82}, {103, 68}},
+    { {133, 70}, {103, 82}, {121, 88}, {142, 81}},
+    { {168, 78}, {121, 104}, {139, 107}, {179, 83}},
+    { {189, 73}, {210, 92}, {210, 92}, {200, 79}},
+    { {220, 59}, {210, 92}, {224, 92}, {234, 71}},
+    { {246, 68}, {282, 66}, {282, 74}, {254, 73}},
+    { {33, 61}, {6, 63}, {24, 70}, {40, 67}},
+    { {60, 86}, {30, 89}, {48, 97}, {69, 94}},
+    { {140, 85}, {121, 104}, {139, 105}, {156, 90}},
+    { {163, 83}, {142, 125}, {158, 125}, {176, 102}},
+    { {185, 86}, {210, 92}, {210, 101}, {192, 101}},
+    { {59, 103}, {44, 128}, {57, 128}, {65, 108}},
+    { {71, 92}, {103, 82}, {103, 95}, {79, 105}},
+    { {90, 98}, {121, 104}, {121, 112}, {97, 111}},
+    { {164, 113}, {142, 125}, {160, 129}, {171, 124}},
+    { {177, 106}, {206, 124}, {206, 129}, {181, 121}},
+    { {251, 125}, {229, 126}, {247, 139}, {261, 142}},
+    { {271, 123}, {298, 129}, {298, 137}, {284, 135}},
+    { {271, 141}, {298, 129}, {298, 141}, {283, 146}},
+    { {76, 115}, {107, 132}, {107, 134}, {86, 121}},
+    { {74, 121}, {107, 132}, {107, 141}, {79, 140}},
+    { {85, 126}, {107, 132}, {107, 138}, {89, 134}},
+    { {252, 80}, {235, 98}, {253, 105}, {268, 103}}
 };
 
-const int MapMenu::kSegmentSize = 5;
-const int MapMenu::kIntervalSize = 5;
+const int MapMenu::kSegmentSize = 2;
+const int MapMenu::kIntervalSize = 2;
 const int MapMenu::kCountrySpriteWidth = 64;
 const int MapMenu::kCountrySpriteHeight = 44;
 const int MapMenu::kCountryTextureSize = 512;
@@ -118,34 +118,34 @@ MapMenu::MapMenu(fs_eng::MenuManager * m)
     cursorOnShow_ = kMenuCursor;
     offsetLine_ = 0;
     //
-    briefButId_ = addOption(17, 347, 128, 25, "#MAP_BRIEF_BUT",
+    briefButId_ = addOption(8, 173, 64, 12, "#MAP_BRIEF_BUT",
         FontManager::SIZE_2, fs_game_menus::kMenuIdBrief);
-    addOption(500, 347,  128, 25, "#MENU_MAIN_BUT",
+    addOption(250, 173,  64, 12, "#MENU_MAIN_BUT",
         FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
     // Country name
-    txtCountryId_ = addStatic(188, 312, 270, "", FontManager::SIZE_1,
+    txtCountryId_ = addStatic(94, 156, 135, "", FontManager::SIZE_1,
         true);
     // Pop label
-    addStatic(194, 332, "#MAP_POP", FontManager::SIZE_2, true);
+    addStatic(97, 166, "#MAP_POP", FontManager::SIZE_2, true);
     // Pop value
-    txtPopId_ = addStatic(268, 332, "", FontManager::SIZE_1, true);
+    txtPopId_ = addStatic(134, 166, "", FontManager::SIZE_1, true);
     // Tax label
-    addStatic(194, 346, "#MAP_TAX", FontManager::SIZE_2, true);
+    addStatic(97, 173, "#MAP_TAX", FontManager::SIZE_2, true);
     // Tax value
-    txtTaxValueId_ = addStatic(268, 346, "", FontManager::SIZE_1, true);
+    txtTaxValueId_ = addStatic(134, 173, "", FontManager::SIZE_1, true);
     // Own label
-    txtOwnLblId_ = addStatic(194, 360, "#MAP_OWN", FontManager::SIZE_2, true);
+    txtOwnLblId_ = addStatic(97, 180, "#MAP_OWN", FontManager::SIZE_2, true);
     // Own status
-    txtOwnId_ = addStatic(268, 360, "", FontManager::SIZE_1, true);
+    txtOwnId_ = addStatic(134, 180, "", FontManager::SIZE_1, true);
 
-    txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);  // Time
+    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);  // Time
 
     // Tax cursors
-    txtTaxPctId_ = addStatic(350, 346, "@   30%", FontManager::SIZE_1, true);
-    decrTaxButId_ = addImageOption(375, 346, fs_eng::Sprite::MSPR_TAX_DECR,
+    txtTaxPctId_ = addStatic(175, 173, "@   30%", FontManager::SIZE_1, true);
+    decrTaxButId_ = addImageOption(187, 173, fs_eng::Sprite::MSPR_TAX_DECR,
         fs_eng::Sprite::MSPR_TAX_DECR, false);
-    incrTaxButId_ = addImageOption(435, 346, fs_eng::Sprite::MSPR_TAX_INCR,
+    incrTaxButId_ = addImageOption(217, 173, fs_eng::Sprite::MSPR_TAX_INCR,
         fs_eng::Sprite::MSPR_TAX_INCR, false);
 }
 
@@ -282,16 +282,11 @@ void MapMenu::drawSelector() {
     g_LogoMgr.draw(block.logo_pos, g_Session.getLogo(),
         g_Session.getLogoColour(), false);
 
-    // Draw box enclosing logo. Two nested rects give a 2px border, matching
-    // the doubled pixel size of the rest of the map screen (same trick as the
-    // other menus, e.g. ConfMenu).
-    g_System.drawRect(block.logo_pos.add(-2, -2), 36, 36, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawRect(block.logo_pos.add(-1, -1), 34, 34, menu_manager_->kMenuColorDarkGreen);
+    // Draw box enclosing logo (1px border).
+    g_System.drawRect(block.logo_pos.add(-1, -1), 18, 18, menu_manager_->kMenuColorDarkGreen);
 
     // Draw line between country and logobox
-    // Draw 2 lines for thickness    
     g_System.drawLine(block.line_start, block.line_end, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawLine(block.line_start.add(0, -1), block.line_end.add(0, -1), menu_manager_->kMenuColorDarkGreen);
     drawDottedline(block.line_start, block.line_end);
 }
 
@@ -342,7 +337,6 @@ void MapMenu::drawDottedline(Point2D start, Point2D end) {
 
     for (size_t i=0; i+1 < points.size(); i += 2) {
         g_System.drawLine(points[i], points[i+1], menu_manager_->kMenuColorLightGreen);
-        g_System.drawLine(points[i].add(0,-1), points[i+1].add(0,-1), menu_manager_->kMenuColorLightGreen);
     }
 }
 
@@ -396,7 +390,7 @@ void MapMenu::handleRender() {
                                                 g_BlocksDisplay[countryId].pos,
                                                 kCountrySpriteWidth,
                                                 kCountrySpriteHeight,
-                                                2);
+                                                1);
             }
         }
     }
@@ -409,11 +403,11 @@ void MapMenu::handleRender() {
 bool MapMenu::handleMouseDown(Point2D point, int button) {
     // Checks among the missions which one has been clicked on
     for (int i = 0; i < 50; i++) {
-        if (point.x > g_BlocksDisplay[i].pos.x && point.x < g_BlocksDisplay[i].pos.x + 64 &&
-            point.y > g_BlocksDisplay[i].pos.y && point.y < g_BlocksDisplay[i].pos.y + 44) {
+        if (point.x > g_BlocksDisplay[i].pos.x && point.x < g_BlocksDisplay[i].pos.x + 32 &&
+            point.y > g_BlocksDisplay[i].pos.y && point.y < g_BlocksDisplay[i].pos.y + 22) {
             if (mapblk_data_
-                [i * 64 * 44 + (point.y - g_BlocksDisplay[i].pos.y) / 2 * 64 +
-                 (point.x - g_BlocksDisplay[i].pos.x) / 2] != 0) {
+                [i * 64 * 44 + (point.y - g_BlocksDisplay[i].pos.y) * 64 +
+                 (point.x - g_BlocksDisplay[i].pos.x)] != 0) {
                      // Do something only if the selected block is new
                      // ie the user did not click on the same mission
                      if (g_Session.getSelectedBlockId() != i) {

@@ -128,11 +128,12 @@ public:
     virtual bool setViewport(int x, int y, int width, int height) = 0;
     // Reset to default viewport
     virtual bool resetViewport() = 0;
-    //! Switch between 4:3 stretched (menus) and native 8:5 (gameplay) scaling
+    //! Switch between the 320x200 menu screens (native=false) and the native
+    //! 8:5 gameplay viewport (native=true).
     virtual void setNativeAspectRatio(bool native) = 0;
-    //! Returns the current game texture height (400 in menu mode, dynamic in gameplay)
+    //! Returns the current game texture height (200 in menu mode, dynamic in gameplay)
     virtual int getGameHeight() const = 0;
-    //! Returns the current game texture width (640 in menu mode, dynamic in gameplay)
+    //! Returns the current game texture width (320 in menu mode, dynamic in gameplay)
     virtual int getGameWidth() const = 0;
     //! Returns the effective integer scale factor currently used for the game
     //! viewport (gameplay native-aspect mode only; 1 in menu mode).

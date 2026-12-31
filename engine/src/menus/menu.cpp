@@ -183,7 +183,7 @@ int Menu::addImageOption(int x, int y, int dark_widget, int light_widget, bool v
     Sprite *spr = menu_manager_->menuSprites().sprite(dark_widget);
 
     actions_.push_back(
-                std::make_unique<Option>(this, x, y, spr->width() * 2, spr->height() * 2, "",
+                std::make_unique<Option>(this, x, y, spr->width(), spr->height(), "",
                     getMenuFont(FontManager::SIZE_1), kMenuIdNoMenu, visible, true, dark_widget, light_widget));
 
     return actions_.back()->getId();

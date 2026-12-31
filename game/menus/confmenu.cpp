@@ -43,24 +43,24 @@ ConfMenu::ConfMenu(fs_eng::MenuManager *m) :
     tempLogo_ = 0;
     tempColourId_ = 0;
 
-    panelMsgId_ = addStatic(280, 32, 330, "#CONF_MAIN_MSG", FontManager::SIZE_2, true);
+    panelMsgId_ = addStatic(140, 16, 165, "#CONF_MAIN_MSG", FontManager::SIZE_2, true);
 
-    logoButId_ = addOption(325, 65, 240, 20, "#CONF_COL_LOGO_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
-    compNameButId_ = addOption(325, 90, 240, 20, "#CONF_COM_NAME_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
-    userNameButId_ = addOption(325, 115, 240, 20, "#CONF_YOUR_NAME_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
+    logoButId_ = addOption(162, 32, 120, 10, "#CONF_COL_LOGO_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
+    compNameButId_ = addOption(162, 45, 120, 10, "#CONF_COM_NAME_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
+    userNameButId_ = addOption(162, 57, 120, 10, "#CONF_YOUR_NAME_BUT", FontManager::SIZE_2, kMenuIdNoMenu, true, false, fs_eng::Sprite::MSPR_BULLET_D, fs_eng::Sprite::MSPR_BULLET_L);
     // Accept button
-    acceptButId_ = addOption(17, 347, 128, 25, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    acceptButId_ = addOption(8, 173, 64, 12, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
     // Main menu button
-    menuButId_ = addOption(500, 347,  128, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    menuButId_ = addOption(250, 173,  64, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
     createPanels();
 
     // Sub panel Ok and Cancel buttons
-    okButId_ = addOption(291, 122, 125, 23, "#CONF_OK_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
-    cancelButId_ = addOption(476, 122, 123, 23, "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    okButId_ = addOption(145, 61, 62, 11, "#CONF_OK_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    cancelButId_ = addOption(238, 61, 61, 11, "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
 
-    toAcceptCmpNameTxtId_ = addStatic(32, 93, "", FontManager::SIZE_1, false);
-    toAcceptUsrNameTxtId_ = addStatic(32, 115, "", FontManager::SIZE_1, false);
+    toAcceptCmpNameTxtId_ = addStatic(16, 46, "", FontManager::SIZE_1, false);
+    toAcceptUsrNameTxtId_ = addStatic(16, 57, "", FontManager::SIZE_1, false);
 
     currPanel_ = kConfPanelMain;
 }
@@ -70,41 +70,38 @@ ConfMenu::~ConfMenu() {
 
 void ConfMenu::createPanels() {
     // Color picker
-    colStaticId_ = addStatic(475, 60, "#CONF_COL_TITLE", FontManager::SIZE_2, true);
+    colStaticId_ = addStatic(237, 30, "#CONF_COL_TITLE", FontManager::SIZE_2, true);
     getStatic(colStaticId_)->setVisible(false);
-    leftColButId_ = addImageOption(405, 58, fs_eng::Sprite::MSPR_LEFT_ARROW_D, fs_eng::Sprite::MSPR_LEFT_ARROW_L, false);
-    rightColButId_ = addImageOption(435, 58, fs_eng::Sprite::MSPR_RIGHT_ARROW_D, fs_eng::Sprite::MSPR_RIGHT_ARROW_L, false);
+    leftColButId_ = addImageOption(202, 29, fs_eng::Sprite::MSPR_LEFT_ARROW_D, fs_eng::Sprite::MSPR_LEFT_ARROW_L, false);
+    rightColButId_ = addImageOption(217, 29, fs_eng::Sprite::MSPR_RIGHT_ARROW_D, fs_eng::Sprite::MSPR_RIGHT_ARROW_L, false);
 
     // Logo picker
-    leftLogoButId_ = addImageOption(405, 94, fs_eng::Sprite::MSPR_LEFT_ARROW_D, fs_eng::Sprite::MSPR_LEFT_ARROW_L, false);
-    rightLogoButId_ = addImageOption(435, 94, fs_eng::Sprite::MSPR_RIGHT_ARROW_D, fs_eng::Sprite::MSPR_RIGHT_ARROW_L, false);
-    logoStaticId_ = addStatic(475, 96, "#CONF_LOGO_TITLE", FontManager::SIZE_2, true);
+    leftLogoButId_ = addImageOption(202, 47, fs_eng::Sprite::MSPR_LEFT_ARROW_D, fs_eng::Sprite::MSPR_LEFT_ARROW_L, false);
+    rightLogoButId_ = addImageOption(217, 47, fs_eng::Sprite::MSPR_RIGHT_ARROW_D, fs_eng::Sprite::MSPR_RIGHT_ARROW_L, false);
+    logoStaticId_ = addStatic(237, 48, "#CONF_LOGO_TITLE", FontManager::SIZE_2, true);
     getStatic(logoStaticId_)->setVisible(false);
 
     // Change names textfields
-    pUserNameTF_ = addTextField(312, 79, 255, 21, FontManager::SIZE_2, GameSession::kNameMaxSize);
-    pCompNameTF_ = addTextField(312, 79, 255, 21, FontManager::SIZE_2, GameSession::kNameMaxSize);
+    pUserNameTF_ = addTextField(156, 39, 127, 10, FontManager::SIZE_2, GameSession::kNameMaxSize);
+    pCompNameTF_ = addTextField(156, 39, 127, 10, FontManager::SIZE_2, GameSession::kNameMaxSize);
 }
 
 void ConfMenu::handleRender() {
     // Draw the current logo
-    g_LogoMgr.draw({28, 22}, toAcceptLogo_, toAcceptColourId_, true);
+    g_LogoMgr.draw({14, 11}, toAcceptLogo_, toAcceptColourId_, true);
 
     if (currPanel_ == kConfPanelLogo) {
         // Draw the selected logo
-        g_LogoMgr.draw({336, 55}, tempLogo_, tempColourId_, true);
+        g_LogoMgr.draw({168, 27}, tempLogo_, tempColourId_, true);
     } else if (currPanel_ == kConfPanelPlayerCompanyName || currPanel_ == kConfPanelPlayerName) {
-        // draw a frame around the textfield
-        g_System.drawRect({300, 77}, 272, 26, menu_manager_->kMenuColorDarkGreen);
-        g_System.drawRect({301, 78}, 270, 24, menu_manager_->kMenuColorDarkGreen);
+        // draw a 1px frame around the textfield
+        g_System.drawRect({150, 38}, 136, 13, menu_manager_->kMenuColorDarkGreen);
     }
 
     if (currPanel_ != kConfPanelMain) {
-        // draw frame around ok and cancel buttons
-        g_System.drawRect({284, 122}, 136, 26, menu_manager_->kMenuColorDarkGreen);
-        g_System.drawRect({285, 123}, 134, 24, menu_manager_->kMenuColorDarkGreen);
-        g_System.drawRect({468, 122}, 136, 26, menu_manager_->kMenuColorDarkGreen);
-        g_System.drawRect({469, 123}, 134, 24, menu_manager_->kMenuColorDarkGreen);
+        // draw a 1px frame around ok and cancel buttons
+        g_System.drawRect({142, 61}, 68, 13, menu_manager_->kMenuColorDarkGreen);
+        g_System.drawRect({234, 61}, 68, 13, menu_manager_->kMenuColorDarkGreen);
     }
 }
 

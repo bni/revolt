@@ -49,6 +49,10 @@ namespace fs_eng
     inline constexpr int kScreenWidth {640};
     /*! Height of the screen in pixels.*/
     inline constexpr int kScreenHeight {400};
+    /*! Width of the menu screens in pixels (original 320x200 screens).*/
+    inline constexpr int kMenuWidth {320};
+    /*! Height of the menu screens in pixels (original 320x200 screens).*/
+    inline constexpr int kMenuHeight {200};
     /*! Absolute maximum integer scale factor allowed for gameplay.*/
     inline constexpr int kMaxGameScale {5};
 

@@ -26,8 +26,11 @@
 
 #include <SDL3/SDL.h>
 
+#include <memory>
+
 #include "fs-engine/system/system.h"
 #include "fs-engine/io/keys.h"
+#include "shader.h"
 
 namespace fs_eng {
 
@@ -139,8 +142,8 @@ protected:
     //! Loads the authentic cursor sprites from the original data files.
     bool loadCursorSprites();
     //! Selects a sprite rect from the cursor atlas and sets its hotspot.
-    //! @param scale integer upscale applied when drawing (menus are authored in
-    //!        a 320x200 space doubled to 640x400, so their cursor needs 2).
+    //! @param scale integer upscale applied when drawing (menu screens are
+    //!        drawn 1:1, so their cursor needs 1).
     void setCursorSprite(int atlasX, int atlasY, int width, int height,
                          int hotspotX, int hotspotY, int scale);
 
@@ -178,15 +181,22 @@ protected:
     bool fullscreen_ = false;
     //! The renderer is necessary to manipulate SDL_Texture and use graphic acceleration
     SDL_Renderer *pRenderer_;
+    //! GPU device backing pRenderer_ when it is a GPU renderer (nullptr otherwise).
+    SDL_GPUDevice *pGpuDevice_ = nullptr;
+    //! CRT shader used to present the 320x200 intro/menu screens in fullscreen.
+    std::unique_ptr<Shader> shader_;
+    //! When true the menu fallback uses linear scaling instead of integer scaling.
+    bool menuLinearScale_ = false;
     //! Offscreen render target: all game rendering goes here (640x400)
     SDL_Texture *pGameTexture_;
     //! Destination rect on screen for the game texture (integer-scaled, centered)
     SDL_Rect viewportRect_;
-    //! When true use native 8:5 scaling (gameplay); when false use 4:3 (menus)
+    //! When true use native 8:5 scaling (gameplay); when false draw the
+    //! original 320x200 menu screens 1:1 in the upper-left corner.
     bool nativeAspectRatio_;
-    //! Current game texture height: kScreenHeight in menu mode, dynamic in gameplay
+    //! Current game texture height: kMenuHeight in menu mode, dynamic in gameplay
     int gameHeight_;
-    //! Current game texture width: kScreenWidth in menu mode, dynamic in gameplay
+    //! Current game texture width: kMenuWidth in menu mode, dynamic in gameplay
     int gameWidth_;
     //! Effective integer scale factor used for the gameplay viewport (1x-5x)
     int gameScale_ = 1;

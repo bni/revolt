@@ -105,8 +105,13 @@ void BriefMinimapRenderer::clipMinimapToRightAndDown() {
 }
 
 void BriefMinimapRenderer::updateRenderingInfos() {
-    scroll_step_ = 30 / pixpertile_;
-    mm_maxtile_ = 120 / pixpertile_;
+    // The briefing menu is drawn in the original 320x200 space: the minimap
+    // occupies 60x60 pixels and one tile uses half the pixels it did in the
+    // doubled 640x400 space. Halving here keeps the number of displayed tiles
+    // identical to the previous (doubled) rendering.
+    pixpertile_ /= 2;
+    scroll_step_ = 15 / pixpertile_;
+    mm_maxtile_ = 60 / pixpertile_;
 }
 
 void BriefMinimapRenderer::zoomOut() {

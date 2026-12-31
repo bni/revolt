@@ -33,9 +33,9 @@
 
 using fs_eng::FontManager;
 
-const Point2D BriefMenu::kMiniMapScreenPos = {504, 220};
-const int BriefMenu::kMiniMapWidth = 120;
-const int BriefMenu::kMiniMapHeight = 120;
+const Point2D BriefMenu::kMiniMapScreenPos = {252, 110};
+const int BriefMenu::kMiniMapWidth = 60;
+const int BriefMenu::kMiniMapHeight = 60;
 const int BriefMenu::kMaxLinePerPage = 14;
 
 BriefMenu::BriefMenu(fs_eng::MenuManager * m)
@@ -43,28 +43,28 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
           start_line_(0), p_briefing_(nullptr), mm_renderer_(kMiniMapScreenPos) {
     cursorOnShow_ = kMenuCursor;
     
-    addStatic(85, 35, 545, "#BRIEF_TITLE", FontManager::SIZE_4, false);
-    txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);       // Time
+    addStatic(42, 17, 272, "#BRIEF_TITLE", FontManager::SIZE_4, false);
+    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
 
     // Briefing scroll button
-    nextButId_ = addImageOption(461, 316, fs_eng::Sprite::MSPR_RIGHT_ARROW2_D, fs_eng::Sprite::MSPR_RIGHT_ARROW2_L);
-    prevButId_ = addImageOption(427, 316, fs_eng::Sprite::MSPR_LEFT_ARROW2_D, fs_eng::Sprite::MSPR_LEFT_ARROW2_L);
+    nextButId_ = addImageOption(230, 158, fs_eng::Sprite::MSPR_RIGHT_ARROW2_D, fs_eng::Sprite::MSPR_RIGHT_ARROW2_L);
+    prevButId_ = addImageOption(213, 158, fs_eng::Sprite::MSPR_LEFT_ARROW2_D, fs_eng::Sprite::MSPR_LEFT_ARROW2_L);
 
     // Accept button
-    addOption(17, 347, 128, 25, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdSelect);
+    addOption(8, 173, 64, 12, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdSelect);
     // Map button
-    addOption(148, 347, 99, 25, "#BRIEF_MAP", FontManager::SIZE_2, fs_game_menus::kMenuIdMap);
+    addOption(74, 173, 49, 12, "#BRIEF_MAP", FontManager::SIZE_2, fs_game_menus::kMenuIdMap);
     // Main menu button
-    addOption(500, 347,  128, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    addOption(250, 173,  64, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
     // Money
-    txtMoneyId_ = addStatic(500, 87, 127, "0", FontManager::SIZE_2, true);     // textfield
+    txtMoneyId_ = addStatic(250, 43, 63, "0", FontManager::SIZE_2, true);     // textfield
     // Info
-    infosButId_ = addOption(500, 118, 127, 10, "#BRIEF_INFO", FontManager::SIZE_2); // info button
-    txtInfoId_ = addStatic(500, 140, 127, "0", FontManager::SIZE_2, true);
+    infosButId_ = addOption(250, 59, 63, 5, "#BRIEF_INFO", FontManager::SIZE_2); // info button
+    txtInfoId_ = addStatic(250, 70, 63, "0", FontManager::SIZE_2, true);
     // Enhancement
-    enhButId_ = addOption(500, 169, 127, 10, "#BRIEF_ENH", FontManager::SIZE_2);
-    txtEnhId_ = addStatic(500, 195, 127, "0", FontManager::SIZE_2, true);
+    enhButId_ = addOption(250, 84, 63, 5, "#BRIEF_ENH", FontManager::SIZE_2);
+    txtEnhId_ = addStatic(250, 97, 63, "0", FontManager::SIZE_2, true);
 
     a_page_ = new std::string[kMaxLinePerPage];
 }
@@ -183,7 +183,7 @@ void BriefMenu::render_briefing_text() {
     for (int i = 0; i < kMaxLinePerPage; i++) {
         getMenuFont(FontManager::SIZE_2)->
             //drawTextCp437(24, 88 + i * 16, a_page_[i].c_str(), true);
-            drawText(24, 88 + i * 16, a_page_[i], true);
+            drawText(12, 44 + i * 8, a_page_[i], true);
     }
 }
 
@@ -206,12 +206,12 @@ bool BriefMenu::read_next_word(std::string & brief, std::string & line)
         }
     } while (idx < brief.size() && last_char != ' ' && last_char != '\n');
 
-    if (getMenuFont(FontManager::SIZE_2)->textWidth(new_line) > 470) {
+    if (getMenuFont(FontManager::SIZE_2)->textWidth(new_line) > 235) {
         // space added to end of word will produce wrong width,
         // we remove it and check again
         if (last_char == ' ') {
             new_line.erase(new_line.size() - 1, 1);
-            if (getMenuFont(FontManager::SIZE_2)->textWidth(new_line) > 470)
+            if (getMenuFont(FontManager::SIZE_2)->textWidth(new_line) > 235)
                 // new line is too big so we can add the line as it is
                 return true;
         } else
@@ -275,7 +275,7 @@ void BriefMenu::update_briefing_text()
 
 void BriefMenu::handleRender() {
 
-    g_LogoMgr.draw({18, 14}, g_Session.getLogo(), g_Session.getLogoColour(), true);
+    g_LogoMgr.draw({9, 7}, g_Session.getLogo(), g_Session.getLogoColour(), true);
 
     // write briefing
     render_briefing_text();

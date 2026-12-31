@@ -107,9 +107,11 @@ if (USE_SYSTEM_SDL)
     add_library(fs_engine_sdl STATIC
                   "${Revolt_SOURCE_DIR}/engine/src/system/sdl/system_sdl.cpp"
                   "${Revolt_SOURCE_DIR}/engine/src/system/sdl/fstexture_sdl.cpp"
+                  "${Revolt_SOURCE_DIR}/engine/src/system/sdl/shader.cpp"
 
                   "${Revolt_SOURCE_DIR}/engine/src/system/sdl/system_sdl.h"
                   "${Revolt_SOURCE_DIR}/engine/src/system/sdl/fstexture_sdl.h"
+                  "${Revolt_SOURCE_DIR}/engine/src/system/sdl/shader.h"
                 )
     add_library(Revolt::Engine::Sdl ALIAS fs_engine_sdl)
 

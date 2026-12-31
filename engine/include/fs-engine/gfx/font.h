@@ -65,9 +65,9 @@ public:
     //! Draw a utf-8 string with this font.
     void drawText(int x, int y, const std::string& text, bool x2);
     //! Return the width in pixels of the rendered text
-    int textWidth(const std::string& text, bool x2 = true);
+    int textWidth(const std::string& text, bool x2 = false);
     //! Return the height in pixels of the rendered text
-    int textHeight(bool x2 = true);
+    int textHeight(bool x2 = false);
 
     //! returns true if given code point is printable with the font
     bool isPrintable(utf8::utfchar32_t codePoint);
@@ -96,16 +96,16 @@ public:
             const std::string& valid_chars);
 
     //! draws a UTF-8 text at the given position
-    void drawText(int x, int y, const std::string& text, bool lighted, bool x2 = true);
+    void drawText(int x, int y, const std::string& text, bool lighted, bool x2 = false);
 
     //! draws a UTF-8 text, wrapping at word boundaries so that no line is
     //! wider than maxWidth pixels. Existing '\n' are preserved.
     void drawTextWrapped(int x, int y, const std::string& text, int maxWidth,
-                         bool lighted, bool x2 = true);
+                         bool lighted, bool x2 = false);
 
     //! returns text with '\n' inserted at word boundaries so that no line is
     //! wider than maxWidth pixels
-    std::string wrapText(const std::string& text, int maxWidth, bool x2 = true);
+    std::string wrapText(const std::string& text, int maxWidth, bool x2 = false);
 
 protected:
     //! returns the sprite which can be highlighted or not

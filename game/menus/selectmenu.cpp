@@ -36,7 +36,7 @@
 
 using fs_eng::FontManager;
 
-const int SelectMenu::kSegmentSize = 8;
+const int SelectMenu::kSegmentSize = 4;
 
 SelectMenu::SelectMenu(fs_eng::MenuManager * m):
         Menu(m, fs_game_menus::kMenuIdSelect, fs_game_menus::kMenuIdBrief, true),
@@ -49,38 +49,38 @@ SelectMenu::SelectMenu(fs_eng::MenuManager * m):
     pSelectedMod_ = nullptr;
     weapon_dragged_ = nullptr;
 
-    addStatic(85, 35, 545, "#SELECT_TITLE", FontManager::SIZE_4, false);
-    txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);       // Time
-    moneyTxtId_ = addStatic(500, 87, 128, "0", FontManager::SIZE_2, true);     // Money
+    addStatic(42, 17, 272, "#SELECT_TITLE", FontManager::SIZE_4, false);
+    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
+    moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 
-    addOption(16, 234, 129, 25, "#SELECT_RES_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdResearch);
-    teamButId_ = addToggleAction(16, 262, 129, 25, "#SELECT_TEAM_BUT", FontManager::SIZE_2, false);
-    modsButId_ = addToggleAction(16, 290, 129, 25, "#MENU_MODS_BUT", FontManager::SIZE_2, false);
-    equipButId_ = addToggleAction(16, 318, 129, 25, "#MENU_EQUIP_BUT", FontManager::SIZE_2, true);
-    acceptButId_ = addOption(16, 346, 129, 25, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdLoading);
-    addOption(500, 347,  128, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    addOption(8, 117, 64, 12, "#SELECT_RES_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdResearch);
+    teamButId_ = addToggleAction(8, 131, 64, 12, "#SELECT_TEAM_BUT", FontManager::SIZE_2, false);
+    modsButId_ = addToggleAction(8, 145, 64, 12, "#MENU_MODS_BUT", FontManager::SIZE_2, false);
+    equipButId_ = addToggleAction(8, 159, 64, 12, "#MENU_EQUIP_BUT", FontManager::SIZE_2, true);
+    acceptButId_ = addOption(8, 173, 64, 12, "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdLoading);
+    addOption(250, 173,  64, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
     // Team list
-    pTeamLBox_ = addTeamListBox(502, 106, 124, 236, false);
+    pTeamLBox_ = addTeamListBox(251, 53, 62, 118, false);
     pTeamLBox_->setModel(g_gameCtrl.agents().getAgents());
     // Available weapons list
-    pWeaponsLBox_ = addListBox(504, 110,  122, 230, tab_ == TAB_EQUIPS);
+    pWeaponsLBox_ = addListBox(252, 55,  61, 115, tab_ == TAB_EQUIPS);
     pWeaponsLBox_->setModel(g_gameCtrl.weaponManager().getAvailableWeapons());
     // Available mods list
-    pModsLBox_ = addListBox(504, 110,  122, 230, tab_ == TAB_MODS);
+    pModsLBox_ = addListBox(252, 55,  61, 115, tab_ == TAB_MODS);
     pModsLBox_->setModel(g_gameCtrl.mods().getAvalaibleMods());
 
-    cancelButId_ = addOption(500, 270,  127, 22, "#MENU_CANCEL_BUT",
+    cancelButId_ = addOption(250, 135,  63, 11, "#MENU_CANCEL_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
-    reloadButId_ = addOption(500, 295,  127, 22, "#SELECT_RELOAD_BUT",
+    reloadButId_ = addOption(250, 147,  63, 11, "#SELECT_RELOAD_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
-    purchaseButId_ = addOption(500, 320,  127, 22, "#SELECT_BUY_BUT",
+    purchaseButId_ = addOption(250, 160,  63, 11, "#SELECT_BUY_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
-    sellButId_ = addOption(500, 320,  127, 22, "#SELECT_SELL_BUT",
+    sellButId_ = addOption(250, 160,  63, 11, "#SELECT_SELL_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
 
     // Agent name selected
-    txtAgentId_ = addStatic(158, 86, "", FontManager::SIZE_2, true);
+    txtAgentId_ = addStatic(79, 43, "", FontManager::SIZE_2, true);
 }
 
 SelectMenu::~SelectMenu()
@@ -92,20 +92,15 @@ SelectMenu::~SelectMenu()
  * \param pos Coordinates of the top left corner
  */
 void SelectMenu::drawAgentSelector(Point2D pos) {
-    // We draw the rectangle by drawing 4 pairs of lines
-    // dashoffset is used for animation
-    g_System.drawDashedHLine(pos, 57, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawDashedHLine(pos.add(0, 1), 57, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
-
-    g_System.drawDashedVLine(pos.add(59, 0), 65, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawDashedVLine(pos.add(58, 0), 65, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
+    // We draw the rectangle by drawing 4 dashed lines (1px).
+    // dashoffset is used for animation.
+    const int w = 29, h = 32;
+    g_System.drawDashedHLine(pos, w, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawDashedVLine(pos.add(w, 0), h, kSegmentSize, dashOffset_, menu_manager_->kMenuColorDarkGreen);
 
     int reverseOffset = 2 * kSegmentSize - dashOffset_;
-    g_System.drawDashedHLine(pos.add(0, 64), 57, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawDashedHLine(pos.add(0, 65), 57, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
-
-    g_System.drawDashedVLine(pos, 65, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawDashedVLine(pos.add(1, 0), 65, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawDashedHLine(pos.add(0, h), w, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawDashedVLine(pos, h, kSegmentSize, reverseOffset, menu_manager_->kMenuColorDarkGreen);
 }
 
 void SelectMenu::drawAgent()
@@ -115,10 +110,10 @@ void SelectMenu::drawAgent()
         return;
 
     int torso, arms, legs;
-    int armsx = 188;
-    int armsy = 152;
-    int torsoy = 116;
-    int legsy = 218;
+    int armsx = 94;
+    int armsy = 76;
+    int torsoy = 58;
+    int legsy = 109;
     if (selected->isMale()) {
         torso = 30;
         arms = 40;
@@ -127,77 +122,77 @@ void SelectMenu::drawAgent()
         torso = 31;
         arms = 44;
         legs = 36;
-        armsx += 10;
-        armsy += 6;
-        torsoy += 2;
-        legsy -= 4;
+        armsx += 5;
+        armsy += 3;
+        torsoy += 1;
+        legsy -= 2;
     }
 
     if (selected->slot(fs_knl::Mod::MOD_LEGS)) {
         legs = selected->slot(fs_knl::Mod::MOD_LEGS)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 250,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 125,
             selected->slot(fs_knl::Mod::MOD_LEGS)->getName(),
             false);
     }
     if (selected->slot(fs_knl::Mod::MOD_ARMS)) {
         arms = selected->slot(fs_knl::Mod::MOD_ARMS)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 226,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 113,
             selected->slot(fs_knl::Mod::MOD_ARMS)->getName(),
             false);
     }
 
-    menuSprites().drawSprite(arms, armsx, armsy, false, true);
-    menuSprites().drawSprite(torso, 224, torsoy, false, true);
-    menuSprites().drawSprite(legs, 224, legsy, false, true);
+    menuSprites().drawSprite(arms, armsx, armsy, false);
+    menuSprites().drawSprite(torso, 112, torsoy, false);
+    menuSprites().drawSprite(legs, 112, legsy, false);
 
     if (selected->slot(fs_knl::Mod::MOD_CHEST)) {
         int chest = selected->slot(fs_knl::Mod::MOD_CHEST)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 202,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 101,
             selected->slot(fs_knl::Mod::MOD_CHEST)->getName(), false);
-        int chestx = 216;
-        int chesty = 146;
+        int chestx = 108;
+        int chesty = 73;
         if (!selected->isMale()) {
-            chestx += 8;
-            chesty += 2;
+            chestx += 4;
+            chesty += 1;
         }
-        menuSprites().drawSprite(chest, chestx, chesty, false, true);
+        menuSprites().drawSprite(chest, chestx, chesty, false);
     }
 
     if (selected->slot(fs_knl::Mod::MOD_HEART)) {
         int heart = selected->slot(fs_knl::Mod::MOD_HEART)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 160,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 80,
             selected->slot(fs_knl::Mod::MOD_HEART)->getName(), false);
-        menuSprites().drawSprite(heart, 254, 166, false, true);
+        menuSprites().drawSprite(heart, 127, 83, false);
     }
 
     if (selected->slot(fs_knl::Mod::MOD_EYES)) {
         int eyes = selected->slot(fs_knl::Mod::MOD_EYES)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 136,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 68,
             selected->slot(fs_knl::Mod::MOD_EYES)->getName(), false);
-        int eyesx = 238;
+        int eyesx = 119;
         if (!selected->isMale()) {
-            eyesx += 2;
+            eyesx += 1;
         }
-        menuSprites().drawSprite(eyes, eyesx, 116, false, true);
+        menuSprites().drawSprite(eyes, eyesx, 58, false);
     }
 
     if (selected->slot(fs_knl::Mod::MOD_BRAIN)) {
         int brain = selected->slot(fs_knl::Mod::MOD_BRAIN)->icon(selected->isMale());
-        getMenuFont(FontManager::SIZE_1)->drawText(366, 112,
+        getMenuFont(FontManager::SIZE_1)->drawText(183, 56,
             selected->slot(fs_knl::Mod::MOD_BRAIN)->getName(), false);
-        int brainx = 238;
+        int brainx = 119;
         if (!selected->isMale()) {
-            brainx += 2;
+            brainx += 1;
         }
-        menuSprites().drawSprite(brain, brainx, 114, false, true);
+        menuSprites().drawSprite(brain, brainx, 57, false);
     }
     // restore lines over agent
-    menu_manager_->copyFromBackground({254, 124}, 30, 2);
-    menu_manager_->copyFromBackground({264, 132}, 30, 2);
-    menu_manager_->copyFromBackground({266, 174}, 36, 2);
-    menu_manager_->copyFromBackground({252, 210}, 56, 2);
-    menu_manager_->copyFromBackground({302, 232}, 10, 2);
-    menu_manager_->copyFromBackground({264, 256}, 30, 2);
+    menu_manager_->copyFromBackground({127, 62}, 15, 1);
+    menu_manager_->copyFromBackground({132, 66}, 15, 1);
+    menu_manager_->copyFromBackground({133, 87}, 18, 1);
+    menu_manager_->copyFromBackground({126, 105}, 28, 1);
+    menu_manager_->copyFromBackground({151, 116}, 5, 1);
+    menu_manager_->copyFromBackground({132, 128}, 15, 1);
 
     // draw inventory
     Point2D pos[8];
@@ -214,7 +209,7 @@ void SelectMenu::drawAgent()
                 draw_weapons[7] = wi;
             } else {
                 draw_weapons[k] = wi;
-                Point2D pos_l = {366 + i * 32, 308 + j * 32};
+                Point2D pos_l = {183 + i * 16, 154 + j * 16};
                 pos[k] = pos_l;
                 ++k;
             }
@@ -228,14 +223,14 @@ void SelectMenu::drawAgent()
 
         if (wi) {
             fs_knl::Weapon *pWeaponClass = wi->getClass();
-            menuSprites().drawSprite(pWeaponClass->getSmallIconId(), pos[i].x, pos[i].y, false, true);
+            menuSprites().drawSprite(pWeaponClass->getSmallIconId(), pos[i].x, pos[i].y, false);
 
             if (pWeaponClass->usesAmmo()) {
                 int n = wi->ammoRemaining();
-                n *= 24;
+                n *= 12;
                 n /= pWeaponClass->ammoCapacity();
 
-                g_System.drawFillRect(pos[i].add(4, 22), n, 6, menu_manager_->kMenuColorWhite);
+                g_System.drawFillRect(pos[i].add(2, 11), n, 3, menu_manager_->kMenuColorWhite);
             }
         }
     }
@@ -273,28 +268,28 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
     char tmp[100];
 
     // Draw a border around action buttons
-    g_System.drawRect({502, 268}, 124, 2, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawRect({502, 292}, 124, 2, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawRect({502, 318}, 124, 2, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 134}, 62, 1, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 146}, 62, 1, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 159}, 62, 1, menu_manager_->kMenuColorDarkGreen);
 
     // Draw the selected weapon big icon
-    menuSprites().drawSprite(pSelectedWeap_->getBigIconId(), 502, 106, false, true);
+    menuSprites().drawSprite(pSelectedWeap_->getBigIconId(), 251, 53, false);
 
-    const int shifted_x = x + 52;
+    const int shifted_x = x + 26;
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedWeap_->getName(), true);
-    y += 12;
+    y += 6;
     snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->cost());
     getMenuFont(FontManager::SIZE_1)->drawText(x, y,
         getMessage("SELECT_WPN_COST"), true);
     getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
-    y += 12;
+    y += 6;
 
     if (pSelectedWeap_->usesAmmo()) {
         snprintf(tmp, sizeof(tmp), ":%d", pSelectedWeap_->ammoCapacity());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_AMMO"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
-        y += 12;
+        y += 6;
     }
 
     if (pSelectedWeap_->range() > 0) {
@@ -302,7 +297,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_RANGE"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
-        y += 12;
+        y += 6;
     }
 
     if (pSelectedWeap_->usesAmmo()) {
@@ -310,7 +305,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
         getMenuFont(FontManager::SIZE_1)->drawText(x, y,
             getMessage("SELECT_WPN_SHOT"), true);
         getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
-        y += 12;
+        y += 6;
     }
 
     if (pSelectedWInstance_ != nullptr && g_gameCtrl.weaponManager().isAvailable(pSelectedWeap_)) {
@@ -321,7 +316,7 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
             getMenuFont(FontManager::SIZE_1)->drawText(x, y,
                 getMessage("SELECT_WPN_RELOAD"), true);
             getMenuFont(FontManager::SIZE_1)->drawText(shifted_x, y, tmp, true);
-            y += 12;
+            y += 6;
         }
     }
 }
@@ -329,15 +324,15 @@ void SelectMenu::drawSelectedWeaponInfos(int x, int y) {
 void SelectMenu::drawSelectedModInfos(int x, int y)
 {
     // Draw a border around cancel button
-    g_System.drawRect({502, 268}, 124, 2, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawRect({502, 292}, 124, 2, menu_manager_->kMenuColorDarkGreen);
-    g_System.drawRect({502, 318}, 124, 2, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 134}, 62, 1, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 146}, 62, 1, menu_manager_->kMenuColorDarkGreen);
+    g_System.drawRect({251, 159}, 62, 1, menu_manager_->kMenuColorDarkGreen);
 
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedMod_->getName(), true);
     char tmp[100];
     snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedMod_->cost());
-    getMenuFont(FontManager::SIZE_1)->drawText(504, y + 14, tmp, true);
-    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(504, y + 28, pSelectedMod_->desc(), 122, true);
+    getMenuFont(FontManager::SIZE_1)->drawText(252, y + 7, tmp, true);
+    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(252, y + 14, pSelectedMod_->desc(), 61, true);
 }
 
 bool SelectMenu::handleBeforeShow() {
@@ -371,7 +366,7 @@ bool SelectMenu::handleBeforeShow() {
 }
 
 void SelectMenu::handleRender() {
-    g_LogoMgr.draw({18, 14}, g_Session.getLogo(), g_Session.getLogoColour(), true);
+    g_LogoMgr.draw({9, 7}, g_Session.getLogo(), g_Session.getLogoColour(), true);
 
     // write team member icons and health
     fs_knl::Agent *t1 = g_gameCtrl.agents().squadMember(fs_knl::Squad::kSlot1);
@@ -380,60 +375,60 @@ void SelectMenu::handleRender() {
     fs_knl::Agent *t4 = g_gameCtrl.agents().squadMember(fs_knl::Squad::kSlot4);
     if (t1) {
         if (t1->isActive()) {
-            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_1, 20, 84, false, true);
-            g_System.drawFillRect({68, 88}, 6, 36, menu_manager_->kMenuColorWhite);
+            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_1, 10, 42, false);
+            g_System.drawFillRect({34, 44}, 3, 18, menu_manager_->kMenuColorWhite);
         } else {
-            g_System.drawFillRect({68, 88}, 6, 36, menu_manager_->kMenuColorGrey);
+            g_System.drawFillRect({34, 44}, 3, 18, menu_manager_->kMenuColorGrey);
         }
     }
     if (t2) {
         if (t2->isActive()) {
-            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_2, 82, 84, false, true);
-            g_System.drawFillRect({132, 88}, 6, 36, menu_manager_->kMenuColorWhite);
+            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_2, 41, 42, false);
+            g_System.drawFillRect({66, 44}, 3, 18, menu_manager_->kMenuColorWhite);
         } else {
-            g_System.drawFillRect({132, 88}, 6, 36, menu_manager_->kMenuColorGrey);
+            g_System.drawFillRect({66, 44}, 3, 18, menu_manager_->kMenuColorGrey);
         }
     }
     if (t3) {
         if (t3->isActive()) {
-            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_3, 20, 162, false, true);
-            g_System.drawFillRect({68, 166}, 6, 36, menu_manager_->kMenuColorWhite);
+            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_3, 10, 81, false);
+            g_System.drawFillRect({34, 83}, 3, 18, menu_manager_->kMenuColorWhite);
         } else {
-            g_System.drawFillRect({68, 166}, 6, 36, menu_manager_->kMenuColorGrey);
+            g_System.drawFillRect({34, 83}, 3, 18, menu_manager_->kMenuColorGrey);
         }
     }
     if (t4) {
         if (t4->isActive()) {
-            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_4, 82, 162, false, true);
-            g_System.drawFillRect({132, 166}, 6, 36, menu_manager_->kMenuColorWhite);
+            menuSprites().drawSprite(fs_eng::Sprite::MSPR_SELECT_4, 41, 81, false);
+            g_System.drawFillRect({66, 83}, 3, 18, menu_manager_->kMenuColorWhite);
         } else {
-            g_System.drawFillRect({132, 166}, 6, 36, menu_manager_->kMenuColorGrey);
+            g_System.drawFillRect({66, 83}, 3, 18, menu_manager_->kMenuColorGrey);
         }
     }
     if (sel_all_) {
-        menuSprites().drawSprite(77, 20, 152, false, true);
+        menuSprites().drawSprite(77, 10, 76, false);
     }
 
     // Draw the selector around the selected agent
     switch (cur_agent_) {
         case 0:
-            drawAgentSelector({20, 84});
+            drawAgentSelector({10, 42});
             break;
         case 1:
-            drawAgentSelector({82, 84});
+            drawAgentSelector({41, 42});
             break;
         case 2:
-            drawAgentSelector({20, 162});
+            drawAgentSelector({10, 81});
             break;
         case 3:
-            drawAgentSelector({82, 162});
+            drawAgentSelector({41, 81});
             break;
     }
 
    if (pSelectedWeap_) {
-        drawSelectedWeaponInfos(504, 194);
+        drawSelectedWeaponInfos(252, 97);
     } else if (pSelectedMod_) {
-        drawSelectedModInfos(504, 108);
+        drawSelectedModInfos(252, 54);
     }
 
     drawAgent();
@@ -499,18 +494,18 @@ void SelectMenu::handleMouseUp(Point2D point, int button)
         if (weapon_dragged_) {
             size_t target;
             bool hasClickedOnTarget = false;
-            if (point.x >= 20 && point.x <= 140) {
-                if (point.y >= 84 && point.y <= 150) {
+            if (point.x >= 10 && point.x <= 70) {
+                if (point.y >= 42 && point.y <= 75) {
                     hasClickedOnTarget = true;
-                    if (point.x >= 82) {
+                    if (point.x >= 41) {
                         target = 1;
                     } else {
                         target = 0;
                     }
                 }
-                if (point.y >= 162 && point.y <= 228) {
+                if (point.y >= 81 && point.y <= 114) {
                     hasClickedOnTarget = true;
-                    if (point.x >= 82) {
+                    if (point.x >= 41) {
                         target = 3;
                     } else {
                         target = 2;
@@ -540,19 +535,19 @@ void SelectMenu::handleMouseUp(Point2D point, int button)
 
 bool SelectMenu::handleMouseDown(Point2D point, int button)
 {
-    if (point.x >= 20 && point.x <= 140) {
-        if (point.y >= 84 && point.y <= 150) {
-            if (point.x >= 82) {
+    if (point.x >= 10 && point.x <= 70) {
+        if (point.y >= 42 && point.y <= 75) {
+            if (point.x >= 41) {
                 handleClickOnAgentSelector(fs_knl::Squad::kSlot2, button);
             } else {
                 handleClickOnAgentSelector(fs_knl::Squad::kSlot1, button);
             }
         }
-        if (point.y > 150 && point.y < 162) {
+        if (point.y > 75 && point.y < 81) {
             sel_all_ = !sel_all_;
         }
-        if (point.y >= 162 && point.y <= 228) {
-            if (point.x >= 82) {
+        if (point.y >= 81 && point.y <= 114) {
+            if (point.x >= 41) {
                 handleClickOnAgentSelector(fs_knl::Squad::kSlot4, button);
             } else {
                 handleClickOnAgentSelector(fs_knl::Squad::kSlot3, button);
@@ -563,10 +558,10 @@ bool SelectMenu::handleMouseDown(Point2D point, int button)
     // Checks if the user clicked on item in the current agent inventory
     fs_knl::Agent *selected = g_gameCtrl.agents().squadMember(cur_agent_);
     if (selected) {
-        if (point.x >= 366 && point.x < 366 + 4 * 32
-            && point.y >= 308 && point.y < 308 + 2 * 32)
+        if (point.x >= 183 && point.x < 183 + 4 * 16
+            && point.y >= 154 && point.y < 154 + 2 * 16)
         {
-            auto newId = static_cast<size_t>((point.x - 366) / 32 + (point.y - 308) / 32 * 4);
+            auto newId = static_cast<size_t>((point.x - 183) / 16 + (point.y - 154) / 16 * 4);
             if (newId < selected->numWeapons())
             {
                 // The user has actually selected a weapon from the inventory :

@@ -43,44 +43,44 @@ ResearchMenu::ResearchMenu(fs_eng::MenuManager * m):
     pSelectedRes_ = nullptr;
     pResForGraph_ = nullptr;
 
-    addStatic(228, 35, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
-    txtTimeId_ = addStatic(500, 9, "", FontManager::SIZE_2, true);     // Time
-    moneyTxtId_ = addStatic(500, 87, 128, "0", FontManager::SIZE_2, true);     // Money
+    addStatic(114, 17, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
+    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);     // Time
+    moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 
-    modsButId_ = addToggleAction(16, 290, 129, 25, "#MENU_MODS_BUT", FontManager::SIZE_2, tab_ == TAB_MODS);
-    equipButId_ = addToggleAction(16, 318, 129, 25,  "#MENU_EQUIP_BUT", FontManager::SIZE_2, tab_ == TAB_EQUIPS);
-    addOption(16, 346, 129, 25,  "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdSelect);
-    addOption(500, 347,  128, 25, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
+    modsButId_ = addToggleAction(8, 145, 64, 12, "#MENU_MODS_BUT", FontManager::SIZE_2, tab_ == TAB_MODS);
+    equipButId_ = addToggleAction(8, 159, 64, 12,  "#MENU_EQUIP_BUT", FontManager::SIZE_2, tab_ == TAB_EQUIPS);
+    addOption(8, 173, 64, 12,  "#MENU_ACC_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdSelect);
+    addOption(250, 173,  64, 12, "#MENU_MAIN_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdMain);
 
-    pFieldEquipLBox_ = addListBox(20, 84,  122, 120, tab_ == TAB_EQUIPS);
+    pFieldEquipLBox_ = addListBox(10, 42,  61, 60, tab_ == TAB_EQUIPS);
     pFieldEquipLBox_->setModel(g_Session.researchManager().getAvailableWeaponsSearch());
-    pFieldModsLBox_ = addListBox(20, 84,  122, 120, tab_ == TAB_MODS);
+    pFieldModsLBox_ = addListBox(10, 42,  61, 60, tab_ == TAB_MODS);
     pFieldModsLBox_->setModel(g_Session.researchManager().getAvailableModsSearch());
 
-    pEquipsLBox_ = addListBox(504, 110,  122, 230, tab_ == TAB_EQUIPS);
+    pEquipsLBox_ = addListBox(252, 55,  61, 115, tab_ == TAB_EQUIPS);
     pEquipsLBox_->setModel(g_gameCtrl.weaponManager().getAvailableWeapons());
-    pModsLBox_ = addListBox(504, 110,  122, 230, tab_ == TAB_MODS);
+    pModsLBox_ = addListBox(252, 55,  61, 115, tab_ == TAB_MODS);
     pModsLBox_->setModel(g_gameCtrl.mods().getAvalaibleMods());
 
     // Close Mods/Equips details button
-    cancelDescId_ = addOption(500, 320,  127, 22,  "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    cancelDescId_ = addOption(250, 160,  63, 11,  "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
     // Start research button
-    researchId_ = addOption(16, 158, 129, 25,  "#RES_RES_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    researchId_ = addOption(8, 79, 64, 12,  "#RES_RES_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
     // Close search details button
-    cancelSearchId_ = addOption(16, 184, 129, 25,  "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    cancelSearchId_ = addOption(8, 92, 64, 12,  "#MENU_CANCEL_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
 
-    fieldTxtId_ = addStatic(20, 86, "", FontManager::SIZE_1, true);    // Search name
-    fundMinLblId_ = addStatic(20, 105, "#RES_MIN_FUND_LBL", FontManager::SIZE_1, false);    // Funding Minimun label
+    fieldTxtId_ = addStatic(10, 43, "", FontManager::SIZE_1, true);    // Search name
+    fundMinLblId_ = addStatic(10, 52, "#RES_MIN_FUND_LBL", FontManager::SIZE_1, false);    // Funding Minimun label
     getStatic(fundMinLblId_)->setVisible(false);
-    fundMinTxtId_ = addStatic(20, 117, "", FontManager::SIZE_1, true);    // Funding Minimun
-    fundMaxLblId_ = addStatic(20, 130, "#RES_MAX_FUND_LBL", FontManager::SIZE_1, false);    // Funding max label
+    fundMinTxtId_ = addStatic(10, 58, "", FontManager::SIZE_1, true);    // Funding Minimun
+    fundMaxLblId_ = addStatic(10, 65, "#RES_MAX_FUND_LBL", FontManager::SIZE_1, false);    // Funding max label
     getStatic(fundMaxLblId_)->setVisible(false);
-    fundMaxTxtId_ = addStatic(20, 143, "", FontManager::SIZE_1, true);    // Search maximum
+    fundMaxTxtId_ = addStatic(10, 71, "", FontManager::SIZE_1, true);    // Search maximum
 
-    incrFundId_ = addOption(16, 210, 129, 25,  "#RES_INC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
-    decrFundId_ = addOption(16, 260, 129, 25,  "#RES_DEC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
-    fundCurrLblId_ = addStatic(16, 242, 129, "", FontManager::SIZE_2, true);    // Current Funding label
-    searchTitleLblId_ = addStatic(158, 86, "", FontManager::SIZE_2, true);    // Current search title
+    incrFundId_ = addOption(8, 105, 64, 12,  "#RES_INC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    decrFundId_ = addOption(8, 130, 64, 12,  "#RES_DEC_FUND_BUT", FontManager::SIZE_2, kMenuIdNoMenu, false);
+    fundCurrLblId_ = addStatic(8, 121, 64, "", FontManager::SIZE_2, true);    // Current Funding label
+    searchTitleLblId_ = addStatic(79, 43, "", FontManager::SIZE_2, true);    // Current search title
 
     // Register for the ResearchEndEvent
     handleResearchEnd_ = EventManager::listen<fs_knl::ResearchEndEvent>(this, &ResearchMenu::onResearchEndEvent);
@@ -202,19 +202,19 @@ void ResearchMenu::drawSelectedWeaponInfos(int x, int y) {
 
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedWeapon_->getName(), false);
     snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedWeapon_->cost());
-    getMenuFont(FontManager::SIZE_1)->drawText(x, y + 12, tmp, false);
-    y += 24;
+    getMenuFont(FontManager::SIZE_1)->drawText(x, y + 6, tmp, false);
+    y += 12;
 
     if (pSelectedWeapon_->ammoCapacity() >= 0) {
         snprintf(tmp, sizeof(tmp), "AMMO   :%d", pSelectedWeapon_->ammoCapacity());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y, tmp, false);
-y += 12;
+y += 6;
     }
 
     if (pSelectedWeapon_->range() >= 0) {
         snprintf(tmp, sizeof(tmp), "RANGE  :%d", pSelectedWeapon_->range());
         getMenuFont(FontManager::SIZE_1)->drawText(x, y, tmp, false);
-        y += 12;
+        y += 6;
     }
 }
 
@@ -223,8 +223,8 @@ void ResearchMenu::drawSelectedModInfos(int x, int y)
     getMenuFont(FontManager::SIZE_1)->drawText(x, y, pSelectedMod_->getName(), false);
     char tmp[100];
     snprintf(tmp, sizeof(tmp), "COST   :%d", pSelectedMod_->cost());
-    getMenuFont(FontManager::SIZE_1)->drawText(504, y + 14, tmp, false);
-    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(504, y + 28, pSelectedMod_->desc(), 122, false);
+    getMenuFont(FontManager::SIZE_1)->drawText(252, y + 7, tmp, false);
+    getMenuFont(FontManager::SIZE_1)->drawTextWrapped(252, y + 14, pSelectedMod_->desc(), 61, false);
 }
 
 bool ResearchMenu::handleTick(uint32_t elapsed)
@@ -263,58 +263,58 @@ bool ResearchMenu::handleBeforeShow() {
 
 void ResearchMenu::handleRender()
 {
-    g_LogoMgr.draw({18, 14}, g_Session.getLogo(), g_Session.getLogoColour(), true);
+    g_LogoMgr.draw({9, 7}, g_Session.getLogo(), g_Session.getLogoColour(), true);
 
     if (pSelectedWeapon_) {
-        g_System.drawRect({502, 318}, 124, 2, getMenuManager()->kMenuColorDarkGreen);
+        g_System.drawRect({251, 159}, 62, 1, getMenuManager()->kMenuColorDarkGreen);
 
-        menuSprites().drawSprite(pSelectedWeapon_->getBigIconId(), 502, 108, false, true);
-        drawSelectedWeaponInfos(504, 196);
+        menuSprites().drawSprite(pSelectedWeapon_->getBigIconId(), 251, 54, false);
+        drawSelectedWeaponInfos(252, 98);
     }
 
     if (pSelectedMod_) {
-        g_System.drawRect({502, 318}, 124, 2, getMenuManager()->kMenuColorDarkGreen);
+        g_System.drawRect({251, 159}, 62, 1, getMenuManager()->kMenuColorDarkGreen);
 
-        drawSelectedModInfos(504, 108);
+        drawSelectedModInfos(252, 54);
     }
 
     if (pSelectedRes_) {
         // Draw separator between buttons
-        g_System.drawRect({18, 102}, 126, 2, getMenuManager()->kMenuColorDarkGreen);
-        g_System.drawRect({18, 158}, 126, 2, getMenuManager()->kMenuColorDarkGreen);
-        g_System.drawRect({18, 182}, 126, 2, getMenuManager()->kMenuColorDarkGreen);
+        g_System.drawRect({9, 51}, 63, 1, getMenuManager()->kMenuColorDarkGreen);
+        g_System.drawRect({9, 79}, 63, 1, getMenuManager()->kMenuColorDarkGreen);
+        g_System.drawRect({9, 91}, 63, 1, getMenuManager()->kMenuColorDarkGreen);
     }
 
     if (pResForGraph_) {
         // The original `ResearchAndDevelop` (0x34ad0) plots the `data_5559d`
-        // grid itself: one vertex per filled cell, x = 204 + cell index,
-        // y = 350 - cell/10 (it stops at the first empty cell).
-        Point2D lastPt {204, 350};
+        // grid itself in its 640x400 logical space: one vertex per filled
+        // cell, x = 204 + cell index, y = 350 - cell/10 (it stops at the first
+        // empty cell). The MCGA path halves every coordinate, so the menu
+        // space uses x = 102 + cell/2 and y = 175 - cell/20.
+        Point2D lastPt {102, 175};
         int filled = 0;
         for (int i = 0; i < fs_knl::Research::kGridCells; i++) {
             int value = pResForGraph_->gridCell(i);
             if (value == 0) {
                 break;
             }
-            Point2D nextPt {204 + i, 350 - value / 10};
+            Point2D nextPt {102 + i / 2, 175 - value / 20};
 
             g_System.drawLine(lastPt, nextPt, getMenuManager()->kMenuColorLightGreen);
-            g_System.drawLine(lastPt.add(-1, 0), nextPt.add(-1, 0), getMenuManager()->kMenuColorLightGreen);
 
             lastPt = nextPt;
             filled++;
         }
 
         // Projection line (original `jump_350ed`): `remaining / (coeff+1)*10`
-        // more cells from the last point, up to y = 110.
+        // more cells from the last point, up to logical y = 110 (physical 55).
         int perHour = pResForGraph_->pointsPerHour();
         if (pResForGraph_->getCurrFunding() != 0 && perHour > 0) {
             int remaining = fs_knl::Research::kCompletionPoints - pResForGraph_->getPoints();
             if (remaining < 0) {
                 remaining = 0;
             }
-            Point2D projectedPt {lastPt.x + remaining / perHour, 110};
-            g_System.drawLine(lastPt.add(1, 0), projectedPt, getMenuManager()->kMenuColorDarkGreen);
+            Point2D projectedPt {lastPt.x + remaining / (2 * perHour), 55};
             g_System.drawLine(lastPt, projectedPt, getMenuManager()->kMenuColorDarkGreen);
         }
     }

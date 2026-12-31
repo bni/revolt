@@ -23,6 +23,10 @@
 # Add this folder to the include directories.
 include_directories (${CMAKE_CURRENT_SOURCE_DIR})
 
+# CRT shaders used to present the 320x200 intro/menu screens on a 4:3 area:
+# runtime-compiled Metal source on macOS, precompiled SPIR-V on Windows/Linux.
+set(REVOLT_SHADER_DIR "${CMAKE_SOURCE_DIR}/resources/shaders")
+
 set (SOURCES
 	app.cpp
 	core/gamesession.cpp
@@ -95,6 +99,15 @@ if (APPLE)
 	target_sources(revolt PUBLIC ${MACOS_ASSETS})
 
 	add_dependencies(revolt revolt-data)
+
+	# macOS runs the shader from the runtime-compiled Metal source, loaded via
+	# SDL_GetBasePath() (the bundle Resources folder). The SPIR-V blob is only
+	# deployed on the Vulkan backends (Windows/Linux), never in the bundle.
+	add_custom_command(TARGET revolt POST_BUILD
+						COMMAND ${CMAKE_COMMAND} -E copy
+						"${REVOLT_SHADER_DIR}/shader.metal"
+						"$<TARGET_BUNDLE_DIR:revolt>/Contents/Resources/shader.metal")
+
 	if (FS_DEPLOY_ORIGINAL_DATA)
 		add_custom_command(TARGET revolt POST_BUILD
 							COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -183,6 +196,21 @@ if (NOT APPLE)
     # run finds it. The layout mirrors the Mac bundle / install tree:
     #   <exe-dir>/data/{lang,ref,<original data>}
     add_dependencies(revolt revolt-data)
+
+    # Windows/Linux run the shader from the precompiled SPIR-V blob, loaded via
+    # SDL_GetBasePath() (next to the executable). The Metal source is macOS-only
+    # and is never deployed here.
+    add_custom_command(TARGET revolt POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy
+                "${REVOLT_SHADER_DIR}/shader.spv"
+                "$<TARGET_FILE_DIR:revolt>/shader.spv")
+
+    # Install the shader next to the executable so installed builds find it.
+    if (WIN32)
+        install (FILES "${REVOLT_SHADER_DIR}/shader.spv" DESTINATION .)
+    else ()
+        install (FILES "${REVOLT_SHADER_DIR}/shader.spv" DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
+    endif ()
     if (FS_DEPLOY_ORIGINAL_DATA)
         add_custom_command(TARGET revolt POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_directory
