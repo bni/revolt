@@ -48,7 +48,7 @@
 #include <windows.h>
 #endif
 
-const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 2};
+const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 3};
 const GameplayMenu::HudCorner GameplayMenu::kHudCorner = GameplayMenu::kHudTopLeft;
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
@@ -568,12 +568,12 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
             // User clicked on the select all button
             selectAllAgents();
         }
-        else if (point.y >= 2 + 46 + 44 + 10 + 46 + 44 + 15
-                 && point.y < 2 + 46 + 44 + 10 + 46 + 44 + 15 + 64)
+        else if (point.y >= 3 + 46 + 44 + 10 + 46 + 44 + 15
+                 && point.y < 3 + 46 + 44 + 10 + 46 + 44 + 15 + 64)
         {
             // user clicked on the weapon selector
             handleClickOnWeaponSelector(point, button);
-        } else if ( point.y > kMiniMapScreenPos.y && button == kMouseLeftButton) {
+        } else if ( point.y >= kMiniMapScreenPos.y && button == kMouseLeftButton) {
             handleClickOnMinimap(point);
         }
     } else {
@@ -590,7 +590,7 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
  * \param button Mouse button that was clicked
  */
 void GameplayMenu::handleClickOnWeaponSelector(Point2D point, int button) {
-    uint8_t w_num = static_cast<uint8_t>((point.y - (2 + 46 + 44 + 10 + 46 + 44 + 15)) / 32 * 4
+    uint8_t w_num = static_cast<uint8_t>((point.y - (3 + 46 + 44 + 10 + 46 + 44 + 15)) / 32 * 4
             + point.x / 32);
     fs_knl::PedInstance *pLeader = selection_.leader();
     if (pLeader->isAlive()) {
@@ -1113,18 +1113,34 @@ void GameplayMenu::updateMissionHint(uint32_t elapsed) {
  * @brief 
  */
 void GameplayMenu::drawMissionHint() {
-    g_SpriteMgr.drawSprite(1798, {0, 46 + 44 + 10 + 46 + 44 - 1});
-    g_SpriteMgr.drawSprite(1799, {64, 46 + 44 + 10 + 46 + 44 - 1});
+    // The banner sits directly under the second row of agent panels (y=190).
+    // The original draws an 18px banner sprite and overlays the blinking
+    // highlight as 1 black row followed by 11 yellow rows (y=191..201).
+    const int bannerTop = 46 + 44 + 10 + 46 + 44;
+    g_SpriteMgr.drawSprite(1798, {0, bannerTop});
+    g_SpriteMgr.drawSprite(1799, {64, bannerTop});
+    // The banner background and text use the mission palette (the whole screen
+    // does), not the fixed menu palette: e.g. index 11 is (255,203,48) in
+    // hpal02 but (227,219,40) in the menu palette, which gave the text/box the
+    // wrong orange hue.
+    g_System.drawFillRect({0, bannerTop}, 128, 1, missionPalette_[fs_eng::kPaletteGameColorBlack]);
 
     if (drawHintYellowRect_) {
-        g_System.drawFillRect({0, 46 + 44 + 10 + 46 + 44}, 128, 12, menu_manager_->kMenuColorYellow);
+        g_System.drawFillRect({0, bannerTop + 1}, 128, 11, missionPalette_[fs_eng::kPaletteGameColorYellow]);
     }
 
-    int width = gameFont()->textWidth(hint_, false);
-    int x = 64 - width / 2;
-    fs_eng::FSColor aColor;
-    menu_manager_->getColorFromMenuPalette(hintColor_, aColor);
-    gameFont()->drawText(x, 46 + 44 + 10 + 46 + 44 + 2 - 1, hint_, aColor);
+    // The original draws this string with rprint (0x4f69b) using the thin
+    // 8x10 hreq.dat font, not the bold mspr size-3 GameFont sprites. Drawing
+    // it at bannerTop places the ink on rows 3..9 (y=193..199) like the
+    // original (the glyph has three blank rows at the top).
+    fs_eng::PanelFont *panelFont = menu_manager_->fonts().panelFont();
+    // The original centres the text inside a 16-character buffer
+    // (data_60554.., .fill 0x10) and blits that buffer from x=0, so the ink
+    // starts at ((16 - len) / 2) * 8 (e.g. x=16 for the 11-char ASSASSINATE).
+    int len = static_cast<int>(hint_.size());
+    int x = ((16 - len) / 2) * 8;
+    fs_eng::FSColor aColor = missionPalette_[hintColor_];
+    panelFont->drawText(x, bannerTop, hint_, aColor);
 }
 
 void GameplayMenu::drawPausePanel() {
@@ -1146,6 +1162,10 @@ void GameplayMenu::drawWeaponSelectors() {
     fs_knl::PedInstance *p = nullptr;
 
     p = selection_.leader();
+
+    // The weapon grid starts below the mission-hint banner (y=208), as in the
+    // original control panel.
+    const int weaponTop = 3 + 46 + 44 + 10 + 46 + 44 + 15;
 
     if (p) {
         bool draw_pw = true;
@@ -1179,7 +1199,7 @@ void GameplayMenu::drawWeaponSelectors() {
                     }
                 }
 
-                g_SpriteMgr.drawSprite(s, {32 * i, 2 + 46 + 44 + 10 + 46 + 44 + 15 + j * 32});
+                g_SpriteMgr.drawSprite(s, {32 * i, weaponTop + j * 32});
 
                 // draw ammo bars
                 if (wi) {
@@ -1188,12 +1208,16 @@ void GameplayMenu::drawWeaponSelectors() {
                     if (!wi->usesAmmo())
                         continue;
                     if (wi->ammoCapacity() == 0)
-                        n = 25;
+                        n = 23;
                     else
-                        n = 25 * wi->ammoRemaining() / wi->ammoCapacity();
+                        n = 23 * wi->ammoRemaining() / wi->ammoCapacity();
 
-                    g_System.drawFillRect({32 * i + 3, 46 + 44 + 10 + 46 + 44 + 15 + j * 32 + 23 + 2},
-                        n, 5, menu_manager_->kMenuColorWhiteBlue);
+                    // The original fills the 23x4 slot carved into the weapon
+                    // selector sprite with the mission palette's light red (see
+                    // original_hud.png); the sprite supplies the black / grey
+                    // border around it.
+                    g_System.drawFillRect({32 * i + 4, weaponTop + j * 32 + 24},
+                        n, 4, missionPalette_[fs_eng::kPaletteGameColorLightRed]);
                 }
             }
         }
@@ -1202,7 +1226,7 @@ void GameplayMenu::drawWeaponSelectors() {
             for (int i = 0; i < 4; i++) {
                 int s = 1601;
 
-                g_SpriteMgr.drawSprite(s, {32 * i, 2 + 46 + 44 + 10 + 46 + 44 + 15 + j * 32});
+                g_SpriteMgr.drawSprite(s, {32 * i, weaponTop + j * 32});
             }
 
     }

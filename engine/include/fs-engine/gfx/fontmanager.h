@@ -66,6 +66,14 @@ public:
     }
 
     /*!
+     * Returns the thin control-panel font (hreq.dat) used for the mission
+     * banner and action hints.
+     */
+    PanelFont *panelFont() {
+        return pPanelFont_.get();
+    }
+
+    /*!
      * Returns the font used in the intro animation.
      */
     Font * introFont() {
@@ -89,6 +97,8 @@ private:
     std::unique_ptr<SpriteManager> pGameFontSprites_;
     // TODO : use unique pointer
     GameFont *pGameFont_;
+    /*! Thin original panel font (hreq.dat). */
+    std::unique_ptr<PanelFont> pPanelFont_;
     std::unique_ptr<Font> pIntroFont_;
     /*! Sprite manager for intro font. */
     std::unique_ptr<SpriteManager> pIntroFontSprites_;

@@ -68,6 +68,10 @@ void FontManager::loadFonts(SpriteManager *pMenuSprites, Palette &menuPalette, b
 
     createGameFont(menuPalette);
 
+    // Original thin control-panel font used for the mission banner/hints.
+    pPanelFont_ = std::make_unique<PanelFont>();
+    pPanelFont_->load("hreq.dat");
+
     if (loadIntroFont) {
         createIntroFont();
     }

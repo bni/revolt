@@ -27,6 +27,7 @@
 #include <stdlib.h>
 
 #include "fs-engine/gfx/cp437.h"
+#include "fs-engine/system/system.h"
 #include "fs-utils/io/file.h"
 
 namespace fs_eng {
@@ -445,6 +446,71 @@ void GameFont::drawText(int x, int y, const std::string& text, FSColor toColor) 
 
         }
     } //end of while
+}
+
+/*!
+ * Load the original panel font (hreq.dat).
+ * \param filename name of the original file, relative to the data folder
+ * \return true if the font was loaded
+ */
+bool PanelFont::load(const std::string &filename) {
+    size_t size = 0;
+    uint8_t *data = fs_utl::File::loadOriginalFile(filename, size);
+    if (!data) {
+        return false;
+    }
+    fontData_.assign(data, data + size);
+    delete[] data;
+    return true;
+}
+
+/*!
+ * Width in pixels of the given text. The original advances the screen cursor
+ * by one byte (8 pixels) per character (rprint, 0x4f69b).
+ */
+int PanelFont::textWidth(const std::string &text) {
+    int width = 0;
+    for (unsigned char c : text) {
+        if (c != '\n') {
+            width += kCharWidth;
+        }
+    }
+    return width;
+}
+
+/*!
+ * Draw a UTF-8 string using the loaded font data. Only the printable ASCII
+ * range used by the panel strings (space..'z') is handled; anything outside
+ * the file is skipped.
+ */
+void PanelFont::drawText(int x, int y, const std::string &text, FSColor color) {
+    int ox = x;
+
+    for (unsigned char c : text) {
+        if (c == '\n') {
+            x = ox;
+            y += kCharRows;
+            continue;
+        }
+
+        size_t offset = static_cast<size_t>(c - 0x20) * kCharStride;
+        if (offset + kCharStride <= fontData_.size()) {
+            for (int row = 0; row < kCharRows; ++row) {
+                // Each row is 4 VGA plane bytes; plane 0 is the glyph ink.
+                uint8_t bits = fontData_[offset + row * 4 + 1];
+                if (bits == 0) {
+                    continue;
+                }
+                for (int col = 0; col < kCharWidth; ++col) {
+                    if (bits & (0x80 >> col)) {
+                        g_System.drawFillRect({x + col, y + row}, 1, 1, color);
+                    }
+                }
+            }
+        }
+
+        x += kCharWidth;
+    }
 }
 
 }

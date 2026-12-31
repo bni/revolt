@@ -26,6 +26,8 @@
 #define FONT_H
 
 #include <map>
+#include <string>
+#include <vector>
 #include "utf8.h"
 
 #include "fs-utils/common.h"
@@ -126,6 +128,41 @@ public:
 
     //! draw a UTF-8 text at the given position with the given color
     void drawText(int x, int y, const std::string& text, FSColor toColor);
+};
+
+/*!
+ * PanelFont renders the original control-panel text font stored in `hreq.dat`.
+ * The original draws the mission banner and the action hints with `rprint`
+ * (0x4f69b), which blits this 8x10 1bpp font: one glyph is 64 bytes, each of
+ * its 10 rows is 4 VGA plane bytes and plane 0 holds the glyph ink, which sits
+ * in rows 3..9. Rendering this thin font (instead of the bold mspr size 3
+ * sprites the GameFont uses) matches the original banner exactly.
+ */
+class PanelFont {
+public:
+    PanelFont() = default;
+
+    //! Load the original font file (hreq.dat)
+    bool load(const std::string &filename);
+    bool loaded() const { return !fontData_.empty(); }
+
+    //! Draw a UTF-8 string at the given position with the given colour
+    void drawText(int x, int y, const std::string &text, FSColor color);
+    //! Width in pixels of the rendered text
+    int textWidth(const std::string &text);
+    //! Height in pixels of the rendered text
+    int textHeight() const { return kCharRows; }
+
+private:
+    //! Horizontal advance of one glyph
+    static const int kCharWidth = 8;
+    //! Byte size of one glyph in hreq.dat
+    static const int kCharStride = 64;
+    //! Number of rows in a glyph
+    static const int kCharRows = 10;
+
+    //! Original font data (10 rows x 4 VGA planes per glyph)
+    std::vector<uint8_t> fontData_;
 };
 
 }

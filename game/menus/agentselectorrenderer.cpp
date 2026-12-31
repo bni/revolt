@@ -132,11 +132,14 @@ fs_eng::FSColor AgentSelectorRenderer::dim_colour(IPAStim::IPAType type, const f
  */
 void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const fs_eng::Palette &palette)
 {
-    // Convert those percentages to pixels. The effect is the player-set level
-    // (bright); the amount chases it and the dependency follows both (adjust_bar).
-    int amount_x = (float)kIpaBarWidth * ((float)stim.amount()/100.0);
-    int effect_x = (float)kIpaBarWidth * ((float)stim.effect()/100.0);
-    int dependency_x = (float)kIpaBarWidth * ((float)stim.dependency()/100.0);
+    // Convert the raw 0..255 levels to pixels exactly like the original
+    // draw_bars (0x2ee30): the bar spans 55 pixels and the pixel offset is
+    // `raw * 55 / 255` (integer division). Working from the raw bytes avoids
+    // the percentage round-trip that put the dependency marker one pixel to
+    // the right (e.g. raw 128 -> 27 instead of 28).
+    int amount_x = (stim.amount256() * 55) / 255;
+    int effect_x = (stim.effect256() * 55) / 255;
+    int dependency_x = (stim.dependency256() * 55) / 255;
 
     IPAStim::IPAType type = stim.type();
 
@@ -173,9 +176,11 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
         }
     }
 
-    // Draw a vertical white line to mark the dependency level
+    // Draw a vertical white line to mark the dependency level. The original
+    // pvertical_line draws rows top..top+9 (10 px); drawVLine is inclusive of
+    // both ends, so pass height-1 to get the same 10 rows.
     g_System.drawVLine({getIpaBarLeftForAgent(agent) + dependency_x,
-                      getIpaBarTop(agent, type)}, kIpaBarHeight, palette[fs_eng::kPaletteGameColorWhite]);
+                      getIpaBarTop(agent, type)}, kIpaBarHeight - 1, palette[fs_eng::kPaletteGameColorWhite]);
 }
 
 /*!
@@ -193,16 +198,24 @@ void AgentSelectorRenderer::drawSelectorForAgent(size_t agentSlot,
     int topY = (agentSlot >> 1) * (46 + 44 + 10);
     int spriteSelected = 1772 + agentSlot;
     int springUnselected = 1748 + (agentSlot > 1 ? agentSlot + 2 : agentSlot);
+    // The IPA meter panel comes in a left (1754) and a right (1755) variant.
+    // The right one has no left border and a black last column, so a card in
+    // the right-hand column ends on x=126 exactly like the original; drawing
+    // 1754 there adds a stray light-grey edge and fills the rightmost column.
+    int springMeter = (agentSlot & 0x01) ? 1755 : 1754;
 
     // Draw the background of selector
     g_SpriteMgr.drawSprite(isSelected ? spriteSelected : springUnselected, {topX, topY});
-    g_SpriteMgr.drawSprite(isSelected ? 1778 : 1754, {topX, topY + 46});
+    g_SpriteMgr.drawSprite(isSelected ? 1778 : springMeter, {topX, topY + 46});
 
     if (pAgent) {
-        // draw health bar
+        // draw health bar. The card sprite already contains the black/grey
+        // column and the 6px slot at x=52..57, so fill exactly that slot; a
+        // 7px bar at x=51 painted over the sprite's dark edge (on the left for
+        // left-hand cards, on the right for right-hand cards).
         int ydiff = 36 * pAgent->health() / pAgent->startHealth();
-        g_System.drawFillRect({topX + 51,
-            topY + 6 + 36 - ydiff}, 7, ydiff, palette[fs_eng::kPaletteGameColorWhite]);
+        g_System.drawFillRect({topX + 52,
+            topY + 6 + 36 - ydiff}, 6, ydiff, palette[fs_eng::kPaletteGameColorWhite]);
 
         //draw animation within selectors
         Point2D top = {topX + 32, topY + 38};

@@ -544,11 +544,26 @@ fs_knl::TilePoint GamePlayMinimapRenderer::minimapToMapPoint(const Point2D & min
 void GamePlayMinimapRenderer::render(const fs_eng::Palette & palette) {
     // Setting the viewport to use clipboarding
     g_System.setViewport(topLeftCornerPos_.x, topLeftCornerPos_.y, kMiniMapSizePx, kMiniMapSizePx);
-    // First render the background with the tiles
-    // We display 1 tile more horizontaly and vertically to be sure to cover all the viewport
-    minimapTexture_->renderStretch({world_.tx, world_.ty}, 
-                                    {-world_.ox / (256 / pixpertile_), -world_.oy / (256 / pixpertile_)},
-                                    mm_maxtile_ + 1,
+    // First render the background with the tiles.
+    // We display 1 tile more horizontally and vertically to be sure to cover
+    // all the viewport, plus one extra column on the left: the original also
+    // draws the tile column just left of world_.tx, which is still partly
+    // visible at x=0 when the leader sits between two tiles. Without it the
+    // leftmost column showed the transparent edge of the minimap texture
+    // instead of that tile.
+    const int dx = -world_.ox / (256 / pixpertile_);
+    const int dy = -world_.oy / (256 / pixpertile_);
+    int firstTx = world_.tx;
+    int xOffset = dx;
+    int columns = mm_maxtile_ + 1;
+    if (world_.tx > 0) {
+        firstTx = world_.tx - 1;
+        xOffset = dx - pixpertile_;
+        columns = mm_maxtile_ + 2;
+    }
+    minimapTexture_->renderStretch({firstTx, world_.ty},
+                                    {xOffset, dy},
+                                    columns,
                                     mm_maxtile_ + 1,
                                     pixpertile_);
 
