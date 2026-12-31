@@ -58,6 +58,11 @@ class MinimapRenderer {
     MinimapRenderer(const Point2D &screenPos) : topLeftCornerPos_(screenPos) {}
     virtual ~MinimapRenderer() = default;
 
+    //! Moves the minimap to a new top-left corner on the screen.
+    void setScreenPosition(const Point2D &screenPos) { topLeftCornerPos_ = screenPos; }
+    //! Top-left corner of the minimap on the screen.
+    const Point2D &screenPosition() const { return topLeftCornerPos_; }
+
     //! update the class with elapsed time
     virtual bool handleTick(uint32_t elapsed) = 0;
 

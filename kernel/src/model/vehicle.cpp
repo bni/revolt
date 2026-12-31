@@ -55,11 +55,8 @@ void Vehicle::draw(const Point2D &screenPos)
     posWithOffs.y += fs_eng::Tile::kTileHeight / 3;
     posWithOffs = addOffs(posWithOffs);
 
-    // ensure on map; skip objects hidden behind the side panel (x<90, y<kScreenHeight)
-    // but allow drawing in the area below the panel that becomes visible at larger game heights
+    // ensure on map
     if (posWithOffs.y < -20)
-        return;
-    if (posWithOffs.x < 90 && posWithOffs.y < fs_eng::kScreenHeight)
         return;
 
     // The original `move_vehicles` (0x39890) selects the animation as

@@ -87,6 +87,8 @@ public:
     bool setPalette(const Palette &missionPalette);
     //! Draw a single sprite without animation
     void drawSprite(int spriteId, const Point2D &screenPos);
+    //! Draw a horizontal slice of a sprite (rows [rowOffset, rowOffset+partHeight))
+    void drawSpritePart(int spriteId, int rowOffset, int partHeight, const Point2D &screenPos);
     //! Draw a frame for a given animation
     bool drawFrame(uint16_t animId, int frameId, const Point2D &screenPos);
     //! Return true if the frameId is the last frame for given animation

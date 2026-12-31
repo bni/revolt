@@ -288,4 +288,18 @@ bool SpriteManager::drawSprite(int spriteNum, int x, int y, bool flipped, bool x
     return true;
 }
 
+bool SpriteManager::drawSpritePart(int spriteNum, int rowOffset, int partHeight, int x, int y, bool flipped) {
+    Sprite *pSprite = sprite(spriteNum);
+    if (pSprite == nullptr || rowOffset < 0 || partHeight <= 0 ||
+        rowOffset + partHeight > pSprite->height()) {
+        return false;
+    }
+
+    Point2D loc = pSprite->textureLocation();
+    loc.y += rowOffset;
+    spritesetTexture_->renderExtended(loc, {x, y}, pSprite->width(), partHeight, 1, flipped);
+
+    return true;
+}
+
 }

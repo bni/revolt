@@ -82,6 +82,14 @@ public:
     //! Draw a sprite with given Id at given position on screen. Sprite can be flipped or stretched
     bool drawSprite(int spriteNum, int x, int y, bool flipped = false, bool x2 = false);
 
+    /*!
+     * Draw a horizontal slice of a sprite: the rows [rowOffset, rowOffset +
+     * partHeight) are drawn with the top-left corner of the slice at (x, y).
+     * Useful to split one sprite between two independent HUD components.
+     */
+    bool drawSpritePart(int spriteNum, int rowOffset, int partHeight, int x, int y,
+            bool flipped = false);
+
 protected:
     
     //! Load sprites from the given files

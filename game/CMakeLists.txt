@@ -36,6 +36,7 @@ set (SOURCES
 	menus/confmenu.cpp
 	menus/debriefmenu.cpp
 	menus/gameplaymenu.cpp
+	menus/hudlayout.cpp
 	menus/loadingmenu.cpp
 	menus/loadsavemenu.cpp
 	menus/mainmenu.cpp
@@ -58,6 +59,7 @@ set(HEADERS
 	menus/confmenu.h
 	menus/debriefmenu.h
 	menus/gameplaymenu.h
+	menus/hudlayout.h
 	menus/loadingmenu.h
 	menus/loadsavemenu.h
 	menus/mainmenu.h

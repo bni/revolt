@@ -48,8 +48,6 @@
 #include <windows.h>
 #endif
 
-const Point2D GameplayMenu::kMiniMapScreenPos = {0, 46 + 44 + 10 + 46 + 44 + 15 + 2 * 32 + 3};
-const GameplayMenu::HudCorner GameplayMenu::kHudCorner = GameplayMenu::kHudTopLeft;
 const uint32_t GameplayMenu::kDoublePressMs = 400;
 const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
 
@@ -68,7 +66,7 @@ tick_count_(0), sim_elapsed_(0),
 drawHintYellowRect_(false),
 hintTimer_(1200, false), hintColorTimer_(200, false), hintSpaceTimer_(500, false),
 mission_(nullptr), selection_(), target_(nullptr),
-mm_renderer_(kMiniMapScreenPos), warningTimer_(20000)
+mm_renderer_(Point2D{0, 0}), warningTimer_(20000)
 {
     cursorOnShow_ = kGameplayCursor;
     pan_accum_x_ = 0.0f;
@@ -101,11 +99,14 @@ void GameplayMenu::initRenderers() {
  * Place to do some initializing.
  */
 bool GameplayMenu::handleBeforeShow() {
-    // The in-game HUD occupies a fixed 128x399 column at the top-left. Tell the
-    // system so the integer scale is capped and the HUD is never clipped,
-    // whatever the window size / resolution.
-    g_System.setMinGameViewport(MapRenderer::kGameplayPanelWidth,
-        kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx);
+    // Build the on-screen placement of the eight HUD components and tell the
+    // system the minimum area it must keep visible, so the integer scale is
+    // capped and no component is ever clipped, whatever the window size.
+    hud_layout_ = HudLayout::makeDefault();
+    mm_renderer_.setScreenPosition(hud_layout_.part(HudPart::Minimap).pos);
+    int minWidth = 0, minHeight = 0;
+    hud_layout_.requiredViewport(minWidth, minHeight);
+    g_System.setMinGameViewport(minWidth, minHeight);
     g_System.setNativeAspectRatio(true);
 
     mission_ = g_missionCtrl.mission();
@@ -167,46 +168,11 @@ int GameplayMenu::isMousePositionScrollonY(Point2D point) {
 }
 
 /*!
- * Fills origin/size with the in-game HUD panel rectangle (game coordinates).
- * The HUD is currently the left panel column, running from the top of the
- * screen down to the bottom of the minimap (below it the map is visible).
- * This is the single source of truth for the HUD area: to move the HUD to
- * another corner, change kHudCorner here (and reposition the HUD widgets in the
- * handleRender/draw* methods accordingly).
- * @param origin receives the top-left corner of the panel
- * @param size receives the width/height of the panel
- */
-void GameplayMenu::hudPanelRect(Point2D &origin, Point2D &size) const {
-    size = { MapRenderer::kGameplayPanelWidth,
-             kMiniMapScreenPos.y + MinimapRenderer::kMiniMapSizePx };
-
-    switch (kHudCorner) {
-        case kHudTopRight:
-            origin = { g_System.getGameWidth() - size.x, 0 };
-            break;
-        case kHudBottomLeft:
-            origin = { 0, g_System.getGameHeight() - size.y };
-            break;
-        case kHudBottomRight:
-            origin = { g_System.getGameWidth() - size.x,
-                       g_System.getGameHeight() - size.y };
-            break;
-        case kHudTopLeft:
-        default:
-            origin = { 0, 0 };
-            break;
-    }
-}
-
-/*!
  * Returns true when the given game-coordinate point is over the in-game HUD.
  * @param point the mouse position in game coordinates
  */
 bool GameplayMenu::isPointerOverHud(const Point2D &point) const {
-    Point2D origin, size;
-    hudPanelRect(origin, size);
-    return point.x >= origin.x && point.x < origin.x + size.x &&
-           point.y >= origin.y && point.y < origin.y + size.y;
+    return hud_layout_.contains(point);
 }
 
 /*!
@@ -396,11 +362,13 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
 
 void GameplayMenu::handleRender() {
     map_renderer_.render();
-    // Only fill the HUD area black; below it the map is visible through the column.
-    Point2D hudOrigin, hudSize;
-    hudPanelRect(hudOrigin, hudSize);
-    g_System.drawFillRect(hudOrigin, hudSize.x, hudSize.y, menu_manager_->kMenuColorBlack);
-    agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_);
+    // Each HUD component is drawn independently: fill its own rectangle black
+    // first, so the map shows through the margins between components.
+    for (size_t i = 0; i < static_cast<size_t>(HudPart::Count); ++i) {
+        const HudPartRect &r = hud_layout_.part(static_cast<HudPart>(i));
+        g_System.drawFillRect(r.pos, r.size.x, r.size.y, menu_manager_->kMenuColorBlack);
+    }
+    agt_sel_renderer_.render(selection_, mission_->getSquad(), missionPalette_, hud_layout_);
     drawSelectAllButton();
     drawMissionHint();
     drawWeaponSelectors();
@@ -505,7 +473,7 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
         fs_knl::PedInstance *p = mission_->ped(ipa_chng_.agent_used);
         if (p->isAlive()) {
             uint8_t rawLevel = agt_sel_renderer_.getRawLevelAnyX(
-                ipa_chng_.agent_used, point.x);
+                ipa_chng_.agent_used, point.x, hud_layout_);
 
             applyIPAFromBar(ipa_chng_.agent_used,
                 static_cast<IPAStim::IPAType>(ipa_chng_.ipa_chng), rawLevel);
@@ -516,7 +484,7 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
 
     updateCursorFromTarget(point);
 
-    if (point.x < 129 && isPlayerShooting_) {
+    if (isPointerOverHud(point) && isPlayerShooting_) {
         stopShootingEvent();
     }
 
@@ -542,13 +510,13 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
     if (paused_)
         return true;
 
-    if (point.x < 129) {
+    if (isPointerOverHud(point)) {
         // Is control button pressed
         bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
 
         // First check if player has clicked on agent selectors
         SelectorEvent selEvt;
-        if (agt_sel_renderer_.hasClickedOnAgentSelector(point.x, point.y, selEvt)) {
+        if (agt_sel_renderer_.hasClickedOnAgentSelector(point.x, point.y, hud_layout_, selEvt)) {
             switch (selEvt.eventType) {
             case SelectorEvent::kSelectAgent:
                 // Handle agent selection. Click on an agent changes selection
@@ -564,16 +532,13 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
             case SelectorEvent::kNone:
                 break;
             }
-        } else if (point.y >= 42 + 48 && point.y < 42 + 48 + 10) {
+        } else if (hud_layout_.part(HudPart::SelectAll).contains(point)) {
             // User clicked on the select all button
             selectAllAgents();
-        }
-        else if (point.y >= 3 + 46 + 44 + 10 + 46 + 44 + 15
-                 && point.y < 3 + 46 + 44 + 10 + 46 + 44 + 15 + 64)
-        {
+        } else if (hud_layout_.part(HudPart::Inventory).contains(point)) {
             // user clicked on the weapon selector
             handleClickOnWeaponSelector(point, button);
-        } else if ( point.y >= kMiniMapScreenPos.y && button == kMouseLeftButton) {
+        } else if (hud_layout_.part(HudPart::Minimap).contains(point) && button == kMouseLeftButton) {
             handleClickOnMinimap(point);
         }
     } else {
@@ -590,8 +555,9 @@ bool GameplayMenu::handleMouseDown(Point2D point, int button)
  * \param button Mouse button that was clicked
  */
 void GameplayMenu::handleClickOnWeaponSelector(Point2D point, int button) {
-    uint8_t w_num = static_cast<uint8_t>((point.y - (3 + 46 + 44 + 10 + 46 + 44 + 15)) / 32 * 4
-            + point.x / 32);
+    const HudPartRect &r = hud_layout_.part(HudPart::Inventory);
+    uint8_t w_num = static_cast<uint8_t>((point.y - (r.pos.y + HudLayout::kInventoryHeaderHeight)) / 32 * 4
+            + (point.x - r.pos.x) / 32);
     fs_knl::PedInstance *pLeader = selection_.leader();
     if (pLeader->isAlive()) {
         bool is_ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
@@ -832,7 +798,8 @@ void GameplayMenu::flushPendingMapClick() {
  */
 void GameplayMenu::handleClickOnMinimap(Point2D point) {
     // convert minimap coordinate in map coordinate
-    fs_knl::TilePoint pt = mm_renderer_.minimapToMapPoint(point.add(-kMiniMapScreenPos.x, -kMiniMapScreenPos.y));
+    const Point2D &mmPos = hud_layout_.part(HudPart::Minimap).pos;
+    fs_knl::TilePoint pt = mm_renderer_.minimapToMapPoint(point.add(-mmPos.x, -mmPos.y));
     // As minimap is flat, we can't see the height. So take the Z coordinate
     // of the leader as a reference
     pt.tz = selection_.leader()->tileZ();
@@ -1042,13 +1009,14 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
 }
 
 void GameplayMenu::drawSelectAllButton() {
-    // 64x10
+    // Two 64x10 sprites drawn side by side inside the SelectAll component rect.
+    const Point2D &pos = hud_layout_.part(HudPart::SelectAll).pos;
     if(isButtonSelectAllPressed_) {
-        g_SpriteMgr.drawSprite(1792, {0, 46 + 44});
-        g_SpriteMgr.drawSprite(1793, {64, 46 + 44});
+        g_SpriteMgr.drawSprite(1792, pos);
+        g_SpriteMgr.drawSprite(1793, {pos.x + 64, pos.y});
     } else {
-        g_SpriteMgr.drawSprite(1796, {0, 46 + 44});
-        g_SpriteMgr.drawSprite(1797, {64, 46 + 44});
+        g_SpriteMgr.drawSprite(1796, pos);
+        g_SpriteMgr.drawSprite(1797, {pos.x + 64, pos.y});
     }
 }
 
@@ -1113,32 +1081,33 @@ void GameplayMenu::updateMissionHint(uint32_t elapsed) {
  * @brief 
  */
 void GameplayMenu::drawMissionHint() {
-    // The banner sits directly under the second row of agent panels (y=190).
-    // The original draws an 18px banner sprite and overlays the blinking
-    // highlight as 1 black row followed by 11 yellow rows (y=191..201).
-    const int bannerTop = 46 + 44 + 10 + 46 + 44;
-    g_SpriteMgr.drawSprite(1798, {0, bannerTop});
-    g_SpriteMgr.drawSprite(1799, {64, bannerTop});
+    // Only the text part of the banner sprite belongs to the status component;
+    // its lower border (the grey bar) is drawn by the inventory instead.
+    const HudPartRect &r = hud_layout_.part(HudPart::StatusBar);
+    const int bannerLeft = r.pos.x;
+    const int bannerTop = r.pos.y;
+    g_SpriteMgr.drawSpritePart(1798, 0, HudLayout::kStatusBarHeight, {bannerLeft, bannerTop});
+    g_SpriteMgr.drawSpritePart(1799, 0, HudLayout::kStatusBarHeight, {bannerLeft + 64, bannerTop});
     // The banner background and text use the mission palette (the whole screen
     // does), not the fixed menu palette: e.g. index 11 is (255,203,48) in
     // hpal02 but (227,219,40) in the menu palette, which gave the text/box the
     // wrong orange hue.
-    g_System.drawFillRect({0, bannerTop}, 128, 1, missionPalette_[fs_eng::kPaletteGameColorBlack]);
+    g_System.drawFillRect({bannerLeft, bannerTop}, 128, 1, missionPalette_[fs_eng::kPaletteGameColorBlack]);
 
     if (drawHintYellowRect_) {
-        g_System.drawFillRect({0, bannerTop + 1}, 128, 11, missionPalette_[fs_eng::kPaletteGameColorYellow]);
+        g_System.drawFillRect({bannerLeft, bannerTop + 1}, 128, 11, missionPalette_[fs_eng::kPaletteGameColorYellow]);
     }
 
     // The original draws this string with rprint (0x4f69b) using the thin
     // 8x10 hreq.dat font, not the bold mspr size-3 GameFont sprites. Drawing
-    // it at bannerTop places the ink on rows 3..9 (y=193..199) like the
-    // original (the glyph has three blank rows at the top).
+    // it at bannerTop places the ink on rows 3..9 like the original (the glyph
+    // has three blank rows at the top).
     fs_eng::PanelFont *panelFont = menu_manager_->fonts().panelFont();
     // The original centres the text inside a 16-character buffer
     // (data_60554.., .fill 0x10) and blits that buffer from x=0, so the ink
     // starts at ((16 - len) / 2) * 8 (e.g. x=16 for the 11-char ASSASSINATE).
     int len = static_cast<int>(hint_.size());
-    int x = ((16 - len) / 2) * 8;
+    int x = bannerLeft + ((16 - len) / 2) * 8;
     fs_eng::FSColor aColor = missionPalette_[hintColor_];
     panelFont->drawText(x, bannerTop, hint_, aColor);
 }
@@ -1163,9 +1132,17 @@ void GameplayMenu::drawWeaponSelectors() {
 
     p = selection_.leader();
 
-    // The weapon grid starts below the mission-hint banner (y=208), as in the
-    // original control panel.
-    const int weaponTop = 3 + 46 + 44 + 10 + 46 + 44 + 15;
+    // The top of the inventory is the banner's lower border (grey bar); the
+    // weapon grid starts below it.
+    const HudPartRect &r = hud_layout_.part(HudPart::Inventory);
+    const int inventoryLeft = r.pos.x;
+    const int inventoryTop = r.pos.y;
+    g_SpriteMgr.drawSpritePart(1798, HudLayout::kStatusBarHeight,
+            HudLayout::kInventoryHeaderHeight, {inventoryLeft, inventoryTop});
+    g_SpriteMgr.drawSpritePart(1799, HudLayout::kStatusBarHeight,
+            HudLayout::kInventoryHeaderHeight, {inventoryLeft + 64, inventoryTop});
+    const int weaponTop = inventoryTop + HudLayout::kInventoryHeaderHeight;
+    const int weaponLeft = inventoryLeft;
 
     if (p) {
         bool draw_pw = true;
@@ -1199,7 +1176,7 @@ void GameplayMenu::drawWeaponSelectors() {
                     }
                 }
 
-                g_SpriteMgr.drawSprite(s, {32 * i, weaponTop + j * 32});
+                g_SpriteMgr.drawSprite(s, {weaponLeft + 32 * i, weaponTop + j * 32});
 
                 // draw ammo bars
                 if (wi) {
@@ -1216,7 +1193,7 @@ void GameplayMenu::drawWeaponSelectors() {
                     // selector sprite with the mission palette's light red (see
                     // original_hud.png); the sprite supplies the black / grey
                     // border around it.
-                    g_System.drawFillRect({32 * i + 4, weaponTop + j * 32 + 24},
+                    g_System.drawFillRect({weaponLeft + 32 * i + 4, weaponTop + j * 32 + 24},
                         n, 4, missionPalette_[fs_eng::kPaletteGameColorLightRed]);
                 }
             }
@@ -1226,7 +1203,7 @@ void GameplayMenu::drawWeaponSelectors() {
             for (int i = 0; i < 4; i++) {
                 int s = 1601;
 
-                g_SpriteMgr.drawSprite(s, {32 * i, weaponTop + j * 32});
+                g_SpriteMgr.drawSprite(s, {weaponLeft + 32 * i, weaponTop + j * 32});
             }
 
     }

@@ -125,6 +125,10 @@ void AnimationManager::drawSprite(int spriteId, const Point2D &screenPos) {
     spritesManager_.drawSprite(spriteId, screenPos.x, screenPos.y);
 }
 
+void AnimationManager::drawSpritePart(int spriteId, int rowOffset, int partHeight, const Point2D &screenPos) {
+    spritesManager_.drawSpritePart(spriteId, rowOffset, partHeight, screenPos.x, screenPos.y);
+}
+
 /*!
  * Draw a given frame that's within the given animation at given screen position.
  * @param animId The animation id

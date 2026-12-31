@@ -26,64 +26,49 @@
 
 const int AgentSelectorRenderer::kIpaBarWidth = 56;
 const int AgentSelectorRenderer::kIpaBarHeight = 10;
-const int AgentSelectorRenderer::kIpaBarLeft13 = 4;
-const int AgentSelectorRenderer::kIpaBarLeft24 = 68;
-const int AgentSelectorRenderer::kIpaBarTop12  = 48;
-const int AgentSelectorRenderer::kIpaBarTop34  = 148;
+const int AgentSelectorRenderer::kIpaBarInset = 4;
+const int AgentSelectorRenderer::kIpaBarTop = 48;
 const int AgentSelectorRenderer::kIpaYOffset = 14;
 
 /*!
  *
  */
-bool AgentSelectorRenderer::hasClickedOnAgentSelector(int x, int y, SelectorEvent & evt) {
+bool AgentSelectorRenderer::hasClickedOnAgentSelector(int x, int y,
+        const HudLayout &layout, SelectorEvent & evt) {
     evt.eventType = SelectorEvent::kNone;
-    if (y < 46) {
-        evt.eventType = SelectorEvent::kSelectAgent;
-        if (x < 64) {
-            evt.agentSlot = 0;
-        } else {
-            evt.agentSlot = 1;
-        }
-    }
 
-    else if (y >= 42 + 48 + 10 && y < 42 + 48 + 10 + 46) {
-        evt.eventType = SelectorEvent::kSelectAgent;
-        if (x < 64) {
-            evt.agentSlot = 2;
-        } else {
-            evt.agentSlot = 3;
+    static const IPAStim::IPAType types[] = {
+        IPAStim::Adrenaline, IPAStim::Perception, IPAStim::Intelligence };
+
+    for (size_t a = 0; a < fs_knl::Squad::kMaxSlot; ++a) {
+        const HudPartRect &slot = layout.agentSlot(a);
+        if (!slot.contains({x, y})) {
+            continue;
         }
-    }
-    else
-    {
-        scanCoordsForIPA(x,y, evt);
+
+        // The card occupies the top of the slot: clicking it selects the agent.
+        if (y < slot.pos.y + HudLayout::kAgentCardHeight) {
+            evt.eventType = SelectorEvent::kSelectAgent;
+            evt.agentSlot = a;
+            return true;
+        }
+
+        // Below the card are the three IPA bars.
+        int barLeft = slot.pos.x + kIpaBarInset;
+        for (int i = 0; i < 3; ++i) {
+            int barTop = slot.pos.y + getIpaBarTopOffset(types[i]);
+            if (y >= barTop && y < barTop + kIpaBarHeight) {
+                evt.eventType = SelectorEvent::kSelectIpa;
+                evt.agentSlot = a;
+                evt.IpaType = types[i];
+                evt.rawLevel = getRawLevel(barLeft, x);
+                return true;
+            }
+        }
+        break;
     }
 
     return evt.eventType != SelectorEvent::kNone;
-}
-
-void AgentSelectorRenderer::scanCoordsForIPA(int x, int y, SelectorEvent & evt)
-{
-    IPAStim::IPAType types[] = {IPAStim::Adrenaline, IPAStim::Perception, IPAStim::Intelligence};
-    // For each agent
-    for(size_t a = 0; a < fs_knl::Squad::kMaxSlot; ++a)
-    {
-        int barLeft = getIpaBarLeftForAgent(a);
-        if(x >= barLeft && x <= barLeft + kIpaBarWidth)
-        {
-            // For each type of IPA
-            for (int i = 0; i < 3; ++i) {
-                int barTop = getIpaBarTop(a, types[i]);
-                if( y >= barTop && y <= barTop + kIpaBarHeight) {
-                    evt.eventType = SelectorEvent::kSelectIpa;
-                    evt.agentSlot = a;
-                    evt.IpaType = types[i];
-                    evt.rawLevel = getRawLevel(barLeft, x);
-                    return;
-                }
-            }
-        }
-    }
 }
 
 /*!
@@ -130,7 +115,8 @@ fs_eng::FSColor AgentSelectorRenderer::dim_colour(IPAStim::IPAType type, const f
  * Draws all the elements
  * for one bar
  */
-void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const fs_eng::Palette &palette)
+void AgentSelectorRenderer::drawIPABar(const IPAStim &stim,
+        const fs_eng::Palette &palette, const Point2D &origin)
 {
     // Convert the raw 0..255 levels to pixels exactly like the original
     // draw_bars (0x2ee30): the bar spans 55 pixels and the pixel offset is
@@ -142,6 +128,8 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
     int dependency_x = (stim.dependency256() * 55) / 255;
 
     IPAStim::IPAType type = stim.type();
+    int barLeft = origin.x + kIpaBarInset;
+    int barTop = origin.y + getIpaBarTopOffset(type);
 
     // Original draw_bars (0x2ee30) fills from the dependency marker out to both
     // the effect (`0x49`/`0x4d`/`0x51`, bright) and the amount (`0x47`/`0x4b`/
@@ -152,8 +140,7 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
         int left, width;
         fs_utl::boxify(left, width, endX, dependency_x);
         if (width > 0) {
-            g_System.drawFillRect({getIpaBarLeftForAgent(agent) + left,
-                              getIpaBarTop(agent, type)},
+            g_System.drawFillRect({barLeft + left, barTop},
                               width, kIpaBarHeight, colour);
         }
     };
@@ -179,8 +166,8 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
     // Draw a vertical white line to mark the dependency level. The original
     // pvertical_line draws rows top..top+9 (10 px); drawVLine is inclusive of
     // both ends, so pass height-1 to get the same 10 rows.
-    g_System.drawVLine({getIpaBarLeftForAgent(agent) + dependency_x,
-                      getIpaBarTop(agent, type)}, kIpaBarHeight - 1, palette[fs_eng::kPaletteGameColorWhite]);
+    g_System.drawVLine({barLeft + dependency_x, barTop},
+                       kIpaBarHeight - 1, palette[fs_eng::kPaletteGameColorWhite]);
 }
 
 /*!
@@ -188,14 +175,14 @@ void AgentSelectorRenderer::drawIPABar(size_t agent, const IPAStim &stim, const 
  * \param agentSlot
  * \param pAgent
  * \param isSelected
+ * \param origin Top-left corner of the agent slot on the screen
  */
 void AgentSelectorRenderer::drawSelectorForAgent(size_t agentSlot,
-    fs_knl::PedInstance *pAgent, bool isSelected, const fs_eng::Palette &palette)
+    fs_knl::PedInstance *pAgent, bool isSelected, const fs_eng::Palette &palette,
+    const Point2D &origin)
 {
-    // parity check
-    int topX = (agentSlot & 0x01) * 64;
-    // 2,3 should be drawn at (46 + 44 + 10)
-    int topY = (agentSlot >> 1) * (46 + 44 + 10);
+    const int topX = origin.x;
+    const int topY = origin.y;
     int spriteSelected = 1772 + agentSlot;
     int springUnselected = 1748 + (agentSlot > 1 ? agentSlot + 2 : agentSlot);
     // The IPA meter panel comes in a left (1754) and a right (1755) variant.
@@ -223,9 +210,9 @@ void AgentSelectorRenderer::drawSelectorForAgent(size_t agentSlot,
 
         // draw IPA, for alive only agents
         if (pAgent->isAlive()) {
-            drawIPABar(agentSlot, pAgent->adrenaline(), palette);
-            drawIPABar(agentSlot, pAgent->perception(), palette);
-            drawIPABar(agentSlot, pAgent->intelligence(), palette);
+            drawIPABar(pAgent->adrenaline(), palette, origin);
+            drawIPABar(pAgent->perception(), palette, origin);
+            drawIPABar(pAgent->intelligence(), palette, origin);
         }
     }
 }
@@ -233,9 +220,11 @@ void AgentSelectorRenderer::drawSelectorForAgent(size_t agentSlot,
 /*!
  * Draw all elements for the agent selectors.
  */
-void AgentSelectorRenderer::render(SquadSelection & selection, fs_knl::Squad * pSquad, const fs_eng::Palette &palette) {
+void AgentSelectorRenderer::render(SquadSelection & selection, fs_knl::Squad * pSquad,
+        const fs_eng::Palette &palette, const HudLayout &layout) {
     for (size_t a = 0; a < fs_knl::Squad::kMaxSlot; a++) {
         fs_knl::PedInstance * pAgent = pSquad->member(a);
-        drawSelectorForAgent(a, pAgent, selection.isAgentSelected(a), palette);
+        drawSelectorForAgent(a, pAgent, selection.isAgentSelected(a), palette,
+            layout.agentSlot(a).pos);
     }
 }

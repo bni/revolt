@@ -23,6 +23,7 @@
 
 #include "fs-kernel/model/ipastim.h"
 
+#include "menus/hudlayout.h"
 #include "menus/squadselection.h"
 
 /*!
@@ -59,13 +60,14 @@ class AgentSelectorRenderer
 {
 public:
     //! Check if player has clicked on a agent selector
-    bool hasClickedOnAgentSelector(int x, int y, SelectorEvent & evt);
+    bool hasClickedOnAgentSelector(int x, int y, const HudLayout &layout, SelectorEvent & evt);
     //! Renders the agent's selectors
-    void render(SquadSelection & selection, fs_knl::Squad * pSquad, const fs_eng::Palette &palette);
+    void render(SquadSelection & selection, fs_knl::Squad * pSquad,
+            const fs_eng::Palette &palette, const HudLayout &layout);
 
     //! gets the raw IPA effect byte (0..255) for any x coord
-    uint8_t getRawLevelAnyX(size_t agent, int x) {
-        int barLeft = getIpaBarLeftForAgent(agent);
+    uint8_t getRawLevelAnyX(size_t agent, int x, const HudLayout &layout) {
+        int barLeft = layout.agentSlot(agent).pos.x + kIpaBarInset;
         if (x < barLeft)
             x = barLeft;
         if (x > barLeft + kIpaBarWidth)
@@ -75,47 +77,27 @@ public:
     }
 
 private:
-    /*!
-     * Checks if the player has clicked on an IPA bar for an agent.
-     * \return NULL if the player didn't click on a IPA meter.
-     */
-    void scanCoordsForIPA(int x, int y, SelectorEvent & evt);
-
-    //! Draws all the elements for one bar
-    void drawIPABar(size_t agent, const IPAStim &stim, const fs_eng::Palette &palette);
+    //! Draws all the elements for one bar, relative to the slot origin
+    void drawIPABar(const IPAStim &stim,
+            const fs_eng::Palette &palette, const Point2D &origin);
 
     /*!
-     * Returns the Y coord of the top left corner of the IPA bar for a given agent slot and IPA Type.
+     * Returns the Y offset (relative to the slot origin) of the top left
+     * corner of the IPA bar for the given IPA type.
      */
-    int getIpaBarTop(size_t agent, IPAStim::IPAType type)
+    static int getIpaBarTopOffset(IPAStim::IPAType type)
     {
-        int top;
-        if(agent > 1)
-            top = kIpaBarTop34;
-        else
-            top = kIpaBarTop12;
-
         switch (type) {
             case IPAStim::Adrenaline:
-                break;
+                return kIpaBarTop;
             case IPAStim::Perception:
-                top += kIpaYOffset;
-                break;
+                return kIpaBarTop + kIpaYOffset;
             case IPAStim::Intelligence:
-                top += 2 * kIpaYOffset;
-                break;
+                return kIpaBarTop + 2 * kIpaYOffset;
             default:
                 assert(false);
         }
-        return top;
-    }
-
-    /*!
-     * Returns the X coord for all IPA bars for a given agent slot.
-     */
-    int getIpaBarLeftForAgent(size_t agent)
-    {
-        return agent % 2 == 1 ? kIpaBarLeft24 : kIpaBarLeft13;
+        return kIpaBarTop;
     }
 
     /*!
@@ -142,15 +124,16 @@ private:
         return static_cast<uint8_t>(value > 0xff ? 0xff : value);
     }
 
-    void drawSelectorForAgent(size_t agentSlot, fs_knl::PedInstance *pAgent, bool isSelected, const fs_eng::Palette &palette);
+    void drawSelectorForAgent(size_t agentSlot, fs_knl::PedInstance *pAgent,
+            bool isSelected, const fs_eng::Palette &palette, const Point2D &origin);
     
 
     static const int kIpaBarWidth;
     static const int kIpaBarHeight;
-    static const int kIpaBarLeft13;
-    static const int kIpaBarLeft24;
-    static const int kIpaBarTop12;
-    static const int kIpaBarTop34;
+    //! Horizontal inset of the IPA bars inside an agent slot.
+    static const int kIpaBarInset;
+    //! Vertical offset of the first IPA bar from the top of the slot.
+    static const int kIpaBarTop;
     static const int kIpaYOffset;
 };
 

@@ -28,6 +28,7 @@
 #include "fs-engine/menus/menumanager.h"
 #include "fs-engine/events/event.h"
 #include "agentselectorrenderer.h"
+#include "hudlayout.h"
 #include "maprenderer.h"
 #include "minimaprenderer.h"
 #include "squadselection.h"
@@ -103,8 +104,6 @@ protected:
     void updateMissionHint(uint32_t elapsed);
     //! Change cursor based on what the mouse is pointing at
     void updateCursorFromTarget(const Point2D &point);
-    //! Fills origin/size with the in-game HUD panel rectangle (game coordinates)
-    void hudPanelRect(Point2D &origin, Point2D &size) const;
     //! Returns true when the point (game coordinates) is over the in-game HUD
     bool isPointerOverHud(const Point2D &point) const;
     ///@}
@@ -147,17 +146,8 @@ protected:
 
 
     /*!
-     * Corner of the viewport the in-game HUD panel is anchored to. Change this
-     * (and the HUD widget positions) to move the HUD; the pointer stays yellow
-     * wherever the panel is, because hudPanelRect() is the single source of
-     * truth for its area.
+     * Maximum time in millisecond between left and right buttons to trigger Panic Mode
      */
-    enum HudCorner { kHudTopLeft, kHudTopRight, kHudBottomLeft, kHudBottomRight };
-    static const HudCorner kHudCorner;
-
-    /*! Origin of the minimap on the screen.*/
-    static const Point2D kMiniMapScreenPos;
-    //! Maximum time in millisecond between left and right buttons to trigger Panic Mode
     static const uint32_t kPanicModeWindowMs;
     //! Maximum time in millisecond to detect a double press on a key
     static const uint32_t kDoublePressMs;
@@ -207,6 +197,8 @@ protected:
     fs_eng::Palette missionPalette_;
     /*! This renderer is in charge of drawing the map.*/
     MapRenderer map_renderer_;
+    /*! On-screen placement of the eight independent HUD components.*/
+    HudLayout hud_layout_;
     /*! This renderer is in charge of drawing the minimap.*/
     GamePlayMinimapRenderer mm_renderer_;
     /*! This renderer is in charge of drawing the IPA meters.*/
