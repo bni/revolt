@@ -174,7 +174,7 @@ auto CallbackContainer<T>::add_callback(T_Function callback) -> ListenerHandle
     if (free_sparse_indices.empty())
     {
         sparse_index = callbacks.size();
-        sparse.emplace_back(sparse_index, sparse_index, 0u, event_id);
+        sparse.emplace_back(static_cast<std::uint32_t>(sparse_index), static_cast<std::uint32_t>(sparse_index), 0u, event_id);
     }
     else
     {

@@ -103,7 +103,7 @@ void CustomFilesAnimationLoader::loadAnimations(AnimationManager &pAnimMgr) {
         char flipped;
         if (*line == '#')
             continue;
-        sscanf(line, "%i %i %i %c %lu", &element.sprite, &element.off_x,
+        sscanf(line, "%i %i %i %c %zu", &element.sprite, &element.off_x,
             &element.off_y, &flipped, &element.nextElement);
         element.flipped = flipped == 'f';
         pAnimMgr.addFrameElement(element);
@@ -130,7 +130,7 @@ void CustomFilesAnimationLoader::loadAnimations(AnimationManager &pAnimMgr) {
         GameSpriteFrame frame;
         if (*line == '#')
             continue;
-        sscanf(line, "%lu %i %i %i %lu", &frame.firstElement,
+        sscanf(line, "%zu %i %i %i %zu", &frame.firstElement,
             &frame.width, &frame.height, &frame.flags, &frame.nextFrame);
         
         pAnimMgr.addFrame(frame);

@@ -129,6 +129,11 @@ endif()
 if (MSVC)
 	# Add extra definitions just for MSVC.
 	add_definitions (-D_CONSOLE -D_CRT_SECURE_NO_WARNINGS)
+	# libADLMIDI's bundled ESFMu emulator carries GCC/Clang pragmas that MSVC
+	# does not understand (C4068). Silence that harmless third-party warning.
+	if (TARGET ADLMIDI_static)
+		target_compile_options(ADLMIDI_static PRIVATE /wd4068)
+	endif ()
 	# Override default flags for release builds.
 	set (CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} /O2 /Oi /Ot /GL")
 	set (CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Oi /Ot /GL")

@@ -21,12 +21,12 @@
       * CLI11, utfcpp, CRC++ and libADLMIDI are downloaded by CMake FetchContent.
       * CMake is configured with Ninja and the project is built.
 
-    The original Syndicate data files are NOT required to build. By default the
-    data_plus folder next to the repository is staged if present (the same
-    default as scripts/build.sh); if it is missing CMake only warns and the
-    executable is still produced. Revolt also auto-detects a GOG install at
-    runtime. Use -OriginalData to select data_floppy, data_revolt or an
-    absolute path instead.
+    The original Syndicate data files are NOT required to build and are not
+    bundled by default: Revolt auto-detects a GOG install at runtime. Pass
+    -DeployOriginalData to copy the selected data set next to the executable;
+    use -OriginalData to select data_floppy, data_plus, data_revolt or an
+    absolute path instead of the data_plus default (the same default as
+    scripts/build.sh).
 
 .PARAMETER BuildType
     CMake build type. Defaults to Release.
@@ -35,7 +35,15 @@
     Which original Syndicate data set to stage: data_floppy, data_plus,
     data_revolt, or an absolute path. Defaults to the FS_ORIGINAL_DATA
     environment variable, or data_plus when that is not set - the same
-    default as scripts/build.sh on macOS and Linux.
+    default as scripts/build.sh on macOS and Linux. Only used when
+    -DeployOriginalData is given.
+
+.PARAMETER DeployOriginalData
+    Bundle the selected original Syndicate data set with the build, copying
+    it next to the executable (<build>\game\data). Off by default, matching
+    CMake's FS_DEPLOY_ORIGINAL_DATA option: without it the data is supplied
+    by the user at runtime. Setting the FS_DEPLOY_ORIGINAL_DATA environment
+    variable to 1/on/true/yes enables it as well.
 
 .PARAMETER BuildDir
     Build directory, relative to the repository root (or an absolute path).
@@ -53,6 +61,9 @@
 .EXAMPLE
     .\scripts\build.ps1 -OriginalData data_revolt
 
+.EXAMPLE
+    .\scripts\build.ps1 -DeployOriginalData -OriginalData data_revolt
+
     ------------------------------------------------------------------
     QUICK START - build from a local clone
     ------------------------------------------------------------------
@@ -69,8 +80,8 @@
 
     (Delete C:\Users\bni\Downloads\revolt first if it already exists.)
     data_plus/data_revolt are gitignored, so the clone has no original data:
-    CMake warns and the game still auto-detects a GOG install, or pass
-    -OriginalData <path> to stage one.
+    the game still auto-detects a GOG install, or pass -DeployOriginalData
+    -OriginalData <path> to bundle one.
 #>
 [CmdletBinding()]
 param(
@@ -78,6 +89,8 @@ param(
     [string]$BuildType = 'Release',
 
     [string]$OriginalData,
+
+    [switch]$DeployOriginalData,
 
     [string]$BuildDir = 'build',
 
@@ -159,12 +172,22 @@ if ([string]::IsNullOrWhiteSpace($OriginalData)) {
     }
 }
 
+# The original data is only bundled when explicitly requested, mirroring CMake's
+# FS_DEPLOY_ORIGINAL_DATA option (default OFF). It can also be enabled through
+# the environment, like FS_ORIGINAL_DATA above.
+if (-not $DeployOriginalData) {
+    $envDeployOriginalData = [Environment]::GetEnvironmentVariable('FS_DEPLOY_ORIGINAL_DATA')
+    if ($envDeployOriginalData -and ($envDeployOriginalData.Trim().ToLowerInvariant() -in @('1', 'on', 'true', 'yes'))) {
+        $DeployOriginalData = $true
+    }
+}
+
 if ([System.IO.Path]::IsPathRooted($OriginalData)) {
     $OriginalDataPath = $OriginalData
 } else {
     $OriginalDataPath = Join-Path $root $OriginalData
 }
-if (-not (Test-Path -LiteralPath $OriginalDataPath)) {
+if ($DeployOriginalData -and -not (Test-Path -LiteralPath $OriginalDataPath)) {
     Write-Host "    warning: original data '$OriginalData' not found at '$OriginalDataPath';" -ForegroundColor Yellow
     Write-Host '             CMake will warn and build without bundled original data.' -ForegroundColor Yellow
 }
@@ -176,7 +199,7 @@ if ([System.IO.Path]::IsPathRooted($BuildDir)) {
 }
 
 Write-Host "  Build dir : $buildDir"
-Write-Host "  Data set  : $OriginalData"
+Write-Host "  Data set  : $OriginalData (deploy: $DeployOriginalData)"
 
 # ---------------------------------------------------------------------------
 # 1. Git for Windows
@@ -417,6 +440,8 @@ New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
 
 $toolchain = Join-Path $vcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
 
+if ($DeployOriginalData) { $deployOriginalDataFlag = 'ON' } else { $deployOriginalDataFlag = 'OFF' }
+
 Write-Step "Configuring CMake ($BuildType, Ninja, FS_ORIGINAL_DATA=$OriginalData)"
 $configureArgs = @(
     '-S', $root,
@@ -426,7 +451,8 @@ $configureArgs = @(
     "-DCMAKE_MAKE_PROGRAM=$ninja",
     "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
     "-DVCPKG_TARGET_TRIPLET=$triplet",
-    "-DFS_ORIGINAL_DATA=$OriginalData"
+    "-DFS_ORIGINAL_DATA=$OriginalData",
+    "-DFS_DEPLOY_ORIGINAL_DATA=$deployOriginalDataFlag"
 )
 & $cmake @configureArgs
 Assert-ExitCode 'CMake configure'
@@ -467,9 +493,13 @@ Write-Host "  Executable : $exe"
 Write-Host '  Config file: %USERPROFILE%\.revolt\user.conf'
 Write-Host ''
 Write-Host '  Original Syndicate data:' -ForegroundColor Yellow
-Write-Host '    No original data is bundled by this build. Revolt auto-detects a'
-Write-Host '    GOG installation at runtime (registry and conventional paths).'
-Write-Host '    If your data is elsewhere, set "original_data_dir" to the folder'
-Write-Host '    that contains GAME01.DAT in %USERPROFILE%\.revolt\user.conf'
-Write-Host '    after the first run.'
+if ($DeployOriginalData) {
+    Write-Host "    The '$OriginalData' data set is bundled next to the executable."
+} else {
+    Write-Host '    No original data is bundled by this build. Revolt auto-detects a'
+    Write-Host '    GOG installation at runtime (registry and conventional paths).'
+    Write-Host '    If your data is elsewhere, set "original_data_dir" to the folder'
+    Write-Host '    that contains GAME01.DAT in %USERPROFILE%\.revolt\user.conf'
+    Write-Host '    after the first run.'
+}
 Write-Host ''

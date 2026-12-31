@@ -45,6 +45,8 @@
 #include "core/gamesession.h"
 
 #ifdef _WIN32
+// windows.h defines min/max as macros, which would break std::min/std::max.
+#define NOMINMAX
 #include <windows.h>
 #endif
 

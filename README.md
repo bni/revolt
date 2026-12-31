@@ -160,7 +160,7 @@ cmake --build build --target all -j 6
 * Display agents names in HUD. DONE
 * Interpolate the animations of agents, NPCs, cars etc. Smoother animations without affecting game speed.
 * Touch pad two finger panning.
-* Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
+* Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled. DONE
 * Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.
 * Active pause.
 * WASD for agent walking instead of panning?
