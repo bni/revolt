@@ -275,6 +275,14 @@ public:
 
     //! Do all time related updates
     bool addElapsedTime(uint32_t elapsed) { return players_.current().timeRef().updateTime(elapsed); }
+
+    //! Selects the original `process_day` budget of the running loop
+    //! (mission 0x3f0 vs strategic menus 0xfc0). See `GameTime::setMenuClock`.
+    void setMenuClock(bool menu) { players_.current().timeRef().setMenuClock(menu); }
+
+    //! Original `cheats_speedup` (`WATCH THE CLOCK`). Must mutate the stored
+    //! clock, not the copy returned by `currentTime()`.
+    void cheatAccelerateTime() { players_.current().timeRef().cheatAccelerateTime(); }
     //! Update population, status and returns money
     uint32_t updateCountries();
 

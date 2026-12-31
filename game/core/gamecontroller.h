@@ -95,7 +95,9 @@ class GameController : public Singleton < GameController > {
                             int logo, int color);
 
     //! Do all time related updates
-    bool updateTime(uint32_t elapsed);
+    //! \param menuClock True in the strategic menus (original `process_day`
+    //! budget 0xfc0, 168 frames/hour), false during a mission (0x3f0, 42).
+    bool updateTime(uint32_t elapsed, bool menuClock);
     
     //! Loads briefing for the given mission id
     fs_knl::MissionBriefing *loadBriefing(int n);

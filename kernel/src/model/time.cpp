@@ -6,7 +6,7 @@
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
- *  published by the Free Software Foundation, either version 3 of the
+ *  published by the Free Software Foundation, either version 3 of the 
  *  License, or (at your option) any later version.
  *
  *   This program is distributed in the hope that it will be useful,
@@ -27,73 +27,106 @@
 namespace fs_knl {
 
 // The day clock advances one frame per fixed simulation step; keep the two in
-// sync so an hour is exactly `kFramesPerHour` mission ticks.
+// sync so the mission hour is exactly `kMissionFramesPerHour` mission ticks.
 static_assert(GameTime::kFrameDurationMs == Mission::kSimulationTickMs,
               "GameTime frame duration must equal Mission::kSimulationTickMs");
 
-GameTime::GameTime() : hourDurationInMs_(kDefaultHourDurationInMs) {
+GameTime::GameTime() : framesPerDay_(kMissionFramesPerDay), speedup_(false) {
     reset();
 }
 
 /*!
- * @brief 
- * @param year 
- * * @param day Must be less than 365
- * @param hour Must be less than 24
+ * \param year
+ * \param day  Must be between 1 and kNbDaysInYear
+ * \param hour Must be less than 24
  */
 void GameTime::setTime(uint32_t year, uint32_t day, uint32_t hour) {
-    if (hour >= kNbHourInDay || day > kNbDaysInYear) {
+    if (hour >= kNbHourInDay || day > kNbDaysInYear || day == 0) {
         return;
     }
-    currentHour_ = hour;
-    currentDay_ = day;
     currentYear_ = year;
+    currentDay_ = day;
+    frameCounter_ = hour * static_cast<uint32_t>(framesPerHour());
+    timeElapsed_ = 0;
 }
 
 void GameTime::reset() {
-    currentHour_ = 0;
+    frameCounter_ = 0;
     currentDay_ = 1;
     currentYear_ = 85;
     timeElapsed_ = 0;
 }
 
 /*!
- * Update the current time (hours, day, year) and return
- * the number of hours corresponding to the elapsed time in parameter
- * @param elapsed 
- * @return Elapsed time in millisecond since last call
+ * Update the current time (hours, day, year) and return the number of whole
+ * hours that elapsed.
+ *
+ * Mirrors `process_day` (0x18810): the raw frame counter advances once per
+ * fixed step (or `budget / 0x60` with `cheats_speedup`), the hour is
+ * `counter / (budget / 24)`, and the day fires when the counter reaches
+ * `budget - 1`, rolling the day `data_5e4a4` at 365 into the year.
+ *
+ * \param elapsed Elapsed milliseconds since the last call
+ * \return Number of whole game hours elapsed
  */
 uint32_t GameTime::updateTime(uint32_t elapsed) {
     timeElapsed_ += elapsed;
-    // Number of hours in elapsed time
-    uint32_t hoursInElapsed = timeElapsed_ / hourDurationInMs_;
-    // Number of days in that time
-    uint32_t daysInElapsed = hoursInElapsed / kNbHourInDay;
-    
-    // Remaining milliseconds that will be counted next time this method is called
-    timeElapsed_ %= hourDurationInMs_;
+    uint32_t frames = timeElapsed_ / kFrameDurationMs;
+    timeElapsed_ %= kFrameDurationMs;
+    if (frames == 0) {
+        return 0;
+    }
 
-    // Update current hours
-    currentHour_ += hoursInElapsed % kNbHourInDay;
-    if (currentHour_ >= kNbHourInDay) {
-        currentHour_ -= kNbHourInDay;
-        currentDay_++;
+    if (speedup_) {
+        // Original `cheats_speedup` branch of `process_day`: the counter is
+        // advanced by `budget / 0x60` instead of one, on every frame.
+        frames *= static_cast<uint32_t>(framesPerDay_ / 0x60);
     }
-    // Update current day
-    currentDay_ += daysInElapsed % kNbDaysInYear;
-    if (currentDay_ >= kNbDaysInYear) {
-        currentDay_ = 1;
-        currentYear_++;
+
+    const uint32_t hourDiv = static_cast<uint32_t>(framesPerHour());
+    const uint32_t hourBefore = frameCounter_ / hourDiv;
+
+    // The original subtracts `budget - 1` whenever the counter reaches it,
+    // i.e. it counts modulo `budget - 1`.
+    const uint32_t rollover = static_cast<uint32_t>(framesPerDay_ - 1);
+    const uint32_t total = frameCounter_ + frames;
+    const uint32_t days = total / rollover;
+    frameCounter_ = total % rollover;
+
+    if (days > 0) {
+        const uint32_t dayIndex = (currentDay_ - 1) + days;
+        currentYear_ += dayIndex / kNbDaysInYear;
+        currentDay_ = dayIndex % kNbDaysInYear + 1;
     }
-    // Update current year
-    currentYear_ += daysInElapsed / kNbDaysInYear;
-    
-    
-    return hoursInElapsed;
+
+    return days * kNbHourInDay + frameCounter_ / hourDiv - hourBefore;
+}
+
+void GameTime::setMenuClock(bool menu) {
+    const int newFramesPerDay = menu ? kMenuFramesPerDay : kMissionFramesPerDay;
+    if (newFramesPerDay == framesPerDay_) {
+        return;
+    }
+
+    // Original `debrief` (0x18ff0) multiplies `data_5e4a0` by 4 when returning
+    // from the mission loop to the menus, keeping the displayed hour
+    // continuous. The reverse conversion does the same on the way in.
+    if (newFramesPerDay > framesPerDay_) {
+        frameCounter_ *= static_cast<uint32_t>(newFramesPerDay / framesPerDay_);
+    } else {
+        frameCounter_ /= static_cast<uint32_t>(framesPerDay_ / newFramesPerDay);
+    }
+    framesPerDay_ = newFramesPerDay;
+}
+
+void GameTime::setFrameCounter(uint32_t ticks) {
+    // Valid counter values run 0 .. budget-2 (the day fires at budget-1).
+    const uint32_t maxTicks = static_cast<uint32_t>(framesPerDay_ - 2);
+    frameCounter_ = (ticks > maxTicks) ? maxTicks : ticks;
 }
 
 void GameTime::getTimeAsStr(std::string &timeStr) {
-    timeStr = std::format("{:02d}:{}:{}NC", currentHour_, currentDay_, currentYear_);
+    timeStr = std::format("{:02d}:{}:{}NC", currentHour(), currentDay_, currentYear_);
 }
 
 /*!
@@ -104,11 +137,12 @@ void GameTime::getTimeAsStr(std::string &timeStr) {
  * \param hours
  */
 void GameTime::getDayHourFromPeriod(uint32_t elapsed, uint32_t & days, uint32_t & hours) {
-    // Total number of hours in the period
-    uint32_t hour_elapsed = elapsed / hourDurationInMs_;
+    // A mission period is counted on the mission loop clock (42 frames/hour),
+    // matching `debrief`'s `data_60b06 / 1008` day computation.
+    uint32_t hour_elapsed = elapsed / kDefaultHourDurationInMs;
 
-    days = hour_elapsed / 24;
-    hours = hour_elapsed % 24;
+    days = hour_elapsed / kNbHourInDay;
+    hours = hour_elapsed % kNbHourInDay;
 }
 
 /*!
@@ -117,19 +151,15 @@ void GameTime::getDayHourFromPeriod(uint32_t elapsed, uint32_t & days, uint32_t 
  * @return 0 if times are the same or if previous time is smaller
  */
 uint32_t GameTime::diffInDays(const GameTime &previousTime) {
-    uint32_t nbDays = 0;
-
-    if (currentYear_ > previousTime.currentYear_) {
-        uint32_t diffInYears = currentYear_ - previousTime.currentYear_;
-        // First add the days to finish current years
-        nbDays += kNbDaysInYear - previousTime.currentDay_;
-        // Then the numbers of days in next years
-        nbDays += diffInYears * currentDay_;
-    } else if (currentYear_ == previousTime.currentYear_ && currentDay_ > previousTime.currentDay_) {
-        nbDays = currentDay_ - previousTime.currentDay_;
+    if (currentYear_ < previousTime.currentYear_) {
+        return 0;
+    }
+    if (currentYear_ == previousTime.currentYear_ && currentDay_ <= previousTime.currentDay_) {
+        return 0;
     }
 
-    return nbDays;
+    return (currentYear_ - previousTime.currentYear_) * kNbDaysInYear +
+           (currentDay_ - previousTime.currentDay_);
 }
 
-}
+} // end of namespace

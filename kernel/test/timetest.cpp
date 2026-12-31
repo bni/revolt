@@ -5,7 +5,7 @@
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
- *  published by the Free Software Foundation, either version 3 of the
+ *  published by the Free Software Foundation, either version 3 of the 
  *  License, or (at your option) any later version.
  *
  *   This program is distributed in the hope that it will be useful,
@@ -39,37 +39,22 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
     }
 
     SECTION( "Should update time with default hour duration") {
-        // One hour is 4074 ms (42 original frames at the fixed tick).
+        // One mission hour is 42 frames of `kFrameDurationMs` (97 ms).
         REQUIRE( cut.updateTime(2000) == 0 );
         REQUIRE( cut.currentHour() == 0 );
 
-        // 2000 + 3000 = 5000 ms -> one hour, 926 ms carried.
         REQUIRE( cut.updateTime(3000) == 1 );
         REQUIRE( cut.currentHour() == 1 );
 
-        // 926 + 3148 = 4074 ms -> another hour, nothing carried.
         REQUIRE( cut.updateTime(3148) == 1 );
         REQUIRE( cut.currentHour() == 2 );
         REQUIRE( cut.currentDay() == 1 );
         REQUIRE( cut.currentYear() == 85 );
     }
 
-    SECTION( "Should update time with accelerated hour duration") {
-        cut.cheatAccelerateTime();
-        REQUIRE( cut.updateTime(8808000) == 8808 );
-        REQUIRE( cut.currentHour() == 0 );
-        REQUIRE( cut.currentDay() == 3 );
-        REQUIRE( cut.currentYear() == 86 );
-
-        cut.reset();
-        REQUIRE( cut.currentDay() == 1 );
-        REQUIRE( cut.currentHour() == 0 );
-        REQUIRE( cut.currentYear() == 85 );
-    }
-
     SECTION( "Should return the number of days and hours for elapsed") {
         uint32_t days, hours;
-        // 77 hours = 3 days + 5 hours, expressed in original frames.
+        // 77 hours = 3 days + 5 hours, expressed on the mission clock.
         cut.getDayHourFromPeriod(fs_knl::GameTime::kDefaultHourDurationInMs * 77, days, hours);
         REQUIRE( days == 3 );
         REQUIRE( hours == 5 );
@@ -100,32 +85,123 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
             cut.setTime(86, 8, 10);
             REQUIRE( cut.diffInDays(previousTime) == 372 );
         }
+
+        SECTION( "Should span several years") {
+            cut.setTime(88, 6, 0);
+            previousTime.setTime(85, 3, 0);
+            REQUIRE( cut.diffInDays(previousTime) == 3 * 365 + 3 );
+        }
     }
 }
 
 /*!
- * The day clock must follow the original `process_day` (0x18810): it is called
- * once per main-loop frame with the 0x3f0 = 1008 frames-per-day budget, the
- * hour is 1008 / 24 = 42 frames, and one frame is the fixed simulation tick.
+ * The day clock must follow the original `process_day` (0x18810).
  */
 TEST_CASE( "GameTime day clock follows process_day", "[kernel][gametime]" ) {
     fs_knl::GameTime cut;
     const uint32_t tick = fs_knl::GameTime::kFrameDurationMs;
 
-    REQUIRE( fs_knl::GameTime::kFramesPerHour == 42 );
-    REQUIRE( fs_knl::GameTime::kFramesPerDay == 1008 );
+    REQUIRE( fs_knl::GameTime::kMissionFramesPerHour == 42 );
+    REQUIRE( fs_knl::GameTime::kMissionFramesPerDay == 1008 );
     REQUIRE( fs_knl::GameTime::kDefaultHourDurationInMs == 42 * tick );
     // One frame is the fixed mission simulation tick.
     REQUIRE( tick == fs_knl::Mission::kSimulationTickMs );
 
-    // An hour is exactly `kFramesPerHour` frames.
+    // An hour is exactly `kMissionFramesPerHour` frames.
     REQUIRE( cut.updateTime(42 * tick) == 1 );
     REQUIRE( cut.currentHour() == 1 );
     REQUIRE( cut.currentDay() == 1 );
 
-    // A day is `kFramesPerDay` frames: 24 hours later the day rolls over.
-    REQUIRE( cut.updateTime(1008 * tick) == 24 );
+    // The day fires when the counter reaches `budget - 1` (0x3ef = 1007), one
+    // frame before a clean 1008.
+    REQUIRE( cut.updateTime(fs_knl::GameTime::kMissionDayRollover * tick) == 24 );
     REQUIRE( cut.currentHour() == 1 );
     REQUIRE( cut.currentDay() == 2 );
     REQUIRE( cut.currentYear() == 85 );
+}
+
+/*!
+ * The strategic menus call `process_day` with `0xfc0 = 4032`: the world clock
+ * runs 4x slower and `ShowGameTime` (0x18f30) divides the counter by 0xa8.
+ */
+TEST_CASE( "GameTime strategic menu clock follows process_day 0xfc0", "[kernel][gametime]" ) {
+    fs_knl::GameTime cut;
+    const uint32_t tick = fs_knl::GameTime::kFrameDurationMs;
+
+    REQUIRE( fs_knl::GameTime::kMenuFramesPerHour == 168 );
+    REQUIRE( fs_knl::GameTime::kMenuFramesPerDay == 4032 );
+    REQUIRE( fs_knl::GameTime::kMenuHourDurationInMs == 168 * tick );
+
+    cut.setMenuClock(true);
+    REQUIRE( cut.isMenuClock() );
+
+    // An hour is now 168 frames.
+    REQUIRE( cut.updateTime(168 * tick) == 1 );
+    REQUIRE( cut.currentHour() == 1 );
+    REQUIRE( cut.currentDay() == 1 );
+
+    // `ShowGameTime`'s divisor: an hour is 0xa8 ticks.
+    REQUIRE( cut.frameCounter() == 0xa8 );
+
+    // The menu day fires at 0xfbf = 4031 frames.
+    REQUIRE( cut.updateTime(fs_knl::GameTime::kMenuDayRollover * tick) == 24 );
+    REQUIRE( cut.currentHour() == 1 );
+    REQUIRE( cut.currentDay() == 2 );
+}
+
+/*!
+ * Switching loops converts the counter by 4 (`debrief` 0x18ff0) so the
+ * displayed hour is continuous.
+ */
+TEST_CASE( "GameTime converts counter between mission and menu clocks", "[kernel][gametime]" ) {
+    fs_knl::GameTime cut;
+    const uint32_t tick = fs_knl::GameTime::kFrameDurationMs;
+
+    cut.updateTime(5 * 42 * tick);   // mission hour 5
+    REQUIRE( cut.currentHour() == 5 );
+    REQUIRE( cut.frameCounter() == 5 * 42 );
+
+    cut.setMenuClock(true);          // mission -> menu: counter x4
+    REQUIRE( cut.currentHour() == 5 );
+    REQUIRE( cut.frameCounter() == 5 * 168 );
+
+    cut.setMenuClock(false);         // menu -> mission: counter /4
+    REQUIRE( cut.currentHour() == 5 );
+    REQUIRE( cut.frameCounter() == 5 * 42 );
+}
+
+/*!
+ * `cheats_speedup` ("WATCH THE CLOCK", set by `cheat` 0x23f10): `process_day`
+ * advances `budget / 0x60` frames per loop instead of one.
+ */
+TEST_CASE( "GameTime WATCH THE CLOCK speedup", "[kernel][gametime]" ) {
+    fs_knl::GameTime cut;
+    const uint32_t tick = fs_knl::GameTime::kFrameDurationMs;
+
+    cut.cheatAccelerateTime();
+
+    // Mission: 1008 / 0x60 = 10x.
+    REQUIRE( cut.updateTime(5 * tick) == 1 );
+    REQUIRE( cut.currentHour() == 1 );
+
+    // Menu: 4032 / 0x60 = 42x.
+    cut.reset();
+    cut.setMenuClock(true);
+    REQUIRE( cut.updateTime(4 * tick) == 1 );
+    REQUIRE( cut.currentHour() == 1 );
+}
+
+/*!
+ * The save stores the raw frame counter (`players+0x04`) in menu scale.
+ */
+TEST_CASE( "GameTime restores the saved frame counter", "[kernel][gametime]" ) {
+    fs_knl::GameTime cut;
+    cut.setMenuClock(true);
+    cut.setFrameCounter(3 * 0xa8);   // 3 menu hours
+    REQUIRE( cut.currentHour() == 3 );
+    REQUIRE( cut.frameCounter() == 3 * 0xa8 );
+
+    // Out-of-range ticks are clamped inside the current day.
+    cut.setFrameCounter(0xffffffff);
+    REQUIRE( cut.frameCounter() == static_cast<uint32_t>(fs_knl::GameTime::kMenuFramesPerDay - 2) );
 }

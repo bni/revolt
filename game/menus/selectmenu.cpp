@@ -243,8 +243,9 @@ bool SelectMenu::handleTick(uint32_t elapsed)
         dashOffset_ = (dashOffset_ + 1) % (2*kSegmentSize);
     }
 
-    // Update the clock
-    if (g_gameCtrl.updateTime(elapsed)) {
+    // Update the clock. Strategic menu: original `process_day` budget 0xfc0
+    // (168 frames/hour).
+    if (g_gameCtrl.updateTime(elapsed, true)) {
         updateClock();
     }
 

@@ -81,7 +81,9 @@ BriefMenu::~BriefMenu() {
 
 bool BriefMenu::handleTick(uint32_t elapsed)
 {
-    if (g_gameCtrl.updateTime(elapsed)) {
+    // Strategic menu: the original `process_day` budget is 0xfc0 (168
+    // frames/hour), so the world clock runs 4x slower than in a mission.
+    if (g_gameCtrl.updateTime(elapsed, true)) {
         updateClock();
     }
 

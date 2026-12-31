@@ -431,8 +431,9 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
             // including during a mission, so the strategic day clock advances
             // with the simulation instead of only at mission end. This is the
             // single place mission time is fed to the clock; the end-of-mission
-            // handler must not advance it again.
-            g_gameCtrl.updateTime(tickMs);
+            // handler must not advance it again. The mission loop passes the
+            // 0x3f0 budget (42 frames/hour).
+            g_gameCtrl.updateTime(tickMs, false);
         }
         sim_elapsed_ -= tickMs;
         if (++simSteps >= kMaxSimStepsPerFrame) {

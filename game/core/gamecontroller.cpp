@@ -343,9 +343,16 @@ void GameController::change_user_infos(const char *company_name, const char *pla
  * For every day passed, it calls the updateCountries() method and update
  * the user's amount of money.
  * \param elapsed The number of millisecond since the last update.
+ * \param menuClock True in the strategic menus, where the original
+ *        `process_day` budget is `0xfc0` (168 frames/hour) instead of the
+ *        mission `0x3f0` (42 frames/hour).
  * \return True if time has changed.
  */
-bool GameController::updateTime(uint32_t elapsed) {
+bool GameController::updateTime(uint32_t elapsed, bool menuClock) {
+    // Switching loops converts the frame counter (original `debrief` x4), so
+    // do it before snapshotting the previous time.
+    session_->setMenuClock(menuClock);
+
     fs_knl::GameTime previousTime = session_->currentTime();
     uint32_t hours = session_->addElapsedTime(elapsed);
     uint32_t daysElapsed = session_->currentTime().diffInDays(previousTime);
@@ -490,9 +497,8 @@ bool GameController::loadOriginalSaveGame(const std::string &path) {
     originalSave_ = std::move(save);
     applyOriginalSave();
 
-    // The roster, weapon loadout, equipped mods and the active research (R13)
-    // are mapped in applyOriginalSave. Still preserved verbatim: the sub-hour
-    // clock (`players+0x04`).
+    // The roster, weapon loadout, equipped mods, the active research (R13)
+    // and the frame clock (`players+0x04`) are mapped in applyOriginalSave.
     LOG(Log::k_FLG_IO, "GameController", "loadOriginalSaveGame", ("Loaded original savegame %s", path.c_str()))
     return true;
 }
@@ -554,11 +560,15 @@ void GameController::applyOriginalSave() {
     p.setUserName(originalSave_->playerUser(playerSlot));
     p.setLogo(originalSave_->playerLogo(playerSlot));
     p.setLogoColour(originalSave_->playerColour(playerSlot));
-    // The original stores a frame counter + day + year; the hour is derived on
-    // display. The port stores hour directly, so it is left to 0 for now (the
-    // exact counter->hour relation still needs an oracle check).
+    // The original stores the raw frame counter (`data_5e4a0`) + day + year;
+    // the hour is derived. Saves are written from the strategic menus, where
+    // `ShowGameTime` (0x18f30) uses the menu budget: hour = `data_5e4a0 / 0xa8`
+    // (168 frames/hour). Restore the counter in menu scale so the sub-hour
+    // position survives the round-trip.
+    p.timeRef().setMenuClock(true);
     p.timeRef().setTime(originalSave_->playerYear(playerSlot),
                         originalSave_->playerDay(playerSlot), 0);
+    p.timeRef().setFrameCounter(originalSave_->playerTicks(playerSlot));
 
     // Agent roster. The 18 fixed records store a name index (into the shared
     // 69-name table, `GetTeamMemberName` 0x23540) and a team slot 1..4.
@@ -666,6 +676,10 @@ void GameController::patchOriginalSave() {
     originalSave_->setPlayerMoney(playerSlot, p.getMoney());
     originalSave_->setPlayerCompany(playerSlot, p.companyName());
     originalSave_->setPlayerUser(playerSlot, p.userName());
+    // `players+0x04` is the raw frame counter (menu scale, `data_5e4a0`);
+    // `+0x08` day and `+0x0a` year. Saving happens in the strategic menus, so
+    // the counter is already in the menu budget.
+    originalSave_->setPlayerTicks(playerSlot, p.time().frameCounter());
     originalSave_->setPlayerDay(playerSlot, static_cast<uint16_t>(p.time().currentDay()));
     originalSave_->setPlayerYear(playerSlot, static_cast<uint16_t>(p.time().currentYear()));
     originalSave_->setPlayerLogo(playerSlot, static_cast<uint8_t>(p.getLogo()));
@@ -844,7 +858,7 @@ void GameController::cheatAnyMission() {
 }
 
 void GameController::cheatAccelerateTime() {
-    g_Session.currentTime().cheatAccelerateTime();
+    g_Session.cheatAccelerateTime();
 }
 
 void GameController::cheatFemaleRecruits() {

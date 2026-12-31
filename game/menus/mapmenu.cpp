@@ -253,7 +253,8 @@ bool MapMenu::handleTick(uint32_t elapsed) {
    // This counter is used for blinking available countries
    timerBlinkCountry_.update(elapsed);
 
-    if (g_gameCtrl.updateTime(elapsed)) {
+    // Strategic menu: original `process_day` budget 0xfc0 (168 frames/hour).
+    if (g_gameCtrl.updateTime(elapsed, true)) {
         handleBlockSelected();
         updateClock();
     }

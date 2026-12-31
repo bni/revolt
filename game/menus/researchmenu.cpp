@@ -229,7 +229,8 @@ void ResearchMenu::drawSelectedModInfos(int x, int y)
 
 bool ResearchMenu::handleTick(uint32_t elapsed)
 {
-    if (g_gameCtrl.updateTime(elapsed)) {
+    // Strategic menu: original `process_day` budget 0xfc0 (168 frames/hour).
+    if (g_gameCtrl.updateTime(elapsed, true)) {
         updateClock();
     }
 
