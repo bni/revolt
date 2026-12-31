@@ -158,12 +158,15 @@ void SystemSDL::initialize(bool fullscreen) {
     pRenderer_ = nullptr;
     pGpuDevice_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
     if (pGpuDevice_ != nullptr) {
+        FSINFO(Log::k_FLG_GFX, "SystemSDL", "initialize", ("GPU device created with the %s backend", SDL_GetGPUDeviceDriver(pGpuDevice_)))
         pRenderer_ = SDL_CreateGPURenderer(pGpuDevice_, pWindow_);
         if (pRenderer_ == nullptr) {
             FSERR(Log::k_FLG_GFX, "SystemSDL", "initialize", ("Could not create the GPU renderer, falling back: %s", SDL_GetError()))
             SDL_DestroyGPUDevice(pGpuDevice_);
             pGpuDevice_ = nullptr;
         }
+    } else {
+        FSINFO(Log::k_FLG_GFX, "SystemSDL", "initialize", ("Could not create a GPU device (no MSL/SPIR-V backend), falling back: %s", SDL_GetError()))
     }
     if (pRenderer_ == nullptr) {
         pRenderer_ = SDL_CreateRenderer(pWindow_, nullptr);

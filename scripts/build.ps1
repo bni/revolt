@@ -425,7 +425,7 @@ $triplet = 'x64-windows'
 Write-Step "Installing SDL3 / SDL3_image / SDL3_mixer with vcpkg (triplet $triplet)"
 Write-Host '    This downloads and builds the dependencies and can take several minutes ...' -ForegroundColor DarkGray
 
-& $vcpkgExe install sdl3 sdl3-image sdl3-mixer --triplet $triplet --clean-after-build
+& $vcpkgExe install 'sdl3[vulkan]' sdl3-image sdl3-mixer --triplet $triplet --clean-after-build
 Assert-ExitCode 'vcpkg install of the SDL3 dependencies'
 Write-Ok 'SDL3 dependencies installed'
 
