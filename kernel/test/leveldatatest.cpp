@@ -19,7 +19,12 @@
  */
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstring>
+#include <filesystem>
+#include <string>
+
 #include "fs-kernel/model/leveldata.h"
+#include "fs-utils/io/file.h"
 
 /*!
  * @brief D4: the original seeds its 16-bit RNG (`level__Seed`, 0x80108) from
@@ -40,4 +45,96 @@ TEST_CASE( "Level data RNG seed is the first little-endian word", "[kernel][leve
     data.u01.unkn10[0] = 0xff;
     data.u01.unkn10[1] = 0xff;
     REQUIRE( LevelData::rngSeed(data) == 0xffff );
+}
+
+/*!
+ * @brief D5: the objective table and CP region offsets must match the
+ * original runtime globals (`level__Objectives` 0x9be3a, `level__CPObjectives`
+ * 0x9beb2) so that all 8 slots - including the two American Revolt uses
+ * (e.g. game32 stores destroy-vehicle objectives in slots 6 and 7) - are read.
+ * The thing sections are derived from this same layout.
+ */
+TEST_CASE( "Level data objective and CP layout matches the original",
+           "[kernel][leveldata]" ) {
+    using LevelData::LevelDataAll;
+
+    REQUIRE( offsetof(LevelDataAll, mapinfos) == 113960 );
+    REQUIRE( offsetof(LevelDataAll, objectives) == 113970 );
+    REQUIRE( sizeof(LevelData::ObjectiveSlot) == 14 );
+    REQUIRE( LevelData::kObjectiveCount == 8 );
+    REQUIRE( offsetof(LevelDataAll, u11) == 114082 );
+    REQUIRE( sizeof(LevelDataAll) == 116010 );
+
+    REQUIRE( LevelData::kPeopleThings.base == 2 );
+    REQUIRE( LevelData::kPeopleThings.stride == 92 );
+    REQUIRE( LevelData::kPeopleThings.count == 256 );
+    REQUIRE( LevelData::kVehicleThings.base == 0x5C02 );
+    REQUIRE( LevelData::kVehicleThings.stride == 42 );
+    REQUIRE( LevelData::kVehicleThings.count == 64 );
+    REQUIRE( LevelData::kWeaponThings.base == 0x9562 );
+    REQUIRE( LevelData::kWeaponThings.stride == 36 );
+    REQUIRE( LevelData::kWeaponThings.count == 512 );
+
+    // The driver slot is a 2-byte thing value; `speed` must not move.
+    REQUIRE( offsetof(LevelData::Cars, offset_of_driver) == 28 );
+    REQUIRE( offsetof(LevelData::Cars, speed) == 40 );
+    REQUIRE( sizeof(LevelData::Cars) == 42 );
+    REQUIRE( offsetof(LevelData::People, offset_of_vehicle) == 36 );
+}
+
+/*!
+ * @brief Thing values resolve to section records, derived from the file
+ * layout instead of hardcoded section ranges.
+ */
+TEST_CASE( "Thing values resolve to section records", "[kernel][leveldata]" ) {
+    uint16_t index = 0xFFFF;
+
+    REQUIRE( LevelData::thingToIndex(2, LevelData::kPeopleThings, index) );
+    REQUIRE( index == 0 );
+    REQUIRE( LevelData::thingToIndex(2 + 5 * 92, LevelData::kPeopleThings, index) );
+    REQUIRE( index == 5 );
+
+    REQUIRE_FALSE( LevelData::thingToIndex(0, LevelData::kPeopleThings, index) );
+    REQUIRE_FALSE( LevelData::thingToIndex(3, LevelData::kPeopleThings, index) );
+    // One record past the end (and the vehicle base value).
+    REQUIRE_FALSE( LevelData::thingToIndex(2 + 256 * 92, LevelData::kPeopleThings, index) );
+
+    REQUIRE( LevelData::thingValue(LevelData::kVehicleThings, 3) == 0x5C02 + 3 * 42 );
+}
+
+/*!
+ * @brief Reads a shipped level through the `LevelDataAll` struct and checks
+ * that every objective slot maps to the same bytes as a direct file read. This
+ * pins the exact slot layout against the real data.
+ */
+TEST_CASE( "Shipped level objectives follow the LevelDataAll layout",
+           "[kernel][leveldata]" ) {
+    const std::string dataDir = TEST_ORIGINAL_DATA_DIR;
+    if (!std::filesystem::exists(dataDir + "/game01.dat")) {
+        WARN( "original level data not available at " TEST_ORIGINAL_DATA_DIR );
+        return;
+    }
+
+    fs_utl::File::setOriginalDataFolder(dataDir);
+    size_t size = 0;
+    uint8_t *raw = fs_utl::File::loadOriginalFile("game01.dat", size);
+    REQUIRE( raw != nullptr );
+    REQUIRE( size == sizeof(LevelData::LevelDataAll) );
+
+    LevelData::LevelDataAll data;
+    std::memcpy(&data, raw, sizeof(data));
+
+    for (int i = 0; i < LevelData::kObjectiveCount; ++i) {
+        const size_t slot = 113970 + i * 14;
+        REQUIRE( fs_utl::READ_LE_UINT16(data.objectives[i].status) ==
+                 fs_utl::READ_LE_UINT16(raw + slot) );
+        REQUIRE( fs_utl::READ_LE_UINT16(data.objectives[i].type) ==
+                 fs_utl::READ_LE_UINT16(raw + slot + 4) );
+        REQUIRE( fs_utl::READ_LE_UINT16(data.objectives[i].offset) ==
+                 fs_utl::READ_LE_UINT16(raw + slot + 6) );
+        REQUIRE( fs_utl::READ_LE_UINT16(data.objectives[i].mapposx) ==
+                 fs_utl::READ_LE_UINT16(raw + slot + 8) );
+    }
+
+    delete[] raw;
 }

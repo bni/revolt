@@ -212,20 +212,24 @@ bool MissionManager::load_level_data(int n, LevelData::LevelDataAll &level_data)
     copydata(scenarios, 97128);
     copydata(u09, 113512);
     copydata(mapinfos, 113960);
-    copydata(objectives, 113974);
-    copydata(u11, 114058);
+    // The runtime `level__Objectives` table starts at 113970: the first slot's
+    // status word overlaps the tail of MapInfos, so the first type word is at
+    // 113974. 8 slots x 14 bytes end at 114082, where the CP region begins.
+    copydata(objectives, 113970);
+    copydata(u11, 114082);
 
     return true;
 }
 
 void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_data,
         DataIndex &di, Mission *pMission) {
-    // The original level data stores the computer-player configuration at
-    // u11+24 and the objective list (128 x 15 bytes) at u11+32.
-    const uint8_t *u11 = level_data.u11.unkn10;
+    // The CP region starts with `level__ComputerPlayersCount` (0x9beaa,
+    // 8 bytes) and is followed by `level__CPObjectives` (0x9beb2,
+    // 128 x 15 bytes).
+    const uint8_t *cpRegion = level_data.u11.unkn10;
 
-    pMission->cpManager().setConfig(u11[24], u11[25], u11[26], u11[27]);
-    pMission->cpManager().setLevelFlags(u11[30], u11[31], u11[28] != 0, u11[29] != 0);
+    pMission->cpManager().setConfig(cpRegion[0], cpRegion[1], cpRegion[2], cpRegion[3]);
+    pMission->cpManager().setLevelFlags(cpRegion[6], cpRegion[7], cpRegion[4] != 0, cpRegion[5] != 0);
 
     auto readI16 = [](const uint8_t *p) {
         return static_cast<int16_t>(static_cast<uint16_t>(p[0]) |
@@ -234,7 +238,7 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
 
     std::vector<CPObjective> objectives;
     objectives.reserve(CPObjectiveList::kMaxObjectives);
-    const uint8_t *objData = u11 + 32;
+    const uint8_t *objData = cpRegion + 8;
     for (int i = 0; i < CPObjectiveList::kMaxObjectives; ++i) {
         const uint8_t *o = objData + i * 15;
         CPObjective obj;
@@ -255,17 +259,20 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
 
     // Resolve the original "thing" indices (the offsets used by level__People
     // and level__Cars) to the mission objects, so CPSetupNewObjective types
-    // 8..10 can store a real target (see re/docs/07-cp-ai.md).
+    // 8..10 can store a real target (see re/docs/07-cp-ai.md). The thing values
+    // are derived from the level-file layout, not hardcoded.
     std::unordered_map<int16_t, PedInstance *> pedTargets;
-    for (int i = 0; i < 256; ++i) {
+    for (int i = 0; i < LevelData::kPeopleThings.count; ++i) {
         if (di.pindx[i] != 0xFFFF) {
-            pedTargets[static_cast<int16_t>(2 + i * 92)] = pMission->ped(di.pindx[i]);
+            pedTargets[static_cast<int16_t>(
+                LevelData::thingValue(LevelData::kPeopleThings, i))] = pMission->ped(di.pindx[i]);
         }
     }
     std::unordered_map<int16_t, Vehicle *> vehicleTargets;
-    for (int i = 0; i < 64; ++i) {
+    for (int i = 0; i < LevelData::kVehicleThings.count; ++i) {
         if (di.vindx[i] != 0xFFFF) {
-            vehicleTargets[static_cast<int16_t>(0x5C02 + i * 42)] =
+            vehicleTargets[static_cast<int16_t>(
+                LevelData::thingValue(LevelData::kVehicleThings, i))] =
                 pMission->vehicle(di.vindx[i]);
         }
     }
@@ -274,9 +281,10 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
     // Weapon thing indices (level__Weapons offsets) for the equipment
     // objectives and CPDoIOwnWeapon.
     std::unordered_map<int16_t, WeaponInstance *> weaponTargets;
-    for (int i = 0; i < 512; ++i) {
+    for (int i = 0; i < LevelData::kWeaponThings.count; ++i) {
         if (di.weapons[i] != nullptr) {
-            weaponTargets[static_cast<int16_t>(0x9562 + i * 36)] = di.weapons[i];
+            weaponTargets[static_cast<int16_t>(
+                LevelData::thingValue(LevelData::kWeaponThings, i))] = di.weapons[i];
         }
     }
     pMission->cpManager().setWeaponTargets(std::move(weaponTargets));
@@ -284,8 +292,8 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
     // The runtime `level__Objectives` the type-4 CP objective works on. Its
     // state starts as the objective type from the level data.
     std::vector<CPMissionObjective> missionObjectives;
-    for (int i = 0; i < 6; ++i) {
-        const LevelData::Objectives &o = level_data.objectives[i];
+    for (int i = 0; i < LevelData::kObjectiveCount; ++i) {
+        const LevelData::ObjectiveSlot &o = level_data.objectives[i];
         CPMissionObjective obj;
         uint16_t type = fs_utl::READ_LE_UINT16(o.type);
         obj.active = type != 0;
@@ -397,19 +405,16 @@ void MissionManager::createWeapons(const LevelData::LevelDataAll &level_data, Da
         WeaponInstance *w = create_weapon_instance(wref, pMission->map());
         if (w) {
             if (wref.desc == 0x05) {
-                uint16_t offset_owner = fs_utl::READ_LE_UINT16(wref.offset_owner);
-                if (offset_owner != 0) {
-                    offset_owner = (offset_owner - 2) / 92; // 92 = ped data size
-                    if (offset_owner > 7 && di.pindx[offset_owner] != 0xFFFF) {
-                        // NOTE: still there is a problem of weapons setup
-                        // some police officers can have more then 1 weapon
-                        // others none (pacific Rim)
-                        pMission->ped(di.pindx[offset_owner])->addWeapon(w);
-                        w->setOwner(pMission->ped(di.pindx[offset_owner]));
-                        di.weapons[i] = w;
-                    } else {
-                        delete w;
-                    }
+                uint16_t ownerIndex = 0;
+                if (LevelData::thingToIndex(fs_utl::READ_LE_UINT16(wref.offset_owner),
+                                            LevelData::kPeopleThings, ownerIndex)
+                        && ownerIndex > 7 && di.pindx[ownerIndex] != 0xFFFF) {
+                    // NOTE: still there is a problem of weapons setup
+                    // some police officers can have more then 1 weapon
+                    // others none (pacific Rim)
+                    pMission->ped(di.pindx[ownerIndex])->addWeapon(w);
+                    w->setOwner(pMission->ped(di.pindx[ownerIndex]));
+                    di.weapons[i] = w;
                 } else {
                     delete w;
                 }
@@ -499,10 +504,10 @@ void MissionManager::createVehicles(const LevelData::LevelDataAll &level_data, D
         if (v) {
             di.vindx[i] = pMission->numVehicles();
             pMission->addVehicle(v);
-            if (car.offset_of_driver != 0 && ((car.offset_of_driver - 2) / 92 + 2) * 92
-                == car.offset_of_driver)
-            {
-                di.driverindx[(car.offset_of_driver - 2) / 92] = di.vindx[i];
+            uint16_t driverIndex = 0;
+            if (LevelData::thingToIndex(fs_utl::READ_LE_UINT16(car.offset_of_driver),
+                                        LevelData::kPeopleThings, driverIndex)) {
+                di.driverindx[driverIndex] = di.vindx[i];
             }
 
             if (v->getType() == Vehicle::kVehicleTypeTrainHead) {
@@ -643,9 +648,9 @@ void MissionManager::createPeds(const LevelData::LevelDataAll &level_data, DataI
                 } else {
                     // Current ped is just a passenger
                     uint16_t vin = fs_utl::READ_LE_UINT16(pedref.offset_of_vehicle);
-                    if (vin != 0) {
-                        vin = (vin - 0x5C02) / 42; // 42 vehicle data size
-                        vid = di.vindx[vin];
+                    uint16_t vindex = 0;
+                    if (LevelData::thingToIndex(vin, LevelData::kVehicleThings, vindex)) {
+                        vid = di.vindx[vindex];
                     }
                 }
 
@@ -695,15 +700,12 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
     // The shipped type-6 offsets are People indices (things_base =
     // level__People - 2, People stride 92).
     auto commandTargetPeopleIndex = [](const LevelData::Scenarios &cmd) -> uint16_t {
-        uint16_t offset = fs_utl::READ_LE_UINT16(cmd.offset_object);
-        if (offset < 2) {
+        uint16_t index = 0;
+        if (!LevelData::thingToIndex(fs_utl::READ_LE_UINT16(cmd.offset_object),
+                                     LevelData::kPeopleThings, index)) {
             return 0xFFFF;
         }
-        offset = static_cast<uint16_t>(offset - 2);
-        if (offset % 92 != 0) {
-            return 0xFFFF;
-        }
-        return static_cast<uint16_t>(offset / 92);
+        return index;
     };
     // `person[0x2c]` is a simulation-tick countdown.
     auto ticksToMs = [](uint16_t ticks) -> uint32_t {
@@ -767,12 +769,10 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
                 if (!isInVehicle) {
                     LOG(Log::k_FLG_GAME, "MissionManager","createScriptedActionsForPed", (" - Enter vehicle"))
                     uint16_t bindx = fs_utl::READ_LE_UINT16(sc.offset_object);
-                    // TODO: test all maps for objects other then vehicle
-                    assert(bindx >= 0x5C02 && bindx < 0x6682);
-                    bindx -= 0x5C02;
-                    bindx /= 42;
-                    if (di.vindx[bindx] != 0xFFFF) {
-                        v = pMission->vehicle(di.vindx[bindx]);
+                    uint16_t vindex = 0;
+                    if (LevelData::thingToIndex(bindx, LevelData::kVehicleThings, vindex) &&
+                            di.vindx[vindex] != 0xFFFF) {
+                        v = pMission->vehicle(di.vindx[vindex]);
                         isInVehicle = true; // set this to true so next scenarios knows we are in a car
                         // go to car and enter inside
                         MovementAction *pAction =
@@ -869,123 +869,76 @@ void MissionManager::createScriptedActionsForPed(Mission *pMission, DataIndex &d
 
 void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                                         DataIndex &di, Mission *pMission) {
-    // 0x01 offset of ped
-    // 0x02 offset of ped
-    // 0x03 offset of ped, next objective 0x00 + coord, nxt 0x00 + offset of ped
-    // second objective is where ped should go, third ped that should reach it
-    // also can be without those data or can have offset of ped + coord
-    // 0x05 offset of weapon
-    // 0x0E offset of vehicle
-    // 0x0F offset of vehicle
-    // 0x10 coordinates
-    // looks like that objectives even if they are defined where not fully
-    // defined(or are correct), indonesia has one objective but has 2
-    // 0x0 objectives with peds offset + coords, rockies mission
-    // has 0x0e objective + 0x01 but offsets are wrong as in original
-    // gameplay only 1 persuade + evacuate present, in description
-    // 0x0e + 2 x 0x01 + 0x0f, because of this careful loading required
-    // max 5(6 read) objectives
+    // Each slot's `offset` is a "thing" value (file offset - kThingsBase); the
+    // section it belongs to depends on the objective type, so the target is
+    // resolved through the level-data layout (see LevelData::thingToIndex).
+    //
+    // Type 0x00 is the original's "complete immediately" handler
+    // (vtable_10550[0] = func_10781): it never gates completion and is used
+    // both for disabled goals and for the zeroed trailing slots, so it is
+    // skipped. Every slot is processed independently, matching
+    // `check_end_level` (0x105e0); American Revolt uses the last two slots
+    // (e.g. game32 stores destroy-vehicle objectives in slots 6 and 7).
     std::vector <PedInstance *> peds_evacuate;
-    for (uint8_t i = 0; i < 6; i++) {
+    for (uint8_t i = 0; i < LevelData::kObjectiveCount; i++) {
         ObjectiveDesc *objd = nullptr;
 
-        const LevelData::Objectives & obj = level_data.objectives[i];
+        const LevelData::ObjectiveSlot & obj = level_data.objectives[i];
         uint16_t bindx = fs_utl::READ_LE_UINT16(obj.offset), cindx = 0;
-        // TODO: checking is implemented for correct offset, because
-        // in game data objective description is not correctly defined
-        // some offsets are wrong, objective type is missing somewhere
-        // check this, also 0x03 is not fully implemented
-        // Also for some objectives there should be "small" actions defined
-        // inside ped data, in 1 lvl when agents are close to target
-        // ped goes to car and moves to location, if reached mission is
-        // failed, similar actions are in many missions(scenarios defines this)
 
         switch (fs_utl::READ_LE_UINT16(obj.type)) {
             case LevelData::kObjectiveTypeNonAgentAction:
-            {
-                FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Objective 0x00 not implemented", i));
-                int x = fs_utl::READ_LE_INT16(obj.mapposx);
-                if (x != 0) {
-/*                    objd = new LocationObjective(objv_ReachLocation,
-                       READ_LE_INT16(obj.mapposx),
-                       READ_LE_INT16(obj.mapposy),
-                       READ_LE_INT16(obj.mapposz));
-                    //objd->pos_xyz.x = READ_LE_INT16(obj.mapposx);
-                    //objd->pos_xyz.y = READ_LE_INT16(obj.mapposy);
-                    //objd->pos_xyz.z = READ_LE_INT16(obj.mapposz);
-                    objd->msg = "";
-                    objd->condition = 32;
-                    assert(objectives_.size() != 0);
-                    ObjectiveDesc *pLastObj = objectives_.back();
-                    pLastObj->condition |= 1;
-                    pLastObj->subobjindx = objectives_.size();
-                    objd->indx_grpid.targetindx = pLastObj->indx_grpid.targetindx;
-                    objd->targettype = pLastObj->targettype;
-                    */
-                }
-            }
+                // The original handler (vtable_10550[0x00] = func_10781) only
+                // marks the slot as completed; it never gates completion nor
+                // fails the mission, and it carries no target of its own. We
+                // therefore simply skip the slot (equivalent to an objective
+                // that is already complete). Do not log an error here: trailing
+                // unused objective slots are zeroed and therefore read as type
+                // 0x00 in every mission.
                 break;
             case LevelData::kObjectiveTypePersuade:
-                if (bindx > 0 && bindx < 0x5C02) {
-                    cindx = (bindx - 2) / 92;
-                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
-                        PedInstance *p = pMission->ped(di.pindx[cindx]);
-                        objd = new ObjPersuade(p);
-                        p->setPanicImmuned();
-                        // Adds the ped to the list of peds to evacuate
-                        peds_evacuate.push_back(p);
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Persuad", i));
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 incorrect offset"));
-                    }
-                } else  {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 type not matched"));
+                if (LevelData::thingToIndex(bindx, LevelData::kPeopleThings, cindx) &&
+                        di.pindx[cindx] != 0xFFFF) {
+                    PedInstance *p = pMission->ped(di.pindx[cindx]);
+                    objd = new ObjPersuade(p);
+                    p->setPanicImmuned();
+                    // Adds the ped to the list of peds to evacuate
+                    peds_evacuate.push_back(p);
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Persuad", i));
+                } else {
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 incorrect ped thing %X", bindx));
                 }
                 break;
             case LevelData::kObjectiveTypeAssassinate: // Assassinate a civilian
-                if (bindx > 0 && bindx < 0x5C02) {
-                    cindx = (bindx - 2) / 92;
-                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
-                        PedInstance *p = pMission->ped(di.pindx[cindx]);
-                        p->setPanicImmuned();
-                        objd = new ObjAssassinate(p);
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Assassinate", i));
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x02 incorrect offset"));
-                    }
-                } else  {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x02 type not matched"));
+                if (LevelData::thingToIndex(bindx, LevelData::kPeopleThings, cindx) &&
+                        di.pindx[cindx] != 0xFFFF) {
+                    PedInstance *p = pMission->ped(di.pindx[cindx]);
+                    p->setPanicImmuned();
+                    objd = new ObjAssassinate(p);
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Assassinate", i));
+                } else {
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x02 incorrect ped thing %X", bindx));
                 }
                 break;
             case LevelData::kObjectiveTypeProtect:
-                if (bindx > 0 && bindx < 0x5C02) {
-                    cindx = (bindx - 2) / 92;
-                    if (cindx * 92 + 2 == bindx && di.pindx[cindx] != 0xFFFF) {
-                        PedInstance *p = pMission->ped(di.pindx[cindx]);
-                        p->setPanicImmuned();
-                        objd = new ObjProtect(p);
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Protect", i));
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x03 incorrect offset"));
-                    }
-                } else  {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x03 type not matched"));
+                if (LevelData::thingToIndex(bindx, LevelData::kPeopleThings, cindx) &&
+                        di.pindx[cindx] != 0xFFFF) {
+                    PedInstance *p = pMission->ped(di.pindx[cindx]);
+                    p->setPanicImmuned();
+                    objd = new ObjProtect(p);
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Protect", i));
+                } else {
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x03 incorrect ped thing %X", bindx));
                 }
                 break;
             case LevelData::kObjectiveTypeEquipmentAcquisition:
-                if (bindx >= 0x9562 && bindx < 0xDD62) {
-                    bindx -= 0x9562;
-                    cindx = bindx / 36;
-                    if (cindx * 36 == bindx && di.weapons[cindx] != nullptr) {
-                        objd = new ObjTakeWeapon(di.weapons[cindx]);
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : TakeWeapon", i));
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("Error creating Take Weapon objective(0x05) : incorrect offset %d", cindx));
-                    }
+                if (LevelData::thingToIndex(bindx, LevelData::kWeaponThings, cindx) &&
+                        di.weapons[cindx] != nullptr) {
+                    objd = new ObjTakeWeapon(di.weapons[cindx]);
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : TakeWeapon", i));
                 } else {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("Error creating Take Weapon objective(0x05) : type not matched %X", bindx));
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x05 incorrect weapon thing %X", bindx));
                 }
-
                 break;
             case LevelData::kObjectiveTypeCombatSweepPolice:
                 objd = new ObjEliminate(PedInstance::kPedTypePolice);
@@ -996,33 +949,21 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Eliminate Agent", i));
                 break;
             case LevelData::kObjectiveTypeDestroyVehicle:
-                if (bindx >= 0x5C02 && bindx < 0x6682) {
-                    bindx -= 0x5C02;
-                    cindx = bindx / 42;
-                    if (cindx * 42 == bindx && di.vindx[cindx] != 0xFFFF) {
-                        objd = new ObjDestroyVehicle(pMission->vehicle(di.vindx[cindx]));
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Destroy Vehicle", i));
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 incorrect offset"));
-                    }
-                } else  {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x0E type not matched"));
+                if (LevelData::thingToIndex(bindx, LevelData::kVehicleThings, cindx) &&
+                        di.vindx[cindx] != 0xFFFF) {
+                    objd = new ObjDestroyVehicle(pMission->vehicle(di.vindx[cindx]));
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Destroy Vehicle", i));
+                } else {
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x0E incorrect vehicle thing %X", bindx));
                 }
-
                 break;
             case LevelData::kObjectiveTypeUseVehicle:
-                if (bindx >= 0x5C02 && bindx < 0x6682) {
-                    bindx -= 0x5C02;
-                    cindx = bindx / 42;
-                    if (cindx * 42 == bindx && di.vindx[cindx] != 0xFFFF) {
-                        objd = new ObjUseVehicle(pMission->vehicle(di.vindx[cindx]));
-                        LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Use Vehicle", i));
-                        // TODO Do we have to add the vehicle to the list of object to evacuate?
-                    } else {
-                        FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 incorrect offset"));
-                    }
+                if (LevelData::thingToIndex(bindx, LevelData::kVehicleThings, cindx) &&
+                        di.vindx[cindx] != 0xFFFF) {
+                    objd = new ObjUseVehicle(pMission->vehicle(di.vindx[cindx]));
+                    LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Use Vehicle", i));
                 } else {
-                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x0F type not matched"));
+                    FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x0F incorrect vehicle thing %X", bindx));
                 }
                 break;
             case LevelData::kObjectiveTypeEvacuate:
@@ -1042,11 +983,12 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
         }
 
         // An objective has been created, adds it to the list
-        // of objectives
+        // of objectives. A slot we could not build (unknown/unsupported type,
+        // or a known type with a bad offset) is skipped: the original
+        // `check_end_level` evaluates every slot independently, so a bad slot
+        // must not stop the slots that follow it from being loaded.
         if (objd != nullptr) {
             pMission->addObjective(objd);
-        } else {
-            break;
         }
     }
 

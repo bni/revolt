@@ -25,6 +25,8 @@
 #ifndef MODEL_LEVELDATA_H_
 #define MODEL_LEVELDATA_H_
 
+#include <cstddef>
+
 #include "fs-utils/common.h"
 
 /*!
@@ -173,8 +175,10 @@ namespace LevelData {
         uint8_t sub_type;
         uint8_t orientation;
         uint8_t unkn4;
-        uint8_t offset_of_driver; //driver
-        uint8_t unkn5[11];
+        // "Thing" value (file offset - kThingsBase) of the driving ped (2 bytes;
+        // verified against the shipped data).
+        uint8_t offset_of_driver[2];
+        uint8_t unkn5[10];
         uint8_t speed;
         uint8_t unkn6;
     };
@@ -302,7 +306,7 @@ namespace LevelData {
     };
 
     /*!
-     * total: 14 bytes
+     * total: 10 bytes
      */
     struct MapInfos {
         uint8_t map[2];
@@ -310,45 +314,50 @@ namespace LevelData {
         uint8_t min_y[2];
         uint8_t max_x[2];
         uint8_t max_y[2];
-        //status flag is set to 1 if the mission has been successfully completed
-        uint8_t status;
-        uint8_t unkn1[3];
     };
 
+    //! Number of slots in the original runtime `level__Objectives` table.
+    constexpr int kObjectiveCount = 8;
+
     /*!
+     * One entry of the original runtime `level__Objectives` table (0x9be3a,
+     * 8 slots, stride 0xe). The level file is loaded as-is into the runtime
+     * globals, so this mirrors the runtime layout exactly: the 2-byte status
+     * word precedes the type word, and the last 4 bytes of one slot are the
+     * head (status + unknown) of the next. The first slot's status word
+     * overlaps the tail of MapInfos, which is why the array starts at 113970
+     * while the first type word is at 113974.
      * total: 14 bytes
      */
-    struct Objectives {
-        /* only max 5 objectives are non-zero, we will read 6
-         * 0x00 action for non-agent(?) ;0x01 persuade; 0x02 assassinate;
-         * 0x03 protect; 0x05 equipment aquisition; 0x0a combat sweep (police);
-         * 0x0b combat sweep; 0x0e destroy vehicle; 0x0f use vehicle;
-         * 0x10 evacuate
-         * more info in mission.cpp : loadLevel()
-        */
+    struct ObjectiveSlot {
+        //! Status word: 0 = active, 1 = completed (level__Objectives).
+        uint8_t status[2];
+        uint8_t unkn[2];
+        //! 0x00 non-agent/disabled ;0x01 persuade; 0x02 assassinate;
+        //! 0x03 protect; 0x05 equipment acquisition; 0x0a combat sweep (police);
+        //! 0x0b combat sweep; 0x0e destroy vehicle; 0x0f use vehicle;
+        //! 0x10 evacuate. 0x04/0x06..0x09/0x0c/0x0d are skipped by the original.
         uint8_t type[2];
-        // 'offset + 32774' gives the offset in this file of the first objective
+        //! Thing value (file offset - 32774) of the target, if any.
         uint8_t offset[2];
         uint8_t mapposx[2];
         uint8_t mapposy[2];
         uint8_t mapposz[2];
-        /* If "protect", the next objective are the goals and their type is zero.
-         * The list finish with zero and the offset of the protected item ?
-         * The status flag is set to 1 if the objective has to be completed
-        */
-        uint8_t status;
-        uint8_t unkn1[3];
     };
 
     /*!
-     * total: 1896 bytes
+     * Computer-player configuration (level__ComputerPlayersCount, 0x9beaa) and
+     * objective table (level__CPObjectives, 0x9beb2). The config is 8 bytes,
+     * followed by 128 objectives of 15 bytes.
+     * total: 1928 bytes
      */
     struct Unkn11 {
-        uint8_t unkn10[1952];
+        uint8_t unkn10[1928];
     };
 
     /*!
-     * This is the main structure.
+     * This is the main structure. Its offsets match the original runtime
+     * globals loaded by `LbFileReadRNC(file, level__Seed)`.
      */
     struct LevelDataAll {
         /*      0 */ Unkn01 u01;
@@ -362,9 +371,67 @@ namespace LevelData {
         /*  97128 0xFB62*/ Scenarios scenarios[2048];
         /* 113512 */ Unkn09 u09;
         /* 113960 */ MapInfos mapinfos;
-        /* 113974 */ Objectives objectives[6];
-        /* 114058 */ Unkn11 u11;
+        /* 113970 */ ObjectiveSlot objectives[kObjectiveCount];
+        /* 114082 */ Unkn11 u11;
     };
+
+    /*!
+     * The original stores entity references used by objectives, ped/vehicle and
+     * weapon links as a uint16 "thing" value: the target's file offset minus
+     * `kThingsBase`. The entity sections follow the `LevelDataAll` layout, so
+     * the mapping between a thing value and a section record is derived from
+     * the struct itself instead of hardcoded file offsets.
+     */
+    constexpr uint16_t kThingsBase = 32774;
+
+    /*! Describes one entity section of the level file, in thing units. */
+    struct ThingSection {
+        uint16_t base;    //!< thing value of the first record
+        uint16_t stride;  //!< record size in bytes
+        uint16_t count;   //!< number of records
+    };
+
+    //! Thing sections derived from the level-file layout (no magic numbers).
+    inline constexpr ThingSection kPeopleThings{
+        static_cast<uint16_t>(offsetof(LevelDataAll, people) - kThingsBase),
+        static_cast<uint16_t>(sizeof(People)), 256};
+    inline constexpr ThingSection kVehicleThings{
+        static_cast<uint16_t>(offsetof(LevelDataAll, cars) - kThingsBase),
+        static_cast<uint16_t>(sizeof(Cars)), 64};
+    inline constexpr ThingSection kStaticThings{
+        static_cast<uint16_t>(offsetof(LevelDataAll, statics) - kThingsBase),
+        static_cast<uint16_t>(sizeof(Statics)), 400};
+    inline constexpr ThingSection kWeaponThings{
+        static_cast<uint16_t>(offsetof(LevelDataAll, weapons) - kThingsBase),
+        static_cast<uint16_t>(sizeof(Weapons)), 512};
+    inline constexpr ThingSection kSfxThings{
+        static_cast<uint16_t>(offsetof(LevelDataAll, sfx) - kThingsBase),
+        static_cast<uint16_t>(sizeof(Sfx)), 256};
+
+    /*!
+     * Resolves a "thing" value to its record index in the given section.
+     * \return false when the value does not land exactly on a record.
+     */
+    inline bool thingToIndex(uint16_t thing, const ThingSection &section, uint16_t &index) {
+        if (thing < section.base) {
+            return false;
+        }
+        uint32_t delta = static_cast<uint32_t>(thing) - section.base;
+        if (section.stride == 0 || delta % section.stride != 0) {
+            return false;
+        }
+        uint32_t i = delta / section.stride;
+        if (i >= section.count) {
+            return false;
+        }
+        index = static_cast<uint16_t>(i);
+        return true;
+    }
+
+    /*! Builds the thing value of record `index` in `section`. */
+    inline uint16_t thingValue(const ThingSection &section, uint32_t index) {
+        return static_cast<uint16_t>(section.base + index * section.stride);
+    }
 
     /*!
      * The original seeds its 16-bit RNG (`level__Seed`, 0x80108) from the first
