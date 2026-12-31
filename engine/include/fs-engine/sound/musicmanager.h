@@ -76,28 +76,12 @@ public:
     //! Resume the song
     void resume();
 
-    //! Sets the music volume to the given level
-    void setVolume(int volume);
-    //! Returns the current volume
-    int getVolume();
-    //! Increase volume with the given percentage (0-100)
-    int increaseVolume(int percentage = 10);
-    //! Decrease volume with the given percentage (0-100)
-    int decreaseVolume(int percentage = 10);
-    //! Mute / unmute the music
-    void toggleMusic();
-
 protected:
     bool isAudioInitialized();
 
 
     //! store the current loaded file
     MusicFile currentFile_;
-    /*!
-    * Saves the volume level before a mute so
-    * we can restore it after a unmute.
-    */
-    int volumeBeforeMute_;
     bool disabled_;
     Audio* audio_;
 };

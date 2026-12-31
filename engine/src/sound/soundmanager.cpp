@@ -78,7 +78,6 @@ uint32_t vocLength(const uint8_t *sample, uint32_t size) {
 
 SoundManager::SoundManager():tabentry_startoffset_(58), tabentry_offset_(32)
 {
-    volumeBeforeMute_ = -1;
     disabled_ = false;
 }
 
@@ -114,7 +113,9 @@ void SoundManager::initialize(Audio* audio, bool disabled, bool doLoadIntroSound
         }
     }
 
-    audio_->setSoundVolume(g_Ctx.getSoundVolume());
+    // The 0-100 config value is fed straight to the backend, which accepts
+    // 0-128; 100 therefore maps to ~78% gain and leaves headroom for clipping.
+    audio_->setSoundVolume(g_Ctx.getSfxVolume());
 
     // MENU_UP and MENU_CHANGE are UI transition sounds that are too loud
     // relative to gameplay audio — reduce them to 25% of max volume.
@@ -253,69 +254,4 @@ void SoundManager::stop(int channel) {
     }
 }
 
-void SoundManager::setVolume(int volume) {
-    if (canUseAudio()) {
-        audio_->setSoundVolume(volume);
-    }
-}
-
-int SoundManager::getVolume() {
-    if (canUseAudio()) {
-        return audio_->getSoundVolume();
-    }
-    return 0;
-}
-
-
-/*!
- * Increase volume with the given percentage (0-100).
- * Cannot be higher the max volume.
- * @param percentage 
- * @return the new volume
- */
-int SoundManager::increaseVolume(int percentage) {
-    int incr = percentage * audio_->getMaxVolume() / 100;
-    setVolume(getVolume() + incr);
-    return getVolume();
-}
-
-
-/*!
- * Decrease volume with the given percentage (0-100).
- * Cannot be lower than zero
- * @param percentage 
- * @return the new volume
- */
-int SoundManager::decreaseVolume(int percentage) {
-    int decr = percentage * audio_->getMaxVolume() / 100;
-    if (decr > getVolume()) {
-        setVolume(0);
-    } else {
-        setVolume(getVolume() - decr);
-    }
-    
-    return getVolume();
-}
-
-/*!
- * Turns the music on/off.
- * The method watches for the value of field volumeBeforeMute_ :
- *  - if it's value is -1 : then music volume is on. So the method
- *    saves the level into volumeBeforeMute_ and sets the volume to zero
- *  - else it means volume is mute so the methods restores the original
- *    volume level.
- */
-void SoundManager::toggleSound() {
-    if (canUseAudio()) {
-        if (volumeBeforeMute_ == -1) {
-            volumeBeforeMute_ = audio_->getSoundVolume();
-            LOG(Log::k_FLG_SND, "SoundManager", "toggleSound", ("Turning sound off : %d", volumeBeforeMute_))
-            audio_->setSoundVolume(0);
-        } else {
-            LOG(Log::k_FLG_SND, "SoundManager", "toggleSound", ("Turning sound on : %d", volumeBeforeMute_))
-            audio_->setSoundVolume(volumeBeforeMute_);
-            volumeBeforeMute_ = -1;
-        }
-    }
-}
 }

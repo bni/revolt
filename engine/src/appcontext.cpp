@@ -23,6 +23,7 @@
 
 #include "fs-engine/appcontext.h"
 
+#include <algorithm>
 #include <locale>
 #include <cctype>
 #include <format>
@@ -39,7 +40,8 @@ AppContext::AppContext() {
     fullscreen_ = false;
     playIntro_ = true;
     language_ = nullptr;
-    soundVolume_ = 0;
+    sfxVolume_ = 0;
+    musicVolume_ = 0;
     scaleFactor_ = 0;
     hudLayout_ = 0;
     hudNames_ = false;
@@ -91,7 +93,8 @@ void AppContext::readOrCreateUserConf() {
     // Fullscreen is default in this fork
     fullscreen_ = userConf_.read("fullscreen", true);
     playIntro_ = userConf_.read("play_intro", true);
-    soundVolume_ = userConf_.read("sound_volume", 100);
+    sfxVolume_ = std::clamp(userConf_.read("sfx_volume", 100), 0, 100);
+    musicVolume_ = std::clamp(userConf_.read("music_volume", 100), 0, 100);
     scaleFactor_ = userConf_.read("scale_factor", 0);
     hudLayout_ = userConf_.read("hud_layout", 0);
     hudNames_ = userConf_.read("hud_names", false);
@@ -117,7 +120,8 @@ void AppContext::readOrCreateUserConf() {
         userConf_.add("play_intro", playIntro_);
         userConf_.add("language", language);
         userConf_.add("cheat_codes", std::string());
-        userConf_.add("sound_volume", soundVolume_);
+        userConf_.add("sfx_volume", sfxVolume_);
+        userConf_.add("music_volume", musicVolume_);
         userConf_.add("scale_factor", scaleFactor_);
         userConf_.add("hud_layout", hudLayout_);
         userConf_.add("hud_names", hudNames_);
@@ -251,19 +255,6 @@ void AppContext::getMessage(const std::string & id, std::string & msg) {
 void AppContext::updateIntroFlag() {
     LOG(Log::k_FLG_IO, "AppContext", "updateIntroFlag", ("Setting play_intro to false in %s", userConfPath_.string().c_str()))
     userConf_.add("play_intro", false);
-    saveUserConf();
-}
-
-/*!
- * Update the sound_volume parameter in the config file 
- * @param volume new volume. Must greater or equal zero
- */
-void AppContext::updateSoundVolume(int volume) {
-    if (volume < 0) {
-        return;
-    }
-    LOG(Log::k_FLG_IO, "AppContext", "updateSoundVolume", ("Updating sound volume to %d in %s", volume, userConfPath_.string().c_str()))
-    userConf_.add("sound_volume", volume);
     saveUserConf();
 }
 

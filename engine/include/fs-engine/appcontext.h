@@ -54,8 +54,10 @@ public:
         return userConf_.read(key, defaultValue);
     }
 
-    //! Return the sound volume parameter
-    int getSoundVolume() { return soundVolume_; }
+    //! Returns the sound-effects volume level (0-100).
+    int getSfxVolume() { return sfxVolume_; }
+    //! Returns the music volume level (0-100).
+    int getMusicVolume() { return musicVolume_; }
     //! Return the forced scale factor (0 = auto-calculate)
     int getScaleFactor() { return scaleFactor_; }
     //! Change the scale factor used at runtime and persist it to user.conf.
@@ -73,8 +75,6 @@ public:
 
     //! Sets the intro flag to false in the config file
     void updateIntroFlag();
-    //! Sets the sound volume parameter to the given value in the config file
-    void updateSoundVolume(int volume);
     //! Persists the original data directory in user.conf.
     void setOriginalDataDir(const std::string &path);
 
@@ -97,8 +97,10 @@ private:
     /*! Language file. */
     ConfigFile  *language_;
     FS_Lang curr_language_;
-    //! Volume of sound : from 0 to 128
-    int soundVolume_;
+    //! Sound-effects volume level (0-100), fed directly to the 0-128 backend
+    int sfxVolume_;
+    //! Music volume level (0-100), fed directly to the 0-128 backend
+    int musicVolume_;
     //! Forced integer scale factor for gameplay (0 = auto-calculate from window size)
     int scaleFactor_;
     //! Selected in-game HUD layout (0 = default, 1 = modern, 2 = hidden)

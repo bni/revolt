@@ -219,13 +219,6 @@ int BaseApp::run() {
 
 void BaseApp::onQuitHandler([[maybe_unused]] QuitEvent *evt) {
     LOG(Log::k_FLG_INFO, "BaseApp", "onQuitHandler", ("Received Quit Evt : quitting"))
-    // getVolume() returns 0 when the sound system is unusable (no audio device,
-    // e.g. under RDP, or sound disabled on the command line), so only persist
-    // the volume when the audio device is actually available. Otherwise a single
-    // launch without audio would mute the game for every future run.
-    if (soundManager_.canUseAudio()) {
-        context_->updateSoundVolume(soundManager_.getVolume());
-    }
     running_ = false;
 }
 

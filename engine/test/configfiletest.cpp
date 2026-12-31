@@ -160,11 +160,13 @@ TEST_CASE("ConfigFile loads an existing file", "[configfile]") {
     const fs::path path = fs::temp_directory_path() / "revolt_configfile_test.conf";
     {
         std::ofstream out(path);
-        out << "sound_volume = 100\n";
+        out << "sfx_volume = 100\n";
+        out << "music_volume = 100\n";
     }
 
     ConfigFile config(path.string());
-    REQUIRE(config.read<int>("sound_volume", 0) == 100);
+    REQUIRE(config.read<int>("sfx_volume", 0) == 100);
+    REQUIRE(config.read<int>("music_volume", 0) == 100);
 
     fs::remove(path);
     REQUIRE_THROWS_AS(ConfigFile((fs::temp_directory_path() / "does_not_exist.conf").string()),

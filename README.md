@@ -105,7 +105,8 @@ The file is created on first run.
 | `hud_names` | bool | `false` | Show the agent names above the cards in the modern HUD layout. Toggled with Insert in game. |
 | `language` | `en`, `fr`, `it`, `de`, `es` | `en` | UI language. |
 | `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
-| `sound_volume` | int 0–128 | `100` | Sound/music volume. |
+| `sfx_volume` | int 0–100 | `100` | Sound-effects volume.|
+| `music_volume` | int 0–100 | `100` | Music volume. |
 | `play_intro` | bool | `true` | Play the introduction. Set to `false` automatically after the first launch. |
 | `original_data_dir` | path | empty | Path to the original Syndicate "DATA" directory. Empty means auto-detect. |
 
@@ -149,7 +150,6 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
-* Replace sound_volume with separate sfx_volume and music_volume, independent 0-100% range.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 

@@ -26,14 +26,12 @@
 
 #include "fs-utils/io/file.h"
 #include "fs-utils/log/log.h"
+#include "fs-engine/appcontext.h"
 
 namespace fs_eng {
 
 MusicManager::MusicManager()
 {
-    // -1 means music is not mute
-    // other value stores music volume before mute
-    volumeBeforeMute_ = -1;
     audio_ = nullptr;
     disabled_ = false;
     currentFile_ = kMusicFileNoFile;
@@ -55,9 +53,11 @@ void MusicManager::initialize(bool disabled, Audio* audio)
     if (disabled_) {
         FSINFO(Log::k_FLG_SND, "MusicManager", "initialize", ("Music will be disabled\n"))
     }
-    // If audio has not been initialized -> do nothing
-    if (!isAudioInitialized()) {
-
+    // Apply the configured music volume once the audio device is available.
+    // The 0-100 config value is fed straight to the backend, which accepts
+    // 0-128; 100 therefore maps to ~78% gain and leaves headroom for clipping.
+    if (isAudioInitialized()) {
+        audio_->setMusicVolume(g_Ctx.getMusicVolume());
     }
 
     LOG(Log::k_FLG_SND, "MusicManager", "initialize", ("Music initialized"))
@@ -134,69 +134,4 @@ void MusicManager::resume() {
     audio_->resumeMusic();
 }
 
-void MusicManager::setVolume(int volume) {
-    if (isAudioInitialized()) {
-        audio_->setMusicVolume(volume);
-    }
-}
-
-int MusicManager::getVolume() {
-    if (isAudioInitialized()) {
-        return audio_->getMusicVolume();
-    } else {
-        return 0;
-    }
-}
-
-/*!
- * Increase volume with the given percentage (0-100).
- * Cannot be higher the max volume.
- * @param percentage 
- * @return the new volume
- */
-int MusicManager::increaseVolume(int percentage) {
-    int incr = percentage * audio_->getMaxVolume() / 100;
-    setVolume(getVolume() + incr);
-    return getVolume();
-}
-
-
-/*!
- * Decrease volume with the given percentage (0-100).
- * Cannot be lower than zero
- * @param percentage 
- * @return the new volume
- */
-int MusicManager::decreaseVolume(int percentage) {
-    int decr = percentage * audio_->getMaxVolume() / 100;
-    if (decr > getVolume()) {
-        setVolume(0);
-    } else {
-        setVolume(getVolume() - decr);
-    }
-    
-    return getVolume();
-}
-
-/*!
-* Turns the music on/off.
-* The method watches for the value of field volumeBeforeMute_ :
-*  - if it's value is -1 : then music volume is on. So the method
-*    saves the level into volumeBeforeMute_ and sets the volume to zero
-*  - else it means volume is mute so the methods restores the original
-*    volume level.
-*/
-void MusicManager::toggleMusic() {
-    if (isAudioInitialized()) {
-        if (volumeBeforeMute_ == -1) {
-            volumeBeforeMute_ = audio_->getMusicVolume();
-            LOG(Log::k_FLG_SND, "MusicManager", "toggleMusic", ("Turning music off (volume before was %d)", volumeBeforeMute_))
-            audio_->setMusicVolume(0);
-        } else {
-            LOG(Log::k_FLG_SND, "MusicManager", "toggleMusic", ("Turning music on (volume is %d)", volumeBeforeMute_))
-            audio_->setMusicVolume(volumeBeforeMute_);
-            volumeBeforeMute_ = -1;
-        }
-    }
-}
 }

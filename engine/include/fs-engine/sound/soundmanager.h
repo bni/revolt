@@ -58,20 +58,10 @@ public:
     //! Stops a channel or all channel if -1
     void stop(int channel = -1);
 
-    //! Sets the music volume to the given level
-    void setVolume(int volume);
-    //! Returns the current volume, or 0 when sound is disabled
-    int getVolume();
     //! Returns true when sound has been disabled from the command line
     bool isSoundDisabled() const { return disabled_; }
     //! Returns true when the audio device is available and the sound system can play
     bool canUseAudio() const;
-    //! Increase volume with the given percentage (0-100)
-    int increaseVolume(int percentage = 10);
-    //! Decrease volume with the given percentage (0-100)
-    int decreaseVolume(int percentage = 10);
-    //! Mute / unmute the music
-    void toggleSound();
 
 protected:
     Sound *soundFromInGame(size_t sample);
@@ -88,11 +78,6 @@ protected:
     std::vector<std::unique_ptr<Sound>> sounds_;
     //! Store the sounds used only for the intro
     std::vector<std::unique_ptr<Sound>> introSounds_;
-    /*!
-     * Saves the volume level before a mute so
-     * we can restore it after a unmute.
-     */
-    int volumeBeforeMute_;
     bool disabled_;
     Audio *audio_;
 };

@@ -31,8 +31,6 @@
 #include "fs-engine/menus/menumanager.h"
 #include "fs-engine/appcontext.h"
 #include "fs-engine/enginecommon.h"
-#include "fs-engine/sound/musicmanager.h"
-#include "fs-engine/sound/soundmanager.h"
 
 namespace fs_eng {
 
@@ -320,20 +318,6 @@ void Menu::keyEvent(FS_Key key)
         // Pressing Escape changes the current menu to its parent(like a back)
         if (key.keyCode == kKeyCode_Escape) {
             menu_manager_->gotoMenu(parentId_);
-        } else if (key.keyCode == kKeyCode_Plus) {
-            // Shift + '+' is for music, '+' is for sound
-            if (g_System.isKeyModStatePressed(KMD_SHIFT)) {
-                g_MusicMgr.increaseVolume();
-            } else {
-                g_SoundMgr.increaseVolume();
-            }
-        } else if (key.keyCode == kKeyCode_Minus) {
-            // Shift + '-' is for music, '-' is for sound
-            if (g_System.isKeyModStatePressed(KMD_SHIFT)) {
-                g_MusicMgr.decreaseVolume();
-            } else {
-                g_SoundMgr.decreaseVolume();
-            }
         }
     }
 }
