@@ -150,12 +150,10 @@ Sprite * Font::getSpriteForCodepoint(utf8::utfchar32_t codePoint) {
  * \param x int X Coordinate on screen
  * \param y int Y Coordinate on screen
  * \param text const std::string The text to display. Must be a UTF-8 encoded string
- * \param x2 bool Option to multiply the size of the font by 2
  * \return void
  *
  */
-void Font::drawText(int x, int y, const std::string& text, bool x2) {
-    int sc = x2 ? 2 : 1;
+void Font::drawText(int x, int y, const std::string& text) {
     int ox = x;
 
     std::string newText(text);
@@ -167,13 +165,13 @@ void Font::drawText(int x, int y, const std::string& text, bool x2) {
 
             if (codePoint == 0x0020) {
                 // If char is a space, only move the drawing origin to the left
-                x += defaultWidth_ * sc - sc;
+                x += defaultWidth_ - 1;
                 continue;
             }
             if (codePoint == 0x000A) {
                 // If char is a line feed, only move the drawing origin to the next line
                 x = ox;
-                y += textHeight() - sc;
+                y += textHeight() - 1;
                 continue;
             }
 
@@ -181,16 +179,16 @@ void Font::drawText(int x, int y, const std::string& text, bool x2) {
             if (sprite) {
                 int y_offset = 0;
                 if (codePoint == ':') {
-                    y_offset = sc;
+                    y_offset = 1;
                 } else if (codePoint == '.' || codePoint == ',') {
-                    y_offset = 4 * sc;
+                    y_offset = 4;
                 } else if (codePoint == '-') {
-                    y_offset = 2 * sc;
+                    y_offset = 2;
                 }
 
-                sprites_->drawSprite(sprite->id(), x, y + y_offset, false, x2);
+                sprites_->drawSprite(sprite->id(), x, y + y_offset, false);
 
-                x += sprite->width() * sc - sc;
+                x += sprite->width() - 1;
             }
         } catch (const utf8::invalid_utf8& exc) {
 
@@ -198,8 +196,7 @@ void Font::drawText(int x, int y, const std::string& text, bool x2) {
     } //end of while
 }
 
-int Font::textWidth(const std::string& text, bool x2) {
-    int sc = x2 ? 2 : 1;
+int Font::textWidth(const std::string& text) {
     int x = 0;
 
     std::string newText(text);
@@ -210,12 +207,12 @@ int Font::textWidth(const std::string& text, bool x2) {
             auto codePoint = utf8::next(b,e);
 
             if (codePoint == ' ') {
-                x += defaultWidth_ * sc - sc;
+                x += defaultWidth_ - 1;
                 continue;
             }
             Sprite *s = getSpriteForCodepoint(codePoint);
             if (s) {
-                x += s->width() * sc - sc;
+                x += s->width() - 1;
             }
         } catch (const utf8::invalid_utf8& exc) {
 
@@ -225,9 +222,8 @@ int Font::textWidth(const std::string& text, bool x2) {
     return x;
 }
 
-int Font::textHeight(bool x2) {
-    int sc = x2 ? 2 : 1;
-    return defaultHeight_ * sc;
+int Font::textHeight() {
+    return defaultHeight_;
 }
 
 /*!
@@ -289,11 +285,9 @@ Sprite *MenuFont::getSpriteForCodepoint(utf8::utfchar32_t codePoint, bool highli
  * \param y int Y Coordinate on screen
  * \param text const std::string The text to display. Must be a UTF-8 encoded string
  * \param highlighted bool True to display the highlighted font
- * \param x2 bool Option to multiply the size of the font by 2
  * \return void
  */
-void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted, bool x2) {
-    int sc = x2 ? 2 : 1;
+void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted) {
     int ox = x;
 
     std::string newText(text);
@@ -305,13 +299,13 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
 
             if (codePoint == 0x0020) {
                 // If char is a space, only move the drawing origin to the left
-                x += defaultWidth_ * sc - sc;
+                x += defaultWidth_ - 1;
                 continue;
             }
             if (codePoint == 0x000A) {
                 // If char is a line feed, only move the drawing origin to the next line
                 x = ox;
-                y += textHeight() - sc;
+                y += textHeight() - 1;
                 continue;
             }
 
@@ -319,17 +313,16 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
             if (sprite) {
                 int y_offset = 0;
                 if (codePoint == ':') {
-                    y_offset = sc;
+                    y_offset = 1;
                 } else if (codePoint == '.' || codePoint == ',' || codePoint == '-' || codePoint == '_')
-                    y_offset = defaultHeight_ *sc - sprite->height() * sc;
+                    y_offset = defaultHeight_ - sprite->height();
                 else if (codePoint == '/') {
-                    y_offset = defaultHeight_ *sc/2 - sprite->height() * sc / 2;
+                    y_offset = defaultHeight_ / 2 - sprite->height() / 2;
                 }
 
-                //sprite->draw(x, y + y_offset, 0, false, x2);
-                sprites_->drawSprite(sprite->id(), x, y + y_offset, false, x2);
+                sprites_->drawSprite(sprite->id(), x, y + y_offset, false);
 
-                x += sprite->width() * sc - sc;
+                x += sprite->width() - 1;
             }
         } catch (const utf8::invalid_utf8& exc) {
 
@@ -341,7 +334,7 @@ void MenuFont::drawText(int x, int y, const std::string& text, bool highlighted,
  * Greedily word-wraps the given UTF-8 text so that no rendered line is wider
  * than maxWidth pixels. Existing '\n' are preserved.
  */
-std::string MenuFont::wrapText(const std::string& text, int maxWidth, bool x2) {
+std::string MenuFont::wrapText(const std::string& text, int maxWidth) {
     // Greedy word wrap. Splitting only happens on ASCII space/newline, so
     // multi-byte UTF-8 sequences inside a word are never broken.
     std::string result;
@@ -352,7 +345,7 @@ std::string MenuFont::wrapText(const std::string& text, int maxWidth, bool x2) {
             return;
         }
         std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && textWidth(candidate, x2) > maxWidth) {
+        if (!line.empty() && textWidth(candidate) > maxWidth) {
             result += line;
             result += '\n';
             line = word;
@@ -380,8 +373,8 @@ std::string MenuFont::wrapText(const std::string& text, int maxWidth, bool x2) {
 }
 
 void MenuFont::drawTextWrapped(int x, int y, const std::string& text, int maxWidth,
-                               bool lighted, bool x2) {
-    drawText(x, y, wrapText(text, maxWidth, x2), lighted, x2);
+                               bool lighted) {
+    drawText(x, y, wrapText(text, maxWidth), lighted);
 }
 
 /*!

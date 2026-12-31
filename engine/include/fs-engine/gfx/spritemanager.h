@@ -79,8 +79,8 @@ public:
     //! Return the sprite at given index
     Sprite *sprite(int spriteNum);
 
-    //! Draw a sprite with given Id at given position on screen. Sprite can be flipped or stretched
-    bool drawSprite(int spriteNum, int x, int y, bool flipped = false, bool x2 = false);
+    //! Draw a sprite with given Id at given position on screen. Sprite can be flipped
+    bool drawSprite(int spriteNum, int x, int y, bool flipped = false);
 
     /*!
      * Draw a horizontal slice of a sprite: the rows [rowOffset, rowOffset +

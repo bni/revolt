@@ -63,7 +63,7 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
     infosButId_ = addOption(250, 59, 63, 5, "#BRIEF_INFO", FontManager::SIZE_2); // info button
     txtInfoId_ = addStatic(250, 70, 63, "0", FontManager::SIZE_2, true);
     // Enhancement
-    enhButId_ = addOption(250, 84, 63, 5, "#BRIEF_ENH", FontManager::SIZE_2);
+    enhButId_ = addOption(250, 85, 63, 5, "#BRIEF_ENH", FontManager::SIZE_2);
     txtEnhId_ = addStatic(250, 97, 63, "0", FontManager::SIZE_2, true);
 
     a_page_ = new std::string[kMaxLinePerPage];

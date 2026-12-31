@@ -1277,7 +1277,7 @@ void GameplayMenu::drawPausePanel() {
     fs_eng::MenuFont *font_used = getMenuFont(fs_eng::FontManager::SIZE_1);
     int txt_width = font_used->textWidth(str_paused);
     int txt_posx = g_System.getGameWidth() / 2 - txt_width / 2;
-    int txt_height = font_used->textHeight(false);
+    int txt_height = font_used->textHeight();
     int txt_posy = g_System.getGameHeight() / 2 - txt_height / 2;
 
     g_System.drawFillRect({txt_posx - 10, txt_posy - 5},

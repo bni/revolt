@@ -72,7 +72,7 @@ SelectMenu::SelectMenu(fs_eng::MenuManager * m):
 
     cancelButId_ = addOption(250, 135,  63, 11, "#MENU_CANCEL_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
-    reloadButId_ = addOption(250, 147,  63, 11, "#SELECT_RELOAD_BUT",
+    reloadButId_ = addOption(250, 148,  63, 11, "#SELECT_RELOAD_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);
     purchaseButId_ = addOption(250, 160,  63, 11, "#SELECT_BUY_BUT",
         FontManager::SIZE_2, kMenuIdNoMenu, false);

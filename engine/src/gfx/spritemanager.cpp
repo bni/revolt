@@ -275,14 +275,12 @@ Sprite *SpriteManager::sprite(int spriteNum)
  * @param x Position on the screen
  * @param y Position on the screen
  * @param flipped Do we flip the sprite before drawing it
- * @param x2 do we multiply the size by two before drawing it
  * @return True if drawing is ok
  */
-bool SpriteManager::drawSprite(int spriteNum, int x, int y, bool flipped, bool x2) {
+bool SpriteManager::drawSprite(int spriteNum, int x, int y, bool flipped) {
     Sprite *pSprite = sprite(spriteNum);
-    int ratio = x2 ? 2 : 1;
     if (pSprite) {
-        spritesetTexture_->renderExtended(pSprite->textureLocation(), {x, y}, pSprite->width(), pSprite->height(), ratio, flipped);
+        spritesetTexture_->renderExtended(pSprite->textureLocation(), {x, y}, pSprite->width(), pSprite->height(), 1, flipped);
     }
 
     return true;

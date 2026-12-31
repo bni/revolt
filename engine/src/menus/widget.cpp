@@ -188,9 +188,10 @@ Option::Option(Menu *peer, int x, int y, int width, int height, const char *text
     darkWidget_ = nullptr;
     lightWidget_ = nullptr;
 
-    // Position the button text in the middle of height
-    // add 1 pixel to height to compensate lost of division
-    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2 + 1);
+    // Position the button text in the middle of height. The menu screens are
+    // drawn at their native 1x scale, so no extra rounding pixel is needed
+    // here (the old 2x coordinate space used to add one).
+    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2);
 
     if (darkWidgetId != 0) {
         darkWidget_ = peer->menuSprites().sprite(darkWidgetId);
@@ -460,9 +461,10 @@ TextField::TextField(Menu *peer, int x, int y, int width, int height,
         : ActionWidget(peer, x, y, width, height, visible),
           text_(peer, x, y, width, "", pFont, false, visible, false) {
 
-    // Position the button text in the middle of height
-    // add 1 pixel to height to compensate lost of division
-    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2 + 1);
+    // Position the button text in the middle of height. The menu screens are
+    // drawn at their native 1x scale, so no extra rounding pixel is needed
+    // here (the old 2x coordinate space used to add one).
+    text_.setLocation(text_.getX(), y_ + height_ / 2 - text_.getHeight() / 2);
     isDisplayEmpty_ = displayEmpty;
     caretPosition_ = 0;
     caretScreenPos_.y = text_.getY() + text_.getFont()->textHeight();
