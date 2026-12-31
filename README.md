@@ -25,13 +25,6 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
 
 ## Controls
 
-### Main menu
- * F1: configure company.
- * F2: begin mission.
- * F3: load and save game.
- * F4: restart game.
- * F5: quit to DOS.
-
 ### World map
  * Left / Right : Move the mission selector on the map screen.
  * Up / Down : Increase / decrease the tax rate of the selected country by 1%.
