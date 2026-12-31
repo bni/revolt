@@ -546,13 +546,14 @@ public:
     void updateShootingTarget(const WorldPoint &aimedPt);
     /*!
      * @brief Re-aims the current shot at the given target's current position
-     * (body centre), applying the weapon accuracy. Used so an autonomous burst
-     * keeps tracking a moving target, as the original does.
+     * (body centre). Used so an autonomous burst keeps tracking a moving target,
+     * as the original does. The shot spread is rolled per projectile at fire
+     * time (`InstantImpactShot::diffuseImpact`), not here.
      * \param pTarget The target to aim at
      */
     void retargetShooting(PedInstance *pTarget);
-    //! Adjust aimed point with user accuracy and weapon max range
-    void adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
+    //! Clips the aimed point to the weapon's max range
+    void clipAimedPtToWeaponRange(Weapon *pWeaponClass, WorldPoint *pAimedLocW);
     /*!
      * @brief Gets the time before a ped can fire an ordered shot again.
      * An order to fire (the player's `func_2601f` 0x2601f or the CP's

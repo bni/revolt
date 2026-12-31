@@ -542,10 +542,12 @@ void CPManager::followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persu
             aim.z += pTarget->sizeZ() / 2;
             // Original CPShootPerson issues one `person_use_weapon` per CP turn;
             // the aim gate (`weapons_time_in_use[type]`) opens for that many game
-            // loops. Bound the automatic burst to it instead of emptying the
-            // whole magazine (the magazine is refilled every CP turn anyway).
+            // loops, minus one because `move_people` decrements `person[0x46]`
+            // before `move_weapons` runs (syndre.sx 0x344a2). Bound the automatic
+            // burst to it instead of emptying the whole magazine (the magazine
+            // is refilled every CP turn anyway).
             pPed->addActionShootAt(aim, kShotAutonomous,
-                pWeapon->getClass()->timeInUse());
+                pWeapon->getClass()->timeInUse() - 1);
         }
     } else if (!pPed->isCurrentActionOfType(Action::kActTypeFollow)
             && !pPed->isCurrentActionOfType(Action::kActTypeFollowToShoot)

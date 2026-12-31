@@ -103,10 +103,11 @@ void InstantImpactShot::inflictDamage(Mission *pMission) {
     for (int i = 0; i < nbImpacts; ++i) {
         WorldPoint impactPosW = dmg_.aimedLocW;
 
-        if (nbImpacts > 1) {
-            // When multiple impacts, they're spread
-            diffuseImpact(pMission, dmg_.originLocW, &impactPosW);
-        }
+        // Original move_weapons (0x3a970): every projectile offsets its heading
+        // by `random(dev) - dev/2`, one deviation per projectile. A
+        // single-projectile weapon therefore rolls one deviation per trigger
+        // (not one per burst) and a shotgun/minigun sprays one per pellet.
+        diffuseImpact(pMission, dmg_.originLocW, &impactPosW);
 
         // Verify if shot hit something or was blocked by a tile
         Mission::BlockerCriteria crits;

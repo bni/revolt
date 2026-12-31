@@ -490,9 +490,26 @@ uint8_t PedInstance::addActionShootAt(const WorldPoint &aimedLocW, ShotKind kind
         // adds precision to the shoot
         WorldPoint adjAimedLocW = aimedLocW;
         WeaponInstance *pWeapon = selectedWeapon();
-        adjustAimedPtWithRangeAndAccuracy(pWeapon->getClass(), &adjAimedLocW);
+        clipAimedPtToWeaponRange(pWeapon->getClass(), &adjAimedLocW);
 
         if (pWeapon->getClass()->isAutomatic()) {
+            // Original `person_use_weapon` (0x31ec0) opens the aim gate
+            // `person[0x46] = weapons_time_in_use[type]` and `move_weapons`
+            // (0x3a970) fires one trigger per tick while it is open. The state
+            // handler decides how often the gate is re-armed:
+            //  - GUARD_AREA (0x33120, agent, reaction delay 0) re-arms it every
+            //    tick, so the burst runs until the target is lost or the
+            //    magazine is empty;
+            //  - FOLLOW_AND_ATTACK (0x337b0, guard/police) arms it once and
+            //    then waits `person[0x2c] = 50 - get_person_adrenaline(50)`,
+            //    so the burst is bounded by the gate length. `move_people`
+            //    decrements `person[0x46]` before `move_weapons` runs
+            //    (syndre.sx 0x344a2), so a gate set to `weapons_time_in_use`
+            //    yields that many minus one triggers.
+            if (maxBurstShots == 0 && kind == kShotAutonomous
+                    && getAutonomousReactionDelay() > 0) {
+                maxBurstShots = pWeapon->getClass()->timeInUse() - 1;
+            }
             pUseWeaponAction_ = new AutomaticShootAction(adjAimedLocW, pWeapon, kind, maxBurstShots);
             res = ShootAction::kShootActionAutomaticShoot;
         } else {

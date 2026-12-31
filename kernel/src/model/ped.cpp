@@ -1099,7 +1099,7 @@ void PedInstance::retargetShooting(PedInstance *pTarget) {
     }
     WorldPoint targetLocW(pTarget->position());
     targetLocW.z += pTarget->sizeZ() >> 1;
-    adjustAimedPtWithRangeAndAccuracy(pWeapon->getClass(), &targetLocW);
+    clipAimedPtToWeaponRange(pWeapon->getClass(), &targetLocW);
     updateShootingTarget(targetLocW);
 }
 
@@ -2233,14 +2233,18 @@ int PedInstance::applySpeedModifier(int speed) {
 }
 
 /*!
- * Adds a little imprecision to the aimed point. Precision depends
- * on the weapon used, the ped's mods and IPA levels.
+ * Clips the aimed point to the weapon's range.
+ *
+ * The original does not roll the shot spread here: `move_weapons` (0x3a970)
+ * offsets each projectile's heading at fire time, one deviation per trigger
+ * (`InstantImpactShot::diffuseImpact`). Doing it at aim time would bake a
+ * single deviation into a whole automatic burst and (for the multi-projectile
+ * weapons) widen the pattern twice.
  * \param pWeaponClass The type of weapon used to shoot
- * \param aimedPt Where the player has clicked on the map. This point
- * will be updated to reflect the influence of precision.
+ * \param aimedPt Where the player has clicked on the map.
  */
-void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldPoint *pAimedLocW) {
-    // 1- Adjust Range
+void PedInstance::clipAimedPtToWeaponRange(Weapon *pWeaponClass, WorldPoint *pAimedLocW) {
+    // Adjust range
     WorldPoint originLocW(pos_);
     if (originLocW.z > (pMap_->maxTz() - 1) * 128)
         return;
@@ -2261,17 +2265,6 @@ void PedInstance::adjustAimedPtWithRangeAndAccuracy(Weapon *pWeaponClass, WorldP
         pAimedLocW->x = originLocW.x + (int)((pAimedLocW->x - originLocW.x) * dist_k);
         pAimedLocW->y = originLocW.y + (int)((pAimedLocW->y - originLocW.y) * dist_k);
         pAimedLocW->z = originLocW.z + (int)((pAimedLocW->z - originLocW.z) * dist_k);
-    }
-
-    // 2- Adjust Accuracy
-    // Multi-projectile weapons (shotgun, minigun) get their spread from
-    // InstantImpactShot::diffuseImpact(), one deviation per projectile.
-    // Applying the aim deviation again here would widen the pattern twice.
-    if (pWeaponClass->impactsPerAmmo() <= 1) {
-        // Original move_weapons (0x3a970): the heading is offset by the absolute
-        // deviation `15 - get_person_perception(p, 15)` in 0..255 angle units.
-        *pAimedLocW = computeHeadingDeviation(originLocW, *pAimedLocW,
-            getAccuracyDeviation());
     }
 }
 

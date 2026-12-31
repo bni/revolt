@@ -18,12 +18,14 @@
  *
  */
 #include <algorithm>
+#include <set>
 #include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "fs-kernel/ia/behaviour.h"
+#include "fs-kernel/model/ipastim.h"
 #include "fs-kernel/model/shot.h"
 #include "testcase.h"
 
@@ -285,7 +287,10 @@ TEST_CASE( "Enemy target choice", "[kernel][scenario][engagement]" ) {
         pGuard->setCurrentActionWithSource(fs_knl::Action::kActionDefault);
         scenario.giveWeapon(pGuard, fs_knl::Weapon::Uzi);
 
-        // The guard fires at once, one trigger per game loop (no aiming delay)
+        // The guard fires at once: person_use_weapon opens the aim gate for
+        // weapons_time_in_use[type] ticks (the burst), then the
+        // `50 - get_person_adrenlin(50)` FOLLOW_AND_ATTACK pause starts. The
+        // action is still "in use" during that pause.
         scenario.advance(320);
         REQUIRE( targetOf(pGuard) == pAgent );
         REQUIRE( pGuard->isUsingWeapon() );
@@ -674,6 +679,36 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         // delay as a guard, not the ordered-shot zero delay.
         requireTimeBetweenShots(advanceUntilShot(scenario, pPolice),
             pPolice->getAutonomousReactionDelay());
+    }
+
+    SECTION( "a police with an automatic weapon fires only the aim gate per engage") {
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        fs_knl::WeaponInstance *pUzi = scenario.giveWeapon(pPolice, fs_knl::Weapon::Uzi);
+        pPolice->setStartHealth(100000, true);
+        pPolice->behaviour().handleBehaviourEvent(
+            fs_knl::Behaviour::kBehvEvtWeaponOut, nullptr);
+        advanceUntilEngaged(scenario, pPolice, pAgent);
+        const int fullAmmo = pUzi->ammoRemaining();
+        // First trigger, then the gate keeps the automatic action alive for its
+        // remaining ticks before the FOLLOW_AND_ATTACK pause starts.
+        advanceUntilShot(scenario, pPolice);
+
+        // Original move_weapons (0x3a970): `person_use_weapon` (0x31ec0) opens
+        // `person[0x46] = weapons_time_in_use[type]` and the weapon fires one
+        // trigger per tick while it is open. fn_S_PERSON_FOLLOW_AND_ATTACK arms
+        // it only once per engage, so the burst is bounded by the gate, not the
+        // magazine (the open bug emptied all 50 rounds in a fraction of a
+        // second). `move_people` decrements the gate before `move_weapons` runs
+        // (syndre.sx 0x344a2), so the gate yields one trigger less than its
+        // initial value.
+        const int gate = pUzi->getClass()->timeInUse() - 1;
+        // Shorter than the 50-tick FOLLOW_AND_ATTACK pause, so a second burst
+        // cannot start inside the window: only the gate's worth of triggers fire.
+        scenario.advance(10 * MissionScenario::kTickDuration);
+        const int fired = fullAmmo - pUzi->ammoRemaining();
+        REQUIRE( fired == gate );
     }
 
     SECTION( "a police ignores CP-controlled enemy agents (only non-CP agents)") {
@@ -1842,4 +1877,35 @@ TEST_CASE( "explosion effects expire instead of spawning fireballs forever",
     // list would keep growing).
     scenario.advance(80 * MissionScenario::kTickDuration);
     REQUIRE( mission.numSfxObjects() == 0 );
+}
+
+/*!
+ * The Minigun handler (func_3add0, 0x3add0) fires five projectiles per trigger,
+ * each with its own `random(dev) - dev/2` heading offset. The port must roll a
+ * fresh deviation per projectile (`InstantImpactShot::diffuseImpact`), not once
+ * per burst, so the five impacts do not stack on one point.
+ */
+TEST_CASE( "a minigun spreads one deviation per projectile", "[kernel][scenario][engagement]" ) {
+    MissionScenario scenario;
+    PedInstance *pTarget = scenario.addPlayerAgent(20, 10);
+    pTarget->setStartHealth(100000, true);
+    PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    pShooter->setStartHealth(100000, true);
+    // A neutral Perception level gives the full deviation (15 - 0).
+    pShooter->initAllLevelsForIPAType(IPAStim::Perception, 128, 128, 128);
+    REQUIRE( pShooter->getAccuracyDeviation() == 15 );
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Minigun);
+
+    pShooter->addActionShootAt(fs_knl::WorldPoint(pTarget->position()),
+        fs_knl::kShotOrdered);
+    scenario.advance(MissionScenario::kTickDuration);
+
+    REQUIRE( scenario.mission().numSfxObjects() >= 5 );
+    std::set<std::pair<int, int>> impactPoints;
+    for (size_t i = 0; i < scenario.mission().numSfxObjects(); i++) {
+        const fs_knl::TilePoint &tp = scenario.mission().sfxObjects(i)->position();
+        impactPoints.insert({tp.tx * 256 + tp.ox, tp.ty * 256 + tp.oy});
+    }
+    // Five independent deviations cannot all land on one point.
+    REQUIRE( impactPoints.size() > 1 );
 }
