@@ -299,9 +299,15 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
                 fs_knl::Vehicle *v = mission_->vehicle(i);
                 // TrainHead cannot be selected to prevent player from putting agents in it
                 if (v->isAlive() && v->getType() != fs_knl::Vehicle::kVehicleTypeTrainHead) {
-                    Point2D topLeftPt = { 20, 10 + v->tileZ() * fs_eng::Tile::kTileHeight/3};
-                
-                    if (map_renderer_.isMouseHovering(point, *v, topLeftPt, {40, 32})) {
+                    // The pick box is the vehicle's current sprite frame
+                    // (per type and orientation, `Vehicle::refreshSize`),
+                    // centred on the object anchor and shifted up by its z.
+                    const int pickW = v->sizeX();
+                    const int pickH = v->sizeY();
+                    Point2D topLeftPt = { pickW / 2,
+                        pickH / 2 - 6 + v->tileZ() * fs_eng::Tile::kTileHeight / 3 };
+
+                    if (map_renderer_.isMouseHovering(point, *v, topLeftPt, {pickW, pickH})) {
                         target_ = v;
                         inrange = selection_.isTargetInRange(mission_, target_);
                         break;

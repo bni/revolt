@@ -1888,14 +1888,20 @@ int PedInstance::newStatePerson() {
         if (isPersuaded()) {
             next = 0x1e;  // PERSUADED
         } else if (dynamic_cast<WalkAction *>(currentAction_) != nullptr ||
+                   dynamic_cast<FollowAction *>(currentAction_) != nullptr ||
+                   dynamic_cast<EnterVehicleAction *>(currentAction_) != nullptr ||
                    dynamic_cast<DriveVehicleAction *>(currentAction_) != nullptr) {
-            // A map order (func_25c00/func_25c58) leaves the person in
-            // GOTO_POINT while its walk/drive action runs (fn_S_PERSON_GOTO_POINT
-            // follows the vehicle branch for a driver). Keeping that state is
-            // what makes a second click accepted by give_person_new_command
-            // (jpt_25910[0x02]) and replace the current order. Deriving WANDER
-            // (0x1d, rejected) from the walking animation appended the new
-            // destination instead, so the agent finished the first move first.
+            // A map order (func_25c00/func_25c58 walk/drive, func_25d74 walk to
+            // thing/vehicle, func_261c0 follow) leaves the person in an order
+            // state while its action runs (fn_S_PERSON_GOTO_POINT /
+            // fn_S_PERSON_GOTO_STRUCTURE; a driver uses the vehicle branch).
+            // Keeping that state is what makes a second click accepted by
+            // give_person_new_command (jpt_25910[0x02]/[0x04]) and replace the
+            // current order. Deriving WANDER (0x1d, rejected) from the walking
+            // animation appended the new destination instead, so the agent
+            // finished the first order first - and a follow/enter-vehicle order
+            // on a moving target never finished, leaving the agent
+            // uncontrollable.
             next = kPersonStateGotoPoint;
         } else if (walks_ || isState(kPedActionStateWalking)) {
             next = 0x1d;  // WANDER

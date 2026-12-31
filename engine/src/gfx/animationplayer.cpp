@@ -193,4 +193,9 @@ void AnimationPlayer::reset() {
 void AnimationPlayer::draw(const Point2D &screenPos, uint16_t animOffset) {
     g_AnimMgr.drawFrame(currentAnimation_.framesAnimation + animOffset, frame_, screenPos);
 }
+
+bool AnimationPlayer::frameSize(uint16_t animOffset, int &width, int &height) const {
+    return g_AnimMgr.frameSize(currentAnimation_.framesAnimation + animOffset,
+        frame_, width, height);
+}
 }

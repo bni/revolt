@@ -102,6 +102,19 @@ public:
     uint8_t lastFrame(uint16_t animId);
     int getFrameFromFrameIndx(uint16_t frameIndx);
 
+    /*!
+     * Return the pixel width and height of a frame within an animation.
+     * This is the original `frames[]` record size (the +0x2/+0x3 words the
+     * cursor picking in `func_1daa8` reads), which is per vehicle type and
+     * orientation because each direction is a different animation.
+     * @param animId The animation id
+     * @param frameId The frame id in the animation
+     * @param width Set to the frame width
+     * @param height Set to the frame height
+     * @return True if the frame was found
+     */
+    bool frameSize(uint16_t animId, int frameId, int &width, int &height);
+
 protected:
     //! Size for the texture for storing animation sprites
     static const size_t kAnimSpritesTextureWidth;

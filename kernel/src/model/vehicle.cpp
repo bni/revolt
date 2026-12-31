@@ -66,18 +66,38 @@ void Vehicle::draw(const Point2D &screenPos)
     // regular directions (e.g. the train head drew a flaming locomotive).
     // The burning/burnt states always use 4 directions (2 for the train), so
     // they must not reuse the regular 8-direction index.
-    const uint8_t dirCount =
-        (animationPlayer_->isCurrentAnimation(burningAnimation_) ||
-         animationPlayer_->isCurrentAnimation(burntAnimation_))
-            ? burningDirectionCount()
-            : directionCount_;
-    uint16_t offsetAnim = directionIndexForOrientation(direction(), dirCount);
-    animationPlayer_->draw(posWithOffs, offsetAnim);
+    refreshSize();
+    animationPlayer_->draw(posWithOffs, currentFrameOffset());
 }
 
 void Vehicle::doUpdateState(uint32_t elapsed) {
     if (health_ > 0) {
         doMove(elapsed);
+    }
+    // The direction (and, on fire, the animation) changed this tick: resize
+    // before the next spatial-grid rebuild.
+    refreshSize();
+}
+
+/*!
+ * The original `move_vehicles` (0x39890) vtable: the moving states use the
+ * vehicle's full direction count (8 for the cars/police/medics, 4 for the
+ * armoured, 2 for the train), every fire state uses 4 (2 for the train).
+ */
+uint16_t Vehicle::currentFrameOffset() {
+    const bool burning = animationPlayer_->isCurrentAnimation(burningAnimation_) ||
+                         animationPlayer_->isCurrentAnimation(burntAnimation_);
+    const uint8_t dirCount = burning ? burningDirectionCount() : directionCount_;
+    return directionIndexForOrientation(direction(), dirCount);
+}
+
+void Vehicle::refreshSize() {
+    int width = 0, height = 0;
+    if (animationPlayer_->frameSize(currentFrameOffset(), width, height)
+            && width > 0 && height > 0) {
+        // Original thing height: the aim path adds 0x80 (`jump_2e003`), i.e.
+        // half of the 0x100 z extent used by `sprite_colide`/`shotVolume`.
+        setSize(width, height, 0x100);
     }
 }
 

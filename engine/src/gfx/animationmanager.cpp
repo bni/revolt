@@ -213,6 +213,26 @@ uint8_t AnimationManager::lastFrame(uint16_t animId)
     return frameId;
 }
 
+bool AnimationManager::frameSize(uint16_t animId, int frameId, int &width, int &height)
+{
+    if (animId >= firstFramePerAnim_.size()) {
+        return false;
+    }
+
+    GameSpriteFrame *f = &frames_[firstFramePerAnim_[animId]];
+    while (frameId > 0) {
+        if (f->nextFrame >= frames_.size()) {
+            return false;
+        }
+        f = &frames_[f->nextFrame];
+        frameId--;
+    }
+
+    width = f->width;
+    height = f->height;
+    return true;
+}
+
 int AnimationManager::getFrameFromFrameIndx(uint16_t frameIndx)
 {
     int frameId = 0;

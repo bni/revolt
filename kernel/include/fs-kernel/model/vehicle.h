@@ -53,6 +53,12 @@ public:
     Vehicle(uint16_t anId, uint8_t aType, Map *pMap, int maxSpeed) :
         ShootableMovableMapObject(anId, pMap, kNatureVehicle, maxSpeed) {
         type_ = aType;
+        regularAnimation_ = 0;
+        burningAnimation_ = 0;
+        burntAnimation_ = 0;
+        // Fallback until refreshSize() reads the current frame: the original
+        // per-type half-extents (shot box `0x80`) and thing height `0x100`.
+        setSize(0x80, 0x80, 0x100);
     }
 
     virtual ~Vehicle() = default;
@@ -65,6 +71,17 @@ public:
     uint16_t burntAnimation() { return burntAnimation_; }
 
     void draw(const Point2D &screenPos) override;
+
+    /*!
+     * @brief Sizes the vehicle from its current animation frame.
+     *
+     * The original has no stored vehicle size: the picking box is the current
+     * sprite frame's width/height (`frames[animId].+0x2/+0x3`, read by the
+     * cursor scan `func_1daa8`), so it changes with the vehicle type **and**
+     * its orientation. The z extent is the original fixed thing height
+     * (`getAimedAt` / `jump_2e003` add `0x80`, half of `0x100`).
+     */
+    void refreshSize();
 
     //! Return type of vehicle
     uint8_t getType() { return type_; }
@@ -140,6 +157,9 @@ public:
 protected:
     void doUpdateState([[maybe_unused]] uint32_t elapsed) override;
     void handleAnimationEnded() override;
+
+    //! Per-direction frame offset of the currently played animation
+    uint16_t currentFrameOffset();
 
 
     /*! The passengers of the vehicle.*/

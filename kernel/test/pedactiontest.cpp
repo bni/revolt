@@ -196,6 +196,25 @@ TEST_CASE( "a map order keeps GOTO_POINT so a new move replaces it", "[kernel][p
     REQUIRE_FALSE( wanderer.givePersonNewCommand() );
 }
 
+TEST_CASE( "an enter-vehicle order keeps a replaceable state", "[kernel][ped]" ) {
+    fs_knl::PedInstance cut(1, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 128);
+    cut.resetHealth();
+
+    // The player click on a vehicle installs a walk-then-enter chain. Once the
+    // walk part is over the EnterVehicleAction is the current action; the ped
+    // is still carrying out a map order, so the state must accept a new command
+    // (original GOTO_STRUCTURE, person[0x19] = 4, is in jpt_25910).
+    cut.addMovementAction(new fs_knl::EnterVehicleAction(nullptr), false);
+
+    REQUIRE( cut.newStatePerson() == fs_knl::PedInstance::kPersonStateGotoPoint );
+    REQUIRE( cut.givePersonNewCommand() );
+
+    // A new move order must replace the chasing action, not append to it.
+    cut.addActionWalk(fs_knl::TilePoint(8, 9, 1), false);
+    REQUIRE( cut.currentAction() != nullptr );
+    REQUIRE( cut.currentAction()->next() == nullptr );
+}
+
 TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;

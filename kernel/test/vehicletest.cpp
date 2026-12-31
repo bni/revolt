@@ -535,3 +535,36 @@ TEST_CASE( "movement::vehicleWhichWay", "[kernel][movement]" ) {
     REQUIRE( fs_knl::movement::vehicleWhichWay(
                 &scenario.mission(), x, y, 128, x, 10 * 256, 0x00) == 0x00 );
 }
+
+/*!
+ * @brief OPEN-6: the vehicle size is derived from the current animation frame
+ * (the original cursor picking reads the frame width/height at
+ * `frames[animId].+0x2/+0x3`), so it follows the vehicle type and orientation
+ * instead of the FreeSynd hardcoded 256x256x192. The z extent is the original
+ * thing height 0x100 (the aim path adds 0x80).
+ */
+TEST_CASE( "a vehicle sizes itself from its current frame", "[kernel][vehicle]" ) {
+    MissionScenario scenario;
+    fs_knl::GenericCar *pCar = scenario.addCar(5, 5);
+
+    // Append a 64x48 frame and an animation pointing at it. The scenario's
+    // OneFrameAnimationManager already added 4096 animations, so the next
+    // animation id is 4096 (its frame is the one just appended).
+    fs_eng::GameSpriteFrameElement element;
+    g_AnimMgr.addFrameElement(element);
+    fs_eng::GameSpriteFrame frame;
+    frame.flags = 0x0100;
+    frame.width = 64;
+    frame.height = 48;
+    frame.nextFrame = 1;  // points to itself (index 1)
+    g_AnimMgr.addFrame(frame);
+    g_AnimMgr.addFramesAnimation(1);
+
+    pCar->setAnimations(4096);
+    pCar->playAnimation(pCar->regularAnimation());
+    pCar->refreshSize();
+
+    REQUIRE( pCar->sizeX() == 64 );
+    REQUIRE( pCar->sizeY() == 48 );
+    REQUIRE( pCar->sizeZ() == 0x100 );
+}

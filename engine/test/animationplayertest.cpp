@@ -117,6 +117,59 @@ void initAnimationPlayer(TestAnimationPlayer &animPlayer) {
     });
 }
 
+TEST_CASE( "Animation frame size", "[engine][animationplayer]" ) {
+    fs_eng::AnimationManager animMgr;
+
+    fs_eng::GameSpriteFrameElement element;
+    animMgr.addFrameElement(element);
+
+    fs_eng::GameSpriteFrame f0;
+    f0.flags = 0x0100;
+    f0.width = 40;
+    f0.height = 24;
+    f0.nextFrame = 1;
+    animMgr.addFrame(f0);
+
+    fs_eng::GameSpriteFrame f1;
+    f1.width = 64;
+    f1.height = 48;
+    f1.nextFrame = 0;
+    animMgr.addFrame(f1);
+
+    // Animation 0 -> frame 0 (40x24), animation 1 -> frame 1 (64x48)
+    animMgr.addFramesAnimation(0);
+    animMgr.addFramesAnimation(1);
+
+    SECTION( "frameSize returns the stored frame dimensions" ) {
+        int w = 0, h = 0;
+        REQUIRE( animMgr.frameSize(0, 0, w, h) );
+        REQUIRE( w == 40 );
+        REQUIRE( h == 24 );
+
+        REQUIRE( animMgr.frameSize(1, 0, w, h) );
+        REQUIRE( w == 64 );
+        REQUIRE( h == 48 );
+
+        REQUIRE_FALSE( animMgr.frameSize(99, 0, w, h) );
+    }
+
+    SECTION( "AnimationPlayer::frameSize applies the animation offset" ) {
+        fs_eng::AnimationPlayer player;
+        player.addAnimation(0);
+        player.play(0);
+
+        int w = 0, h = 0;
+        REQUIRE( player.frameSize(0, w, h) );
+        REQUIRE( w == 40 );
+        REQUIRE( h == 24 );
+
+        // Offset 1 selects the next animation in the same block (64x48)
+        REQUIRE( player.frameSize(1, w, h) );
+        REQUIRE( w == 64 );
+        REQUIRE( h == 48 );
+    }
+}
+
 TEST_CASE( "AnimationPlayer", "[engine][animationplayer]" ) {
     SECTION( "Should play animation") {
         TestAnimationPlayer cut;

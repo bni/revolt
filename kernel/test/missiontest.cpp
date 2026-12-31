@@ -524,6 +524,76 @@ TEST_CASE( "Mission end event is latched", "[kernel][mission][end]" ) {
 }
 
 /*!
+ * @brief A click on a car walks to it and boards (func_25d74 -> state 4
+ * GOTO_STRUCTURE -> state 6 MOVE_INTO_VEHICLE). While the agent is still on
+ * its way, `give_person_new_command` must accept the next order so the player
+ * can retarget it; a vehicle that cannot be boarded must not leave the agent
+ * stuck chasing it.
+ */
+TEST_CASE( "an agent ordered into a car stays controllable", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::PedInstance *agent = scenario.addPlayerAgent(10, 10);
+    // A ped that has wandered carries `person[0xb]` bit 4, which used to force
+    // WANDER (0x1d, rejected) while it chased the car.
+    agent->setWalks(true);
+    fs_knl::GenericCar *pCar = scenario.addCar(11, 10);
+    // One z-level above the agent: the walk arrives but the boarding distance
+    // (|dz| <= 0x80) fails, so EnterVehicleAction keeps retrying.
+    pCar->setPosition(fs_knl::TilePoint(11, 10, MissionScenario::kWalkLevel + 2));
+
+    fs_knl::PlayerCommand cmd;
+    cmd.type = fs_knl::kCPActGotoThing;
+    cmd.pTarget = pCar;
+    mission.queuePlayerCommand(cmd, { agent });
+    scenario.advance(10 * MissionScenario::kTickDuration);
+
+    // While the agent walks to / chases the car it must still accept orders.
+    REQUIRE( agent->givePersonNewCommand() );
+
+    // A new move order must replace the chase, not append to it.
+    fs_knl::PlayerCommand move;
+    move.type = fs_knl::kCPActGotoPoint;
+    move.tile = fs_knl::TilePoint(20, 20, MissionScenario::kWalkLevel);
+    mission.queuePlayerCommand(move, { agent });
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( agent->currentAction() != nullptr );
+    REQUIRE( agent->currentAction()->next() == nullptr );
+}
+
+/*!
+ * @brief A left-click on a pedestrian asks the agents to follow it. The port
+ * installs a FollowAction; while it runs the ped must stay in a state that
+ * accepts a new order (the original follow handler func_261c0 sets state 5
+ * GOTO_STRUCTURE, accepted by jpt_25910), otherwise every later click is
+ * appended and the agent keeps chasing the target.
+ */
+TEST_CASE( "an agent following a pedestrian stays controllable", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    fs_knl::Mission &mission = scenario.mission();
+    fs_knl::PedInstance *agent = scenario.addPlayerAgent(10, 10);
+    fs_knl::PedInstance *pTarget = scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 20, 10);
+
+    fs_knl::PlayerCommand cmd;
+    cmd.type = fs_knl::kCPActFollowPerson;
+    cmd.pTarget = pTarget;
+    mission.queuePlayerCommand(cmd, { agent });
+    scenario.advance(3 * MissionScenario::kTickDuration);
+
+    REQUIRE( agent->isCurrentActionOfType(fs_knl::Action::kActTypeFollow) );
+    REQUIRE( agent->givePersonNewCommand() );
+
+    // A new move order must replace the follow, not append to it.
+    fs_knl::PlayerCommand move;
+    move.type = fs_knl::kCPActGotoPoint;
+    move.tile = fs_knl::TilePoint(30, 30, MissionScenario::kWalkLevel);
+    mission.queuePlayerCommand(move, { agent });
+    scenario.advance(MissionScenario::kTickDuration);
+    REQUIRE( agent->currentAction() != nullptr );
+    REQUIRE( agent->currentAction()->next() == nullptr );
+}
+
+/*!
  * @brief The original `level_complete` (0x10510) / `level_failed` (0x104c0)
  * only latch `byte_60AFC`; the main loop (0x101e0) keeps calling `single_play`
  * and `move_it` until SPACE is pressed in `check_end_level` (which then clears

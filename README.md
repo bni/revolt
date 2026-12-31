@@ -149,6 +149,7 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
+* Replace sound_volume with separate sfx_volume and music_volume, independent 0-100% range.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 
@@ -165,5 +166,5 @@ cmake --build build --target all -j 6
 * WASD for agent walking instead of panning?
 * Make the map/scanner click to expand, to view a much larger chunk of the map.
 * Excessive burning effects feature. Much longer burn time and larger fires than the original, on for example cars.
-* Right mouse button pan if no object hovered over. Click detection to prevent accidental pan.
 * Mod support. In addition to DATADISK (American Revolt) there could exist additional folders with custom made maps, missions, campaign, etc.
+* Investigate palettes. Could a "night mode" be implemented?

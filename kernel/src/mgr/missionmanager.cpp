@@ -590,9 +590,9 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
     if (pVehicle) {
         int z = fs_utl::READ_LE_UINT16(gamdata.mapposz) >> 7;
 
-        // TODO: the size should be adjusted on orientation/direction change
-        // and it should be different per vehicle type
-        pVehicle->setSize(256, 256, 192);
+        // The original has no stored vehicle size: the port derives it from
+        // the current animation frame (per type and orientation) in
+        // `Vehicle::refreshSize`, called once the animation is played below.
 
         int oz = gamdata.mapposz[0] & 0x7F;
         pVehicle->setPosition(gamdata.mapposx[1], gamdata.mapposy[1],
@@ -610,6 +610,7 @@ Vehicle * MissionManager::createVehicleInstance(const LevelData::Cars &gamdata, 
         pVehicle->setAnimations(cur_anim, directionCount);
         pVehicle->playAnimation(playBurnAnimation ? 
                                     pVehicle->burntAnimation() : pVehicle->regularAnimation());
+        pVehicle->refreshSize();
     }
 
     return pVehicle;

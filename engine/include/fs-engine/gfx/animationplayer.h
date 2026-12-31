@@ -108,6 +108,17 @@ public:
     //! Return the base animation id currently loaded
     uint16_t currentAnimationBase() const { return currentAnimation_.framesAnimation; }
 
+    /*!
+     * Return the pixel size of the currently displayed frame, using the given
+     * animation offset (the per-direction frame offset the caller passes to
+     * draw()). Used by Vehicle to size itself per type and orientation.
+     * @param animOffset The animation offset used for drawing
+     * @param width Set to the frame width
+     * @param height Set to the frame height
+     * @return True if a frame size could be resolved
+     */
+    bool frameSize(uint16_t animOffset, int &width, int &height) const;
+
     // Draw the current animation at given position
     void draw(const Point2D &screenPos, uint16_t animOffset);
 
