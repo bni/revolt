@@ -173,3 +173,4 @@ cmake --build build --target all -j 6
 * Make the map/scanner click to expand, to view a much larger chunk of the map.
 * Excessive burning effects feature. Much longer burn time and larger fires than the original, on for example cars.
 * Right mouse button pan if no object hovered over. Click detection to prevent accidental pan.
+* Mod support. In addition to DATADISK (American Revolt) there could exist additional folders with custom made maps, missions, campaign, etc.
