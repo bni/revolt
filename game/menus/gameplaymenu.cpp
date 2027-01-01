@@ -86,6 +86,7 @@ mm_renderer_(Point2D{0, 0}), warningTimer_(20000)
     pendingMapClick_.active = false;
     canPlayPoliceWarnSound_ = true;
     lastSelectionTick_ = 0;
+    resetPendingWeapons();
 }
 
 /*!
@@ -364,9 +365,6 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
 
 bool GameplayMenu::handleTick(uint32_t elapsed)
 {
-    if (paused_)
-        return true;
-
     tick_count_ += elapsed;
 
     if (!canPlayPoliceWarnSound_ && warningTimer_.update(elapsed)) {
@@ -424,6 +422,23 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
                 }
             }
         }
+    }
+
+    // Active pause: the mission simulation is frozen (agents, bullets, cars
+    // and effects stop), but the NC world clock keeps running on the
+    // strategic-menu budget (0xfc0, 168 frames/hour) so research and the
+    // economy advance while the player plans. Panning and the HUD stay live.
+    if (activePause_) {
+        if (mission_->isRunning()) {
+            g_gameCtrl.updateTime(elapsed, true);
+        }
+        // Only the leader's marker keeps animating, so it still blinks.
+        animateLeaderMarker(elapsed);
+        // The minimap is not ticked: its radar sweep, blinking circles and
+        // follow-scrolling stay frozen.
+        updateCursorFromTarget(mousePos);
+        updateMissionHint(elapsed);
+        return true;
     }
 
     // Fixed-timestep simulation. The mission is advanced in constant
@@ -494,8 +509,8 @@ void GameplayMenu::handleRender() {
         drawAgentNames();
     }
 
-    if (paused_) {
-        drawPausePanel();
+    if (activePause_) {
+        drawActivePauseBanner();
     }
 
     // The NC clock is drawn on top of any layout (unless disabled with Home).
@@ -560,7 +575,9 @@ void GameplayMenu::handleLeave()
     pan_vel_y_ = 0.0f;
     isPanning_ = false;
     tabHeld_ = false;
-    paused_ = false;
+    activePause_ = false;
+    clearPendingOrders();
+    resetPendingWeapons();
     ipa_chng_.ipa_chng = -1;
     pendingMapClick_.active = false;
 }
@@ -659,9 +676,6 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
 
 bool GameplayMenu::handleMouseDown(Point2D point, int button)
 {
-    if (paused_)
-        return true;
-
     if (isPointerOverHud(point)) {
         // Is control button pressed
         bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
@@ -795,7 +809,7 @@ void GameplayMenu::adjustSelectionIPA(int delta) {
  * @return True if the event was consumed
  */
 bool GameplayMenu::handleMouseWheel([[maybe_unused]] Point2D point, float scrollY) {
-    if (paused_ || isPanning_ || scrollY == 0.0f) {
+    if (isPanning_ || scrollY == 0.0f) {
         return false;
     }
 
@@ -914,6 +928,12 @@ void GameplayMenu::handleMouseDownOnMap(Point2D point, int button) {
         return;
     }
 
+    // While active-paused a map click plans an order instead of issuing it.
+    if (activePause_) {
+        queuePendingOrder(point, button);
+        return;
+    }
+
     if (pendingMapClick_.active) {
         if (pendingMapClick_.button != button) {
             pendingMapClick_.active = false;
@@ -957,8 +977,12 @@ void GameplayMenu::handleClickOnMinimap(Point2D point) {
     pt.tz = selection_.leader()->tileZ();
     if (mission_->getWalkableClosestByZ(pt))
     {
-        // Destination is walkable so go
-        selection_.moveTo(pt);
+        // Destination is walkable so go (or plan the order while paused)
+        if (activePause_) {
+            queueMoveOrder(pt);
+        } else {
+            selection_.moveTo(pt);
+        }
      }
 }
 
@@ -1052,16 +1076,12 @@ void GameplayMenu::handleKeyUp(const fs_eng::FS_Key key) {
 bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     bool consumed = true;
 
-    // Pause/unpause game
+    // Active pause (P): freezes the mission simulation while the NC world
+    // clock and the strategic subsystems keep running. Selections and planned
+    // walk/shoot/pickup orders stay available. Once the objective is reached
+    // SPACE ends the mission instead, so P is the only key that can pause then.
     if (key.keyCode == fs_eng::kKeyCode_P) {
-        paused_ = !paused_;
-        if (paused_) {
-            pendingMapClick_.active = false;
-            stopShootingEvent();
-            g_MusicMgr.pause();
-        } else {
-            g_MusicMgr.resume();
-        }
+        toggleActivePause();
         return true;
     }
 
@@ -1099,13 +1119,12 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         toggleGameTime();
         return true;
     }
-    if (paused_)
-        return true;
 
     bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
 
-    // SPACE is pressed when the mission failed or succeeded to return
-    // to debrief menu
+    // SPACE ends the mission once it succeeded or failed; otherwise it toggles
+    // active pause. Ending the mission always takes priority, so to pause after
+    // the objective is reached the player must use P.
     if (key.keyCode == fs_eng::kKeyCode_Space) {
         if (mission_->completed() || mission_->failed()) {
             if (mission_->completed()) {
@@ -1115,9 +1134,10 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
             else if (mission_->failed()) {
                 menu_manager_->gotoMenu(fs_game_menus::kMenuIdFliFailedMission);
             }
-
-            return true;
+        } else {
+            toggleActivePause();
         }
+        return true;
     } else if (key.keyCode == fs_eng::kKeyCode_Escape) {
         if (mission_->isRunning()) {
             // Abort mission
@@ -1320,19 +1340,219 @@ void GameplayMenu::drawMissionHint() {
     panelFont->drawText(x, bannerTop, hint_, aColor);
 }
 
-void GameplayMenu::drawPausePanel() {
-    std::string str_paused = getMessage("GAME_PAUSED");
-    fs_eng::MenuFont *font_used = getMenuFont(fs_eng::FontManager::SIZE_1);
-    int txt_width = font_used->textWidth(str_paused);
+/*!
+ * Draws the "ACTIVE PAUSE" banner horizontally centred at the top of the
+ * screen. No background fill and no outline: it uses the agent-name orange in
+ * the large GameFont used by the old pause panel.
+ */
+void GameplayMenu::drawActivePauseBanner() {
+    std::string text = getMessage("GAME_ACTIVE_PAUSED");
+    fs_eng::GameFont *font_used = gameFont();
+    int txt_width = font_used->textWidth(text);
+    constexpr int kTopMargin = 6;
     int txt_posx = g_System.getGameWidth() / 2 - txt_width / 2;
-    int txt_height = font_used->textHeight();
-    int txt_posy = g_System.getGameHeight() / 2 - txt_height / 2;
+    int txt_posy = kTopMargin;
 
-    g_System.drawFillRect({txt_posx - 10, txt_posy - 5},
-        txt_width + 20, txt_height + 10, menu_manager_->kMenuColorBlack);
-    fs_eng::FSColor aColor;
-    menu_manager_->getColorFromMenuPalette(11, aColor);
-    gameFont()->drawText(txt_posx, txt_posy, str_paused, aColor);
+    const fs_eng::FSColor ink {255, 60, 8, 255};        // orange ink
+    font_used->drawText(txt_posx, txt_posy, text, ink);
+}
+
+/*!
+ * Toggles active pause. On resume the orders planned while paused are replayed
+ * into the mission command queue, then cleared.
+ */
+void GameplayMenu::toggleActivePause() {
+    activePause_ = !activePause_;
+    // Never carry time spent paused into the fixed simulation accumulator.
+    sim_elapsed_ = 0;
+    resetPendingWeapons();
+
+    if (activePause_) {
+        // A click held for Panic Mode and an in-progress shot belong to the
+        // running simulation; cancel both when freezing.
+        pendingMapClick_.active = false;
+        stopShootingEvent();
+    } else {
+        executePendingOrders();
+    }
+}
+
+/*!
+ * Advances only the leader's blinking marker. Every other animation (peds,
+ * effects, vehicles) stays frozen with the simulation.
+ */
+void GameplayMenu::animateLeaderMarker(uint32_t elapsed) {
+    const size_t markerIndex = 4 + selection_.getLeaderSlot();
+    if (markerIndex >= mission_->numSfxObjects()) {
+        return;
+    }
+    fs_knl::SFXObject *pMarker = mission_->sfxObjects(markerIndex);
+    if (pMarker != nullptr) {
+        pMarker->animate(elapsed);
+    }
+}
+
+/*!
+ * Assigns a move order to every selected agent.
+ */
+void GameplayMenu::queueMoveOrder(const fs_knl::TilePoint &dest) {
+    for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+        if (!selection_.isAgentSelected(slot)) {
+            continue;
+        }
+        PendingOrder &order = pendingOrders_[slot];
+        order.type = PendingOrderType::kMove;
+        order.tile = dest;
+        order.pTarget = nullptr;
+    }
+}
+
+/*!
+ * Plans an order from a map click while active paused. The order replaces any
+ * previously planned one for the targeted agents (one order per agent).
+ */
+void GameplayMenu::queuePendingOrder(Point2D point, int button) {
+    fs_knl::TilePoint mapPt = map_renderer_.getTilePointFromMouse(point);
+
+    if (button == kMouseRightButton) {
+        // Shoot order: aim at the object under the cursor or at the ground.
+        if (!getAimedAt(mapPt, target_)) {
+            return;
+        }
+        fs_knl::WorldPoint aimed(mapPt);
+        for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+            if (!selection_.isAgentSelected(slot)) {
+                continue;
+            }
+            PendingOrder &order = pendingOrders_[slot];
+            order.type = PendingOrderType::kShoot;
+            order.tile = mapPt;
+            order.point = aimed;
+            order.pTarget = nullptr;
+        }
+        return;
+    }
+
+    // Left click on a weapon: the earliest selected agent with room picks it up
+    // (matches SquadSelection::pickupWeapon).
+    if (target_ != nullptr && target_->nature() == fs_knl::MapObject::kNatureWeapon) {
+        for (size_t slot = 0; slot < fs_knl::Squad::kMaxSlot; ++slot) {
+            if (!selection_.isAgentSelected(slot)) {
+                continue;
+            }
+            fs_knl::PedInstance *pAgent = mission_->getSquad()->member(slot);
+            if (pAgent != nullptr && pAgent->isAlive() &&
+                pAgent->numWeapons() < fs_knl::WeaponHolder::kMaxHoldedWeapons) {
+                PendingOrder &order = pendingOrders_[slot];
+                order.type = PendingOrderType::kPickup;
+                order.tile = target_->position();
+                order.pTarget = target_;
+                break;
+            }
+        }
+        return;
+    }
+
+    // Left click elsewhere: walk to the clicked object or to the ground point.
+    fs_knl::TilePoint dest = target_ != nullptr ? target_->position() : mapPt;
+    if (target_ == nullptr && !mission_->clickTileFromBase(dest)) {
+        return;
+    }
+    queueMoveOrder(dest);
+}
+
+/*!
+ * Replays the orders planned during active pause into the mission command
+ * queue. Agents sharing the exact same order are grouped so a multi-agent move
+ * keeps the original formation behaviour.
+ */
+void GameplayMenu::executePendingOrders() {
+    auto sameOrderTarget = [](const PendingOrder &a, const PendingOrder &b) {
+        switch (a.type) {
+            case PendingOrderType::kMove:
+                return a.tile.tx == b.tile.tx && a.tile.ty == b.tile.ty &&
+                       a.tile.tz == b.tile.tz && a.tile.ox == b.tile.ox &&
+                       a.tile.oy == b.tile.oy;
+            case PendingOrderType::kShoot:
+                return a.point.x == b.point.x && a.point.y == b.point.y &&
+                       a.point.z == b.point.z;
+            case PendingOrderType::kPickup:
+                return a.pTarget == b.pTarget;
+            default:
+                return false;
+        }
+    };
+
+    bool used[fs_knl::Squad::kMaxSlot] = {false};
+
+    for (size_t i = 0; i < fs_knl::Squad::kMaxSlot; ++i) {
+        PendingOrder &order = pendingOrders_[i];
+        if (used[i] || order.type == PendingOrderType::kNone) {
+            continue;
+        }
+        fs_knl::PedInstance *pAgent = mission_->getSquad()->member(i);
+        if (pAgent == nullptr || !pAgent->isAlive()) {
+            order.type = PendingOrderType::kNone;
+            continue;
+        }
+
+        std::vector<fs_knl::PedInstance *> agents = { pAgent };
+        for (size_t j = i + 1; j < fs_knl::Squad::kMaxSlot; ++j) {
+            if (used[j] || pendingOrders_[j].type != order.type ||
+                !sameOrderTarget(order, pendingOrders_[j])) {
+                continue;
+            }
+            fs_knl::PedInstance *pOther = mission_->getSquad()->member(j);
+            if (pOther != nullptr && pOther->isAlive()) {
+                agents.push_back(pOther);
+                used[j] = true;
+            }
+        }
+        used[i] = true;
+
+        fs_knl::PlayerCommand cmd;
+        switch (order.type) {
+            case PendingOrderType::kMove:
+                cmd.type = agents.size() > 1 ? fs_knl::kCPActGroupGotoPoint
+                                             : fs_knl::kCPActGotoPoint;
+                cmd.tile = order.tile;
+                break;
+            case PendingOrderType::kShoot:
+                cmd.type = agents.size() > 1 ? fs_knl::kCPActGroupUseWeapon
+                                             : fs_knl::kCPActUseWeapon;
+                cmd.point = order.point;
+                break;
+            case PendingOrderType::kPickup:
+                cmd.type = fs_knl::kCPActUseThing;
+                cmd.pTarget = order.pTarget;
+                break;
+            default:
+                break;
+        }
+        mission_->queuePlayerCommand(cmd, agents);
+        order.type = PendingOrderType::kNone;
+    }
+    clearPendingOrders();
+}
+
+/*!
+ * Clears every planned order.
+ */
+void GameplayMenu::clearPendingOrders() {
+    for (PendingOrder &order : pendingOrders_) {
+        order.type = PendingOrderType::kNone;
+        order.pTarget = nullptr;
+    }
+}
+
+/*!
+ * Resets every slot's pending inventory highlight to "use the leader's real
+ * selected weapon". Called when active pause starts, ends, or the menu closes.
+ */
+void GameplayMenu::resetPendingWeapons() {
+    for (int8_t &value : pendingWeapon_) {
+        value = -2;
+    }
 }
 
 void GameplayMenu::drawWeaponSelectors() {
@@ -1354,6 +1574,7 @@ void GameplayMenu::drawWeaponSelectors() {
 
     if (p) {
         bool draw_pw = true;
+        const size_t leaderSlot = selection_.getLeaderSlot();
         for (uint8_t j = 0; j < 2; j++) {
             for (uint8_t i = 0; i < 4; i++) {
                 fs_knl::WeaponInstance *wi = nullptr;
@@ -1370,7 +1591,16 @@ void GameplayMenu::drawWeaponSelectors() {
                 if (i + j * 4u < p->numWeapons()) {
                     wi = p->weapon(i + j * 4u);
                     s = wi->getClass()->selector();
-                    if (p->selectedWeapon() && p->selectedWeapon() == wi)
+                    // While active-paused the inventory highlight comes from the
+                    // planned weapon selection, so the click is marked at once
+                    // even though the order only runs when the pause ends.
+                    bool wiSelected;
+                    if (activePause_ && pendingWeapon_[leaderSlot] != -2) {
+                        wiSelected = (pendingWeapon_[leaderSlot] == static_cast<int8_t>(i + j * 4u));
+                    } else {
+                        wiSelected = (p->selectedWeapon() && p->selectedWeapon() == wi);
+                    }
+                    if (wiSelected)
                         s += 40;
                 } else if (draw_pw) {
                     if (target_ && target_->nature() == fs_knl::MapObject::kNatureWeapon
@@ -1603,15 +1833,32 @@ void GameplayMenu::updateSelectAll() {
  */
 void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex) {
     fs_knl::PedInstance *pLeader = selection_.leader();
+    const size_t leaderSlot = selection_.getLeaderSlot();
 
     if (selectorIndex < pLeader->numWeapons()) {
         fs_knl::WeaponInstance *wi = pLeader->weapon(selectorIndex);
-        if (pLeader->selectedWeapon() == wi) {
+        // While active-paused the simulation is frozen, so the leader's real
+        // selected weapon cannot change yet: toggle against the pending
+        // highlight we show in the inventory instead.
+        bool currentlySelected;
+        if (activePause_ && pendingWeapon_[leaderSlot] != -2) {
+            currentlySelected = (pendingWeapon_[leaderSlot] == static_cast<int8_t>(selectorIndex));
+        } else {
+            currentlySelected = (pLeader->selectedWeapon() == wi);
+        }
+
+        if (currentlySelected) {
             // Player clicked on an already selected weapon -> put it away for
             // the whole selection (original 0x0B/0x2B, func_262e0/func_26315).
             selection_.deselectWeapon();
+            if (activePause_) {
+                pendingWeapon_[leaderSlot] = -1;
+            }
         } else {
             selection_.selectWeaponFromLeader(selectorIndex);
+            if (activePause_) {
+                pendingWeapon_[leaderSlot] = static_cast<int8_t>(selectorIndex);
+            }
         }
     }
     g_SoundMgr.play(fs_eng::SPEECH_SELECTED);

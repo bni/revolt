@@ -50,7 +50,6 @@ Menu::Menu(MenuManager * menuManager, int id, int parentId, bool needsBackground
     focusedWgId_ = -1;
     pCaptureInput_ = nullptr;
     isCachable_ = true;
-    paused_ = false;
     cursorOnShow_ = kNoCursor;
 }
 

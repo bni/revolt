@@ -238,8 +238,6 @@ protected:
     TextField *pCaptureInput_;
     /*! Tells if the menu is kept in cache even after leaving it or destroy it.*/
     bool isCachable_;
-    /*! Used only in gameplay menu, pauses game*/
-    bool paused_;
     //! What type of cursor to show at first
     CursorType cursorOnShow_;
 

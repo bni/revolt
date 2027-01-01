@@ -73,6 +73,16 @@ protected:
     void handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMapObject *pTarget, int button);
     //! Handles a mouse button pressed on the map, detecting Panic Mode
     void handleMouseDownOnMap(Point2D point, int button);
+    //! Stores a planned order for the selected agents while active-paused
+    void queuePendingOrder(Point2D point, int button);
+    //! Assigns a move order to every selected agent.
+    void queueMoveOrder(const fs_knl::TilePoint &dest);
+    //! Replays the orders planned during active pause into the mission queue.
+    void executePendingOrders();
+    //! Clears all planned orders.
+    void clearPendingOrders();
+    //! Resets the pending inventory highlight of every slot.
+    void resetPendingWeapons();
     //! Executes the pending map click if any
     void flushPendingMapClick();
     //! Handles the user's click on the minimap
@@ -118,7 +128,8 @@ protected:
     void drawSelectAllButton();
     void drawMissionHint();
     void drawWeaponSelectors();
-    void drawPausePanel();
+    //! Draws the "ACTIVE PAUSE" banner centred at the top of the screen.
+    void drawActivePauseBanner();
     //! Draws the NC date/time (day, year, hour) in the top-right corner,
     //! using the intro font and colours.
     void drawGameClock();
@@ -137,6 +148,12 @@ protected:
     void applyHudLayout();
     //! Rebuilds the active HUD layout for the current game size (no viewport change).
     void rebuildHudLayout();
+    //! Toggles active pause: the mission freezes while the NC world clock and
+    //! the strategic subsystems keep running. Bound to P, and to SPACE while
+    //! the mission is still running (SPACE ends the mission once it is over).
+    void toggleActivePause();
+    //! Advances the leader's blinking marker while the simulation is frozen.
+    void animateLeaderMarker(uint32_t elapsed);
     //! Advances to the next HUD layout (bound to Backspace).
     void cycleHudLayout();
     //! Toggles the agent names shown above the cards in the modern HUD
@@ -145,6 +162,26 @@ protected:
     //! Toggles the NC date/time clock in the top-right corner (bound to
     //! Home). The choice is persisted to user.conf.
     void toggleGameTime();
+    //! Type of a planned order queued while active-paused.
+    enum class PendingOrderType : uint8_t {
+        kNone = 0,
+        kMove,
+        kShoot,
+        kPickup
+    };
+
+    //! A single planned order for one squad slot. Only one is kept per agent, so
+    //! issuing a new order replaces the previous one (the "ONE command" rule).
+    struct PendingOrder {
+        PendingOrderType type = PendingOrderType::kNone;
+        //! Destination tile (kMove), aim tile (kShoot) or target tile (kPickup).
+        fs_knl::TilePoint tile;
+        //! Aim point of a kShoot order.
+        fs_knl::WorldPoint point;
+        //! Weapon to pick up for a kPickup order.
+        fs_knl::ShootableMapObject *pTarget = nullptr;
+    };
+
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
     //! Selects/deselects all agents
@@ -197,6 +234,17 @@ protected:
     fs_utl::BoolTimer hintSpaceTimer_;
 
     fs_knl::Mission *mission_;
+
+    /*! True while the mission simulation is frozen (active pause). The NC world
+     *  clock keeps advancing on the strategic-menu budget instead. */
+    bool activePause_ = false;
+    /*! Orders planned during active pause, one per squad slot. Replayed when
+     *  active pause ends, then cleared. */
+    PendingOrder pendingOrders_[fs_knl::Squad::kMaxSlot];
+    /*! Inventory highlight shown while active-paused, one per squad slot: the
+     *  weapon index to mark, -1 for an explicit "put away", and -2 when the
+     *  leader's real selected weapon should be used instead. */
+    int8_t pendingWeapon_[fs_knl::Squad::kMaxSlot];
 
     /*! Holds the horizontal amount of free panning not yet applied (keyboard and mouse drag).*/
     float pan_accum_x_;

@@ -39,15 +39,15 @@ class PedInstance;
 class Squad {
 public:
     /*! Total number of slots on a squad.*/
-    static const size_t kMaxSlot;
+    static constexpr size_t kMaxSlot = 4;
     /*! Id of slot 1.*/
-    static const size_t kSlot1;
+    static constexpr size_t kSlot1 = 0;
     /*! Id of slot 2.*/
-    static const size_t kSlot2;
+    static constexpr size_t kSlot2 = 1;
     /*! Id of slot 3.*/
-    static const size_t kSlot3;
+    static constexpr size_t kSlot3 = 2;
     /*! Id of slot 4.*/
-    static const size_t kSlot4;
+    static constexpr size_t kSlot4 = 3;
     
     //! Default constructor
     Squad();

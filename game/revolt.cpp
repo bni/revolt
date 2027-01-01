@@ -116,7 +116,7 @@ void operator delete(void *p) {
 
 int main(int argc, char *argv[]) {
 
-    printf("Revolt v0.961 (dec 2026)\n");
+    printf("Revolt v0.961 (jan 2027)\n");
 
 #ifdef CHEAP_LEAK_DETECTION
     initLeakDetection();

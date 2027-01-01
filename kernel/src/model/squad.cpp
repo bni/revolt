@@ -24,12 +24,6 @@
 
 namespace fs_knl {
 
-const size_t Squad::kMaxSlot = 4;
-const size_t Squad::kSlot1 = 0;
-const size_t Squad::kSlot2 = 1;
-const size_t Squad::kSlot3 = 2;
-const size_t Squad::kSlot4 = 3;
-
 //! Default constructor
 Squad::Squad() {
     clear();
