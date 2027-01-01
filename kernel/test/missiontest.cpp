@@ -212,6 +212,40 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
 
         REQUIRE( cut.ped(0)->currentAction() != nullptr );
         REQUIRE( cut.ped(1)->currentAction() != nullptr );
+
+        // func_25c58 (0x23): the 2x2 offset is keyed on the squad slot, x from
+        // (slot >> 1) and y from (slot & 1), discarding the packet sub-tile.
+        auto *pWalk0 = static_cast<fs_knl::WalkAction *>(cut.ped(0)->currentAction());
+        auto *pWalk1 = static_cast<fs_knl::WalkAction *>(cut.ped(1)->currentAction());
+        REQUIRE( pWalk0->destination().tx == 15 );
+        REQUIRE( pWalk0->destination().ty == 25 );
+        REQUIRE( pWalk0->destination().ox == 0x40 );
+        REQUIRE( pWalk0->destination().oy == 0x40 );
+        REQUIRE( pWalk1->destination().tx == 15 );
+        REQUIRE( pWalk1->destination().ty == 25 );
+        REQUIRE( pWalk1->destination().ox == 0x40 );
+        REQUIRE( pWalk1->destination().oy == 0xc0 );
+    }
+
+    SECTION( "Group formation keys the offset on the squad slot") {
+        cut.getSquad()->clear();
+        cut.getSquad()->setMember(fs_knl::Squad::kSlot4, cut.ped(1));
+
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGroupGotoPoint;
+        cmd.tile = fs_knl::TilePoint(15, 25, 3);
+        std::vector<fs_knl::PedInstance *> agents = { cut.ped(1) };
+        cut.queuePlayerCommand(cmd, agents);
+
+        cut.processPlayerCommands();
+
+        // Only slot 3 is selected, so the agent takes the slot-3 corner even
+        // though it is the first (and only) entry of the order.
+        auto *pWalk = static_cast<fs_knl::WalkAction *>(cut.ped(1)->currentAction());
+        REQUIRE( pWalk->destination().tx == 15 );
+        REQUIRE( pWalk->destination().ty == 25 );
+        REQUIRE( pWalk->destination().ox == 0xc0 );
+        REQUIRE( pWalk->destination().oy == 0xc0 );
     }
 
     SECTION( "a second move order replaces the first one") {

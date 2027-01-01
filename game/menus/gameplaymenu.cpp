@@ -670,14 +670,13 @@ void GameplayMenu::handleClickOnWeaponSelector(Point2D point, int button) {
             + (point.x - r.pos.x) / 32);
     fs_knl::PedInstance *pLeader = selection_.leader();
     if (pLeader->isAlive()) {
-        bool is_ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
         if (w_num < pLeader->numWeapons()) {
             if (button == kMouseLeftButton) {
                 // Button 1 : selection/deselection of weapon for all selection
-                handleWeaponSelection(w_num, is_ctrl);
+                handleWeaponSelection(w_num);
             } else {
                 // Button 3 : drop weapon from selected agent inventory
-                pLeader->addActionPutdown(w_num, is_ctrl);
+                pLeader->addActionPutdown(w_num, false);
             }
         }
     }
@@ -1111,7 +1110,7 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
     else if (key.keyCode >= fs_eng::kKeyCode_F1 && key.keyCode <= fs_eng::kKeyCode_F8) {
         // Those keys are direct access to inventory
         uint8_t weapon_idx = (uint8_t) key.keyCode - (uint8_t) fs_eng::kKeyCode_F1;
-        handleWeaponSelection(weapon_idx, ctrl);
+        handleWeaponSelection(weapon_idx);
         return true;
     } else if (key.keyCode == fs_eng::kKeyCode_D && ctrl && mission_->isRunning()) { // selected agents are killed with 'd'
         // save current selection as it will be modified when agents die
@@ -1553,16 +1552,17 @@ void GameplayMenu::updateSelectAll() {
 /*!
  *
  */
-void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex, bool ctrl) {
+void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex) {
     fs_knl::PedInstance *pLeader = selection_.leader();
 
     if (selectorIndex < pLeader->numWeapons()) {
         fs_knl::WeaponInstance *wi = pLeader->weapon(selectorIndex);
         if (pLeader->selectedWeapon() == wi) {
-            // Player clicked on an already selected weapon -> deselect
-            selection_.deselectWeaponOfSameCategory(wi->getClass());
+            // Player clicked on an already selected weapon -> put it away for
+            // the whole selection (original 0x0B/0x2B, func_262e0/func_26315).
+            selection_.deselectWeapon();
         } else {
-            selection_.selectWeaponFromLeader(selectorIndex, ctrl);
+            selection_.selectWeaponFromLeader(selectorIndex);
         }
     }
     g_SoundMgr.play(fs_eng::SPEECH_SELECTED);

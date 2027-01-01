@@ -618,7 +618,17 @@ void Mission::processPlayerCommands() {
             continue;
         }
         for (size_t i = 0; i < order.agents.size(); i++) {
-            applyPlayerCommand(order.agents[i], order.cmd, static_cast<int>(i));
+            // The original func_25c58/func_25cd6 key the formation offset on
+            // the team-member (squad slot) index, not on the order in the
+            // selection, so a partial selection still gets its own corners.
+            int slot = static_cast<int>(i);
+            for (size_t s = 0; s < Squad::kMaxSlot; s++) {
+                if (squad_->member(s) == order.agents[i]) {
+                    slot = static_cast<int>(s);
+                    break;
+                }
+            }
+            applyPlayerCommand(order.agents[i], order.cmd, slot);
         }
     }
 }
@@ -639,7 +649,8 @@ void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, in
             bool accepted = pPed->givePersonNewCommand();
             TilePoint dest = cmd.tile;
             if (cmd.type != kCPActGotoPoint) {
-                squad_->getPositionInSquadFormation(memberIndex, &dest);
+                squad_->getPositionInSquadFormation(memberIndex, &dest,
+                        cmd.type == kCPActGroupFormation);
             }
 
             Vehicle *pVehicle = pPed->inVehicle();
@@ -716,8 +727,13 @@ void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, in
             break;
         case kCPActClearTarget:
         case kCPActGroupClearTarget:
-            // Original func_262e0 / func_26315.
+            // Original func_262e0 (single) / func_26315 (group): clear the
+            // wielded weapon (person+0x44) and the aim gate (person+0x46) for
+            // the current agent / every selected agent.
             pPed->stopShooting();
+            if (cmd.clearWieldedWeapon) {
+                pPed->deselectWeapon();
+            }
             break;
         case kCPActUseThing:
         case kCPActGroupUseThing: {
@@ -730,20 +746,18 @@ void Mission::applyPlayerCommand(PedInstance *pPed, const PlayerCommand &cmd, in
         }
         case kCPActSelectWeapon:
         case kCPActGroupSelectWeapon: {
-            // Original func_25e1f / func_25e7e: select the weapon at the
-            // packet's inventory index. The port keeps `selectWeaponFromLeader`
-            // behaviour: the leader takes the exact slot; the other selected
-            // agents switch to the same weapon type (or to a Medikit/Shield
-            // when the leader selected one and asked to apply it to all).
+            // Original func_25f53 (0x27, the group wield): the current agent
+            // takes the packet's weapon thing; the other selected agents wield
+            // a weapon of the same type if they have one. There is no Ctrl
+            // apply-to-all for Medikit/EnergyShield — that is not in the
+            // original.
             WeaponInstance *pLeaderWeapon = (cmd.pLeader != nullptr)
                 ? cmd.pLeader->weapon(cmd.weaponIndex) : nullptr;
             pPed->stopUsingWeapon();
             if (pPed == cmd.pLeader) {
                 pPed->selectWeapon(cmd.weaponIndex);
-            } else if (pLeaderWeapon != nullptr && pLeaderWeapon->canShoot()) {
-                pPed->selectShootingWeaponWithSameTypeFirst(pLeaderWeapon);
-            } else if (cmd.applySelectionToAll && pLeaderWeapon != nullptr) {
-                pPed->selectMedikitOrShield(pLeaderWeapon->getClass()->getType());
+            } else if (pLeaderWeapon != nullptr) {
+                pPed->selectWeaponOfSameType(pLeaderWeapon);
             }
             break;
         }

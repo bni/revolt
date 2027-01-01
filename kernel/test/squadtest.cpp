@@ -115,4 +115,32 @@ TEST_CASE( "Squad", "[kernel][squad]" ) {
 
         REQUIRE( nbFound == 2 );
     }
+
+    SECTION( "Formation offsets follow func_25c58 / func_25cd6" ) {
+        // func_25c58 (0x23 group): a 2x2 grid inside the packet tile, x from
+        // the member index >> 1 and y from member index & 1.
+        for (size_t i = 0; i < 4; i++) {
+            fs_knl::TilePoint pos(5, 10, 1);
+            cut.getPositionInSquadFormation(i, &pos);
+            REQUIRE( pos.tx == 5 );
+            REQUIRE( pos.ty == 10 );
+            REQUIRE( pos.ox == (static_cast<int>(i >> 1) << 7) + 0x40 );
+            REQUIRE( pos.oy == (static_cast<int>(i & 1) << 7) + 0x40 );
+        }
+
+        // func_25cd6 (0x3a formation): a wider 2x2 spread that leaves the tile.
+        fs_knl::TilePoint wide(5, 10, 1);
+        cut.getPositionInSquadFormation(0, &wide, true);
+        REQUIRE( wide.tx == 3 );
+        REQUIRE( wide.ox == 0x40 );
+        REQUIRE( wide.ty == 8 );
+        REQUIRE( wide.oy == 0x40 );
+
+        wide = fs_knl::TilePoint(5, 10, 1);
+        cut.getPositionInSquadFormation(3, &wide, true);
+        REQUIRE( wide.tx == 7 );
+        REQUIRE( wide.ox == 0xc0 );
+        REQUIRE( wide.ty == 12 );
+        REQUIRE( wide.oy == 0xc0 );
+    }
 }

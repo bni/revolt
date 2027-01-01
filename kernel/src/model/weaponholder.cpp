@@ -216,6 +216,17 @@ bool WeaponHolder::selectRequiredWeapon(const WeaponSelectCriteria &criteria) {
                 return selectBestShootingWeaponForDistance(0) != nullptr;
             }
             return false;
+        case WeaponSelectCriteria::kCritSameTypeOnly:
+            // Original func_25f53 / choose_best_weapon_or_same: wield a weapon
+            // of the leader's exact type if the ped has one, otherwise nothing.
+            for (const auto& weapon : weapons_) {
+                if (weapon->hasSameTypeAs(*criteria.criteria.wi)
+                        && (!weapon->usesAmmo() || weapon->ammoRemaining() > 0)) {
+                    selectWeapon(weapon);
+                    return true;
+                }
+            }
+            return false;
         case WeaponSelectCriteria::kCritLoadedShoot:
             // Original func_26c98 `choose_best_weapon(ped, 0)`: pick the held
             // shooting weapon with the highest preference (no distance limit).
@@ -251,6 +262,13 @@ void WeaponHolder::selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeader
     WeaponSelectCriteria criteria;
     criteria.desc = WeaponSelectCriteria::kCritPlayerSelection;
     criteria.criteria.wi = pLeaderWeapon;
+    selectRequiredWeapon(criteria);
+}
+
+void WeaponHolder::selectWeaponOfSameType(WeaponInstance *pWeapon) {
+    WeaponSelectCriteria criteria;
+    criteria.desc = WeaponSelectCriteria::kCritSameTypeOnly;
+    criteria.criteria.wi = pWeapon;
     selectRequiredWeapon(criteria);
 }
 

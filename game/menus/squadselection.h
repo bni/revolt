@@ -165,10 +165,11 @@ class SquadSelection {
     //*************************************
     // Action on multiple agents
     //*************************************
-    //! Deselects all selected agents weapons
-    void deselectWeaponOfSameCategory(fs_knl::Weapon *pWeaponFromLeader);
+    //! Puts the wielded weapon away for all selected agents (original process_action
+    //! 0x0B/0x2B, func_262e0/func_26315): clears person[0x44]/person[0x46].
+    void deselectWeapon();
     //! Select a weapon for the leader and for all selected agents
-    void selectWeaponFromLeader(uint8_t weapon_idx, bool apply_to_all);
+    void selectWeaponFromLeader(uint8_t weapon_idx);
     //! Go and pick up weapon
     void pickupWeapon(fs_knl::WeaponInstance *pWeapon);
     //! Follow Ped
@@ -179,7 +180,7 @@ class SquadSelection {
     void moveTo(const fs_knl::TilePoint &mapPt);
     //! Every selected armed agent shoot at location
     void shootAt(const fs_knl::WorldPoint &aimedLocW);
-    //! Stop firing (original process_action 0x0B clear target)
+    //! Stop firing without putting the weapon away (mouse-release stop)
     void stopShooting();
     //! Every selected agent gets its IPA amounts pushed to the maximum
     void triggerPanicMode();

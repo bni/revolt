@@ -1539,7 +1539,8 @@ void ShootAction::setAimedAt(const WorldPoint &aimedAt) {
  */
 bool ShootAction::execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed) {
     if (status_ == kActStatusNotStarted) {
-        // TODO : stop moving only if shooting in different direction of movement
+        // Original fn_S_PERSON_USE_WEAPON (0x33fb0) zeroes person[0x54] every
+        // loop, so any shot stops movement regardless of the fire direction.
         if (pPed->isMovingToDestination()) {
             pPed->currentAction()->suspend(pPed);
         }
@@ -1640,8 +1641,9 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
         setRunning();
         // change state to firing
         pPed->goToState(kPedActionStateFiring);
-        // If ped was moving, stop during shooting
-        // TODO : stop moving only if shooting in different direction of movement
+        // If ped was moving, stop during shooting. Original
+        // fn_S_PERSON_USE_WEAPON (0x33fb0) zeroes person[0x54] every loop, so
+        // any shot stops movement regardless of the fire direction.
         if (pPed->isMovingToDestination()) {
             pPed->currentAction()->suspend(pPed);
         }

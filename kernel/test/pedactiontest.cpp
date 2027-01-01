@@ -323,7 +323,8 @@ TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
     mateUzi.setOwner(&mate);
 
     SECTION( "a weapon-select packet picks the slot and shares its type") {
-        // Original func_25e7e (group select weapon 0x25).
+        // Original func_25f53 (0x27, group wield): the leader takes the packet
+        // weapon, the others wield a weapon of the same type if they have one.
         fs_knl::PlayerCommand cmd;
         cmd.type = fs_knl::kCPActGroupSelectWeapon;
         cmd.weaponIndex = 1;  // the uzi in the leader inventory
@@ -334,6 +335,58 @@ TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
 
         REQUIRE( leader.selectedWeapon() == &uzi );
         REQUIRE( mate.selectedWeapon() == &mateUzi );
+    }
+
+    SECTION( "a group weapon select shares the type of non-shooting weapons") {
+        // The original has no Ctrl apply-to-all: choose_best_weapon_or_same
+        // already gives the other selected agents a weapon of the leader's
+        // type, non-shooting ones included.
+        fs_knl::Weapon shieldClass(fs_knl::Weapon::EnergyShield);
+        fs_knl::WeaponInstance leaderShield(&shieldClass, 1, &map);
+        leader.addWeapon(&leaderShield);
+        leaderShield.setOwner(&leader);
+        fs_knl::WeaponInstance mateShield(&shieldClass, 1, &map);
+        mate.addWeapon(&mateShield);
+        mateShield.setOwner(&mate);
+
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGroupSelectWeapon;
+        cmd.weaponIndex = 2;  // leader inventory: pistol(0), uzi(1), shield(2)
+        cmd.pLeader = &leader;
+        std::vector<fs_knl::PedInstance *> agents = { &leader, &mate };
+        mission.queuePlayerCommand(cmd, agents);
+        mission.processPlayerCommands();
+
+        REQUIRE( leader.selectedWeapon() == &leaderShield );
+        REQUIRE( mate.selectedWeapon() == &mateShield );
+    }
+
+    SECTION( "a group clear-target puts the weapon away for every agent") {
+        // Original func_26315 (0x2B): person[0x44] cleared on all selected.
+        leader.selectWeapon(&pistol);
+        std::vector<fs_knl::PedInstance *> agents = { &leader, &mate };
+
+        fs_knl::PlayerCommand stop;
+        stop.type = fs_knl::kCPActGroupClearTarget;
+        stop.clearWieldedWeapon = true;
+        mission.queuePlayerCommand(stop, agents);
+        mission.processPlayerCommands();
+
+        REQUIRE( leader.selectedWeapon() == nullptr );
+        REQUIRE( mate.selectedWeapon() == nullptr );
+    }
+
+    SECTION( "a stop-firing clear-target keeps the weapon") {
+        // The port's mouse-release stop reuses the packet but does not un-wield.
+        leader.selectWeapon(&pistol);
+        std::vector<fs_knl::PedInstance *> agents = { &leader };
+
+        fs_knl::PlayerCommand stop;
+        stop.type = fs_knl::kCPActClearTarget;  // clearWieldedWeapon defaults false
+        mission.queuePlayerCommand(stop, agents);
+        mission.processPlayerCommands();
+
+        REQUIRE( leader.selectedWeapon() == &pistol );
     }
 
     SECTION( "a quick right-click fires before its clear-target is applied") {

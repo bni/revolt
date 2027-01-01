@@ -144,7 +144,7 @@ protected:
     //! Selects/deselects all agents
     void selectAllAgents();
     //! Reacts to a weapon selection/deselection
-    void handleWeaponSelection(uint8_t weapon_idx, bool ctrl);
+    void handleWeaponSelection(uint8_t weapon_idx);
 
     //! Deselect agent if he died
     void updateSelectionForDeadAgent(fs_knl::PedInstance *p_ped);

@@ -65,7 +65,25 @@ public:
     //! Returns the size of the squad (with the dead agents)
     size_t size() { return size_; }
 
-    void getPositionInSquadFormation(size_t slotId, TilePoint *pPosition);
+    /*!
+     * Computes a squad member's destination for a group / formation walk
+     * order, following the original func_25c58 (0x23 group) and func_25cd6
+     * (0x3a formation).
+     * \param slotId The member's slot in the squad (0..3), which is the
+     * original team-member index, not the order in the selection.
+     * \param pPosition In/out: the packet destination; its tx/ox (and ty/oy)
+     * are rewritten. The sub-tile byte is discarded like the original's
+     * `(packet_x & 0xff00)`, so the formation can span several tiles.
+     * \param wideFormation True for the 0x3a spread (func_25cd6), false for
+     * the 0x23 packed 2x2 grid (func_25c58).
+     */
+    void getPositionInSquadFormation(size_t slotId, TilePoint *pPosition,
+            bool wideFormation = false);
+    //! \brief World-unit form of getPositionInSquadFormation, shared with the
+    //! CP bridge. pWx/pWy are the packet world coordinates and are updated in
+    //! place; their low byte is discarded first, as in the original.
+    static void getFormationWorldPosition(size_t slotId, bool wideFormation,
+            int *pWx, int *pWy);
 
     /*!
      * A SquadIterator is use to facilitate iterating over the squad elements.

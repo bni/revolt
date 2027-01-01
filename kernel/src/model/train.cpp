@@ -46,6 +46,10 @@ TrainBody::~TrainBody() {
 }
 
 void TrainBody::dropAllPassengers(const Mission &mission, const TilePoint &dropPos) {
+    // The disembarking agents are spread on the platform with the original
+    // group-formation offset (func_25c58), keyed on their order in the queue
+    // rather than the level thing id (which is not a squad slot).
+    size_t passengerIndex = 0;
     while (!passengers_.empty()) {
         PedInstance *pPed = passengers_.front();
         pPed->leaveVehicle();
@@ -55,7 +59,8 @@ void TrainBody::dropAllPassengers(const Mission &mission, const TilePoint &dropP
             TilePoint movePos(dropPos);
             isMovementOnXAxis() ? movePos.ty += 2 : movePos.tx += 2;
             movePos.tz += 1; // train station are higher than trains
-            mission.getSquad()->getPositionInSquadFormation(pPed->id(), &movePos);
+            mission.getSquad()->getPositionInSquadFormation(passengerIndex, &movePos);
+            ++passengerIndex;
             pPed->addActionWalk(movePos, false);
         } else {
             // here are only persuaded ped. So continue following owner

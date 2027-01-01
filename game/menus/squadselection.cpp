@@ -147,10 +147,11 @@ bool SquadSelection::isAgentSelectable(size_t agentNo) {
  */
 void SquadSelection::checkLeader(size_t agentNo) {
     if (agentNo == leader_) {
-        // The leader has been deselected
-        // find another leader among the remaining selection
+        // The leader has been deselected: pick another *selected* agent. The
+        // original recomputes data_5e124 to the first selected member, so an
+        // unselected (but alive) agent must not become the leader.
         for (size_t i = fs_knl::Squad::kSlot1; i < fs_knl::Squad::kMaxSlot; i++) {
-            if (isAgentSelectable(i) && leader_ != i) {
+            if (leader_ != i && isAgentSelected(i) && isAgentSelectable(i)) {
                 leader_ = i;
                 break;
             }
@@ -159,22 +160,21 @@ void SquadSelection::checkLeader(size_t agentNo) {
 }
 
 /*!
- * Deselects the leader selected weapon and for the other agents, it depends
- * on the leader's weapon.
+ * Puts the wielded weapon away for every selected agent. Queues the original
+ * 0x0B (func_262e0) / 0x2B (func_26315) packet so it is applied on the next
+ * simulation tick, like the other player orders.
  */
-void SquadSelection::deselectWeaponOfSameCategory(fs_knl::Weapon *pWeaponFromLeader) {
-    bool categoryShooting = pWeaponFromLeader->canShoot();
+void SquadSelection::deselectWeapon() {
+    fs_knl::PlayerCommand cmd;
+    cmd.type = (size() > 1) ? fs_knl::kCPActGroupClearTarget : fs_knl::kCPActClearTarget;
+    cmd.clearWieldedWeapon = true;
+
+    std::vector<fs_knl::PedInstance *> agents;
     for (Iterator it = begin(); it != end(); ++it) {
-        fs_knl::PedInstance *pAgent = *it;
-        fs_knl::WeaponInstance *pWeaponToDeselect = pAgent->selectedWeapon();
-        if (pWeaponToDeselect != nullptr) {
-            if (pAgent == leader() ||
-                (categoryShooting && pWeaponToDeselect->getClass()->canShoot()) ||
-                pWeaponToDeselect->isInstanceOf(pWeaponFromLeader->getType())) {
-                pAgent->stopUsingWeapon();
-                pAgent->deselectWeapon();
-            }
-        }
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
     }
 }
 
@@ -182,9 +182,8 @@ void SquadSelection::deselectWeaponOfSameCategory(fs_knl::Weapon *pWeaponFromLea
  * Selects the given weapon for the leader and updates weapon selection
  * for other selected agents.
  * \param weapon_idx The index in the leader inventory of the weapon to select.
- * \param apply_to_all In case of Medikit, all selected agents must use one.
  */
-void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelectionToAll) {
+void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx) {
     fs_knl::PedInstance *pLeader = leader();
     fs_knl::WeaponInstance *pLeaderWeapon = pLeader->weapon(weapon_idx);
     if (pLeaderWeapon == nullptr) {
@@ -197,7 +196,6 @@ void SquadSelection::selectWeaponFromLeader(uint8_t weapon_idx, bool applySelect
     cmd.type = (size() > 1) ? fs_knl::kCPActGroupSelectWeapon : fs_knl::kCPActSelectWeapon;
     cmd.weaponIndex = weapon_idx;
     cmd.pLeader = pLeader;
-    cmd.applySelectionToAll = applySelectionToAll;
 
     std::vector<fs_knl::PedInstance *> agents;
     for (Iterator it = begin(); it != end(); ++it) {

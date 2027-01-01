@@ -127,6 +127,24 @@ TEST_CASE( "Weapon holder", "[kernel][weaponholder]" ) {
         }
     }
 
+    SECTION( "Select same type only") {
+        fs_knl::Weapon medikitClass(fs_knl::Weapon::MediKit);
+        fs_knl::Weapon laserClass(fs_knl::Weapon::Laser);
+        fs_knl::WeaponInstance medikit(&medikitClass, 1, nullptr);
+        fs_knl::WeaponInstance laser(&laserClass, 1, nullptr);
+        holder.addWeapon(&medikit);
+
+        // Original func_25f53 / choose_best_weapon_or_same: a weapon of the
+        // leader's type is wielded when the ped holds one.
+        holder.selectWeaponOfSameType(&medikit);
+        REQUIRE( holder.isWeaponSelected(&medikit) );
+
+        // No weapon of the reference type: nothing is wielded (no fallback).
+        holder.deselectWeapon();
+        holder.selectWeaponOfSameType(&laser);
+        REQUIRE_FALSE( holder.isAnyWeaponSelected() );
+    }
+
     SECTION( "Remove weapon") {
         holder.addWeapon(&pistol1);
         holder.addWeapon(&energy); 

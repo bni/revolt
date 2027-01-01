@@ -54,11 +54,8 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * P: pause the game.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
- * F1 - F8: select/deselect an inventory item. Holding Control when selecting
-   a Medikit applies it to all selected agents that own one; the same works for
-   an Energy Shield.
- * Left click an inventory item: (de-)select or activate it. Ctrl + left click
-   a Medikit to apply it to all selected agents that own one.
+ * F1 - F8: select/deselect an inventory item.
+ * Left click an inventory item: (de-)select or activate it.
  * Right click an inventory item: drop it on the ground.
  * Left click an item on the map: order the agent(s) to pick it up.
  * Left click a vehicle: order the agent(s) to enter or leave it.

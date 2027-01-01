@@ -81,8 +81,10 @@ struct PlayerCommand {
     //! Leader of the selection for a weapon-select order (port side): the leader
     //! takes the exact inventory slot while the others follow its weapon type.
     PedInstance *pLeader = nullptr;
-    //! True when a Medikit/EnergyShield selection must be applied to everyone.
-    bool applySelectionToAll = false;
+    //! True when a clear-target order must also put the wielded weapon away
+    //! (original 0x0B/0x2B, func_262e0/func_26315). The port reuses the same
+    //! packet for the mouse-release stop-firing order, which keeps the weapon.
+    bool clearWieldedWeapon = false;
 };
 
 /*!

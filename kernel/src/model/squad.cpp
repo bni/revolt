@@ -97,16 +97,38 @@ bool Squad::isAllDead() {
     return true;
 }
 
-void Squad::getPositionInSquadFormation(size_t slotId, TilePoint *pPosition) {
-    //TODO: current group position is like
-    // in original this can make non-tile
-    // oriented
-    //int sox = (i % 2) * (i - 2) * 16;
-    //int soy = ((i + 1) % 2) * (i - 1) * 8;
+void Squad::getPositionInSquadFormation(size_t slotId, TilePoint *pPosition,
+        bool wideFormation) {
+    // The packet coordinates are world units (one tile = 256). The original
+    // applies the offsets to the packet's world x/y and stores them straight
+    // into person[0x2e]/0x30, so a formation offset can leave the clicked
+    // tile; converting back to a TilePoint reproduces that.
+    int wx = pPosition->tx * 256 + pPosition->ox;
+    int wy = pPosition->ty * 256 + pPosition->oy;
+    getFormationWorldPosition(slotId, wideFormation, &wx, &wy);
+    pPosition->tx = wx / 256;
+    pPosition->ox = wx % 256;
+    pPosition->ty = wy / 256;
+    pPosition->oy = wy % 256;
+}
 
-    //this should be removed if non-tile position needed
-    pPosition->ox = 63 + 128 * (static_cast<int>(slotId) % 2);
-    pPosition->oy = 63 + 128 * (static_cast<int>(slotId) >> 1);
+void Squad::getFormationWorldPosition(size_t slotId, bool wideFormation,
+        int *pWx, int *pWy) {
+    // Original func_25c58 (0x23) / func_25cd6 (0x3a). Both discard the packet's
+    // sub-tile byte (`(x & 0xff00)`) and key the offset on the team-member
+    // index: x uses (i >> 1), y uses (i & 1).
+    const int i = static_cast<int>(slotId);
+    const int xTile = *pWx & 0xff00;
+    const int yTile = *pWy & 0xff00;
+    if (wideFormation) {
+        // func_25cd6: a 512-unit 2x2 spread centred on the packet tile.
+        *pWx = xTile + ((((i >> 1) * 2) - 1) << 9) + ((i >> 1) << 7) + 0x40;
+        *pWy = yTile + ((((i & 1) * 2) - 1) << 9) + ((i & 1) << 7) + 0x40;
+    } else {
+        // func_25c58: a 128-unit 2x2 grid inside the packet tile.
+        *pWx = xTile + ((i >> 1) << 7) + 0x40;
+        *pWy = yTile + ((i & 1) << 7) + 0x40;
+    }
 }
 
 /*!

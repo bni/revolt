@@ -89,6 +89,11 @@ public:
     void selectShootingWeaponWithAmmoIfEmptyHanded();
     //! Select a shooting weapon of same type or another type if there is no of first type
     void selectShootingWeaponWithSameTypeFirst(WeaponInstance *pLeaderWeapon);
+    //! Select a weapon of the exact same type as the reference, with no
+    //! fallback to another type. Original `choose_best_weapon_or_same` used by
+    //! the group wield (func_25f53): a same-type weapon is wielded, otherwise
+    //! nothing is.
+    void selectWeaponOfSameType(WeaponInstance *pWeapon);
     void selectMedikitOrShield(Weapon::WeaponType weaponType);
 
     /*!
@@ -134,6 +139,9 @@ protected:
             kCritWeaponType,
             //! Search weapon that has the same type as the current selection
             kCritPlayerSelection,
+            //! Search a weapon of the exact same type as the reference, with no
+            //! fallback (original `choose_best_weapon_or_same` group wield)
+            kCritSameTypeOnly,
             //! Search weapon who can shoot and has ammo
             kCritLoadedShoot
         };

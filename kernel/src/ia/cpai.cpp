@@ -23,6 +23,7 @@
 #include "fs-kernel/model/ipastim.h"
 #include "fs-kernel/model/mission.h"
 #include "fs-kernel/model/ped.h"
+#include "fs-kernel/model/squad.h"
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/weapon.h"
 
@@ -799,19 +800,13 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
         case kCPActGroupGotoPoint:
         case kCPActGroupFormation: {
             // The command packet coordinates are world units. The group variants
-            // place the agents on a 2x2 grid around the packet tile: a 128-unit
-            // spacing for kCPActGroupGotoPoint (func_25c58), a wider 512+128
-            // spacing for kCPActGroupFormation (func_25cd6).
+            // place the agents on a 2x2 grid around the packet tile; the offset
+            // is shared with the player order path (func_25c58 / func_25cd6).
             int wx = x;
             int wy = y;
-            if (action == kCPActGroupGotoPoint) {
-                wx = (x & 0xff00) + ((memberIndex >> 1) << 7) + 0x40;
-                wy = (y & 0xff00) + ((memberIndex & 1) << 7) + 0x40;
-            } else if (action == kCPActGroupFormation) {
-                wx = (x & 0xff00) + (((memberIndex >> 1) * 2 - 1) << 9)
-                    + ((memberIndex >> 1) << 7) + 0x40;
-                wy = (y & 0xff00) + (((memberIndex & 1) * 2 - 1) << 9)
-                    + ((memberIndex & 1) << 7) + 0x40;
+            if (action != kCPActGotoPoint) {
+                Squad::getFormationWorldPosition(memberIndex,
+                        action == kCPActGroupFormation, &wx, &wy);
             }
             pPed->addActionWalk(cpWorldToTile(wx, wy, z), false);
             break;
@@ -873,6 +868,8 @@ void CPManager::applyAction(CPAgent &agent, uint8_t action,
         case kCPActGroupClearTarget:
             agent.targetThingIdx = 0;
             pPed->stopShooting();
+            // Original func_262e0/func_26315 also clear the wielded weapon.
+            pPed->deselectWeapon();
             break;
         case kCPActUseWeapon:
         case kCPActGroupUseWeapon: {
