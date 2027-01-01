@@ -1,7 +1,7 @@
 /*
  *  Revolt - a remaster of the classic Bullfrog game "Syndicate".
  *
- *   Copyright (C) 2024-2025  Benoit Blancard <benblan@users.sourceforge.net>
+ *   Copyright (C) 2027  Björn Nilsson <bnilsson@me.com>
  *
  *   This program is free software: you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License as 
