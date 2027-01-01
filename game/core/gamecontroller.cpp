@@ -268,7 +268,8 @@ bool GameController::reset() {
  * - COOPER TEAM : $100 000 000 in funds, select any mission, all weapons and
  *   mods, and equips all mods plus the original weapon loadout
  * - STACKED : $100 000 000 in funds, activates all missions, all weapons and
- *   mods
+ *   mods, and gives the first four agents a specialist loadout (Scanner,
+ *   Persuadatron, then Gauss Guns)
  * - WATCH THE CLOCK : Accelerates time
  * - TESTER : unlocks all missions, starts on the world map and, for every
  *   country selected, rebuilds funds, research and the agents' default loadout
@@ -308,12 +309,12 @@ void GameController::setCheatCode(const char *name) {
         cheatEquipFancyWeapons();
     }
     else if (!strcmp(name, "STACKED")) {
-        // All missions, all weapons and mods
+        // All missions, all weapons and mods, plus the specialist loadout
         cheatFunds();
         cheatAnyMission();
         cheatWeaponsAndMods();
         cheatEquipAllMods();
-        cheatEquipMiniguns();
+        cheatEquipStackedLoadout();
     }
     else if (!strcmp(name, "WATCH THE CLOCK")) {
         // Accelerate time for faster research completion
@@ -894,17 +895,31 @@ void GameController::cheatEquipFancyWeapons() {
     }
 }
 
-void GameController::cheatEquipMiniguns() {
+void GameController::cheatEquipStackedLoadout() {
+    // Everyone gets the standard Minigun + MediKit, plus a specialist weapon:
+    // Scout (Scanner), Persuader (Persuadatron) and Gauss Guns for the rest.
     for (uint8_t i = 0; i < fs_knl::AgentManager::MAX_AGENT; i++) {
-        if (agents().agent(i)) {
-        agents().agent(i)->destroyAllWeapons();
+        fs_knl::Agent *pAgent = agents().agent(i);
+        if (pAgent == nullptr) {
+            continue;
+        }
 
-        agents().agent(i)->addWeapon(
+        pAgent->destroyAllWeapons();
+
+        pAgent->addWeapon(
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::Minigun)));
-        agents().agent(i)->addWeapon(
+        pAgent->addWeapon(
                 fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(fs_knl::Weapon::MediKit)));
 
+        fs_knl::Weapon::WeaponType weapon = fs_knl::Weapon::GaussGun;
+        if (i == 0) {
+            weapon = fs_knl::Weapon::Scanner;
+        } else if (i == 1) {
+            weapon = fs_knl::Weapon::Persuadatron;
         }
+
+        pAgent->addWeapon(
+                fs_knl::WeaponInstance::createInstance(weaponManager().getWeapon(weapon)));
     }
 }
 
