@@ -428,57 +428,15 @@ void MissionManager::createWeapons(const LevelData::LevelDataAll &level_data, Da
 }
 
 WeaponInstance * MissionManager::create_weapon_instance(const LevelData::Weapons &gamdata, Map *pMap) {
-    Weapon::WeaponType wType = Weapon::Unknown;
-    WeaponInstance *pNewWeapon = nullptr;
-
-    switch (gamdata.sub_type) {
-        case 0x01:
-            wType = Weapon::Persuadatron;
-            break;
-        case 0x02:
-            wType = Weapon::Pistol;
-            break;
-        case 0x03:
-            wType = Weapon::GaussGun;
-            break;
-        case 0x04:
-            wType = Weapon::Shotgun;
-            break;
-        case 0x05:
-            wType = Weapon::Uzi;
-            break;
-        case 0x06:
-            wType = Weapon::Minigun;
-            break;
-        case 0x07:
-            wType = Weapon::Laser;
-            break;
-        case 0x08:
-            wType = Weapon::Flamer;
-            break;
-        case 0x09:
-            wType = Weapon::LongRange;
-            break;
-        case 0x0A:
-            wType = Weapon::Scanner;
-            break;
-        case 0x0B:
-            wType = Weapon::MediKit;
-            break;
-        case 0x0C:
-            wType = Weapon::TimeBomb;
-            break;
-        case 0x0D:
-            wType = Weapon::AccessCard;
-            break;
-        case 0x11:
-            wType = Weapon::EnergyShield;
-            break;
-        default:
-            FSERR(Log::k_FLG_GAME, "Mission", "create_weapon_instance", ("unknown weapon type : %d", gamdata.sub_type));
-            return nullptr;
+    // `Weapons::sub_type` is an original weapon type code; resolve it through
+    // the one canonical mapping so it cannot drift from `fromOriginalType`.
+    Weapon::WeaponType wType = Weapon::fromOriginalType(gamdata.sub_type);
+    if (wType == Weapon::Unknown) {
+        FSERR(Log::k_FLG_GAME, "Mission", "create_weapon_instance", ("unknown weapon type : %d", gamdata.sub_type));
+        return nullptr;
     }
 
+    WeaponInstance *pNewWeapon = nullptr;
     Weapon *pWeapon = g_weaponMgr.getWeapon(wType);
     if (pWeapon) {
         pNewWeapon = WeaponInstance::createInstance(pWeapon);
@@ -629,12 +587,23 @@ void MissionManager::createPeds(const LevelData::LevelDataAll &level_data, DataI
     obj_ids[5] = "Civilians";
 #endif
 
+    // The enemy agents' mods come from the level's computer-player config
+    // (`level__CPLvlInit`, CP region byte 3), not from `People::mods_info`:
+    // the original `InitAComputerPlayer` fills `data_5e5bc` from
+    // `vtable_15650` and `init_players_people` packs it into `person[0x3c]`.
+    uint16_t enemyModsInfo = 0;
+    const uint8_t *cpRegion = level_data.u11.unkn10;
+    if (cpRegion[0] != 0) {
+        enemyModsInfo = LevelData::cpModsProfile(cpRegion[3]);
+    }
+
     PedManager peds;
     for (uint16_t i = 0; i < 256; i++) {
         const LevelData::People & pedref = level_data.people[i];
 
         PedInstance *p =
-            peds.loadInstance(pedref, i, pMission->map(), PedInstance::kPlayerGroupId);
+            peds.loadInstance(pedref, i, pMission->map(), PedInstance::kPlayerGroupId,
+                              enemyModsInfo);
         if (p) {
             di.pindx[i] = pMission->numPeds();
             pMission->addPed(p);

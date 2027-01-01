@@ -243,10 +243,19 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
         WeaponManager &weaponMgr) {
     // The level may dictate the computer-player teams' weapon (original
     // level__CPWieldedWeaponType). When set, every enemy agent carries it.
+    // `level__CPWieldedWeaponType` is an **original** type code (1 =
+    // Persuadatron, 2 = Pistol, 6 = Minigun, 7 = Laser, ...). The port's
+    // `Weapon::WeaponType` enum is shifted by one, so the raw value must go
+    // through `Weapon::fromOriginalType`; casting it directly gave mission 37
+    // (type 6 = Minigun) enemy agents a Laser, and likewise shifted 21 other
+    // shipped missions (data_plus).
     Weapon *pConfigured = nullptr;
     if (cp_manager_.wieldedWeaponType() != 0) {
-        pConfigured = weaponMgr.getWeapon(
-            static_cast<Weapon::WeaponType>(cp_manager_.wieldedWeaponType()));
+        Weapon::WeaponType configuredType =
+            Weapon::fromOriginalType(cp_manager_.wieldedWeaponType());
+        if (configuredType != Weapon::Unknown) {
+            pConfigured = weaponMgr.getWeapon(configuredType);
+        }
     }
 
     int indexBest = findBestWeapon(weapons);

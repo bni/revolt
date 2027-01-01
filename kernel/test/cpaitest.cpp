@@ -784,6 +784,78 @@ TEST_CASE( "CP agent wields a weapon to fire", "[kernel][cpai]" ) {
 }
 
 /*!
+ * Original `CPFollowAndAttackTarget` ends with process_action 0x14
+ * (func_264c8), writing Adrenaline=0xff and Intelligence=Perception=0x7f into
+ * person[0x49]/[0x4d]/[0x51]. The 0xff Adrenaline effect is what takes an
+ * engaged CP agent off the `get_person_speed` 0x10 floor, so a Legs V3 enemy
+ * (-m 37) runs at its speed stat instead of always trudging.
+ */
+TEST_CASE( "CP engaging boosts the adrenaline that makes it run", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    scenario.addPlayerAgent(4, 2);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 2, 2);
+    pEnemy->setCPControlled(true);
+    scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+    // Neutral IPA: the effect equals the dependency, so the speed floor applies.
+    pEnemy->adrenaline().setEffect256(0x80);
+    pEnemy->intelligence().setEffect256(0x80);
+    pEnemy->perception().setEffect256(0x80);
+
+    CPManager &mgr = scenario.mission().cpManager();
+    mgr.setMission(&scenario.mission());
+    mgr.setConfig(1, 1, 0, 0);
+    CPObjectiveList objs;
+    objs.objectiveAt(0).owner = kCPObjectiveAnyOwner;
+    objs.objectiveAt(0).type = fs_knl::kCPObjType3;
+    mgr.setObjectives(std::move(objs));
+    CPAgent agent;
+    agent.status = 2;
+    agent.team = 0;
+    agent.flags = 0x06;
+    agent.pPed = pEnemy;
+    mgr.setAgents({agent});
+    mgr.process();
+
+    REQUIRE( pEnemy->adrenaline().effect256() == 0xff );
+    REQUIRE( pEnemy->intelligence().effect256() == 0x7f );
+    REQUIRE( pEnemy->perception().effect256() == 0x7f );
+}
+
+/*!
+ * `level__CPWieldedWeaponType` is an **original** weapon type code (1 =
+ * Persuadatron, 2 = Pistol, 6 = Minigun, 7 = Laser, ...), while the port's
+ * `Weapon::WeaponType` enum is shifted by one. Casting the raw value gave the
+ * mission 37 agents (code 6 = Minigun) a Laser, which is the "enemies snipe
+ * you at spawn with lasers" regression; 21 other shipped data_plus missions
+ * were shifted the same way.
+ */
+TEST_CASE( "CP wielded weapon type is decoded as an original code", "[kernel][cpai]" ) {
+    MissionScenario scenario;
+    // The squad occupies indices 0..3; `Mission::start` arms the peds from
+    // `squad_->size()` onwards, like the shipped levels' 8.. enemy agents.
+    scenario.addPlayerAgent(2, 2);
+    scenario.addPlayerAgent(4, 2);
+    scenario.addPlayerAgent(6, 2);
+    scenario.addPlayerAgent(8, 2);
+    PedInstance *pEnemy = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    REQUIRE( pEnemy->numWeapons() == 0 );
+
+    CPManager &mgr = scenario.mission().cpManager();
+    // Original type 6 = Minigun. The port enum's 6 is the Laser.
+    mgr.setLevelFlags(0x06, 0x06, false, false);
+
+    scenario.mission().start(scenario.weaponManager());
+
+    REQUIRE( pEnemy->numWeapons() == 1 );
+    REQUIRE( pEnemy->weapon(0)->isInstanceOf(fs_knl::Weapon::Minigun) );
+    REQUIRE_FALSE( pEnemy->weapon(0)->isInstanceOf(fs_knl::Weapon::Laser) );
+
+    // The original mapping the fix relies on.
+    REQUIRE( fs_knl::Weapon::fromOriginalType(0x06) == fs_knl::Weapon::Minigun );
+    REQUIRE( fs_knl::Weapon::fromOriginalType(0x07) == fs_knl::Weapon::Laser );
+}
+
+/*!
  * When the last player agent dies the CP agent must stop its automatic burst
  * instead of emptying the magazine (refilled each turn) at the corpse.
  */

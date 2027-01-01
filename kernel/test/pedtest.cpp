@@ -921,6 +921,30 @@ TEST_CASE( "Original person stats and state dispatch", "[kernel][ped]" ) {
             fs_knl::PedInstance::kPedTypeAgent, true, 50);
         // Neutral agent with no Legs: the agent floor applies.
         REQUIRE( agent.movementStep() == 0x10 );
+
+        // A computer-played enemy agent gets the same init_players_people speed
+        // stat as our agents: 0x28 + legs*8, not the level file's 0x20. This is
+        // what made the CP agents on a Legs V3 level (e.g. -m 37) trudge.
+        fs_knl::PedInstance enemyAgent(3, nullptr,
+            fs_knl::PedInstance::kPedTypeAgent, false, 50);
+        enemyAgent.initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 0, 255);
+        REQUIRE( enemyAgent.movementStep()
+            == fs_knl::PedInstance::getPersonSpeed(0x28, 0x1002,
+                enemyAgent.getLegsModBits(), enemyAgent.weaponsInWeight(),
+                enemyAgent.adrenaline().dependency256(),
+                enemyAgent.adrenaline().effect256()) );
+
+        fs_knl::Mod enemyLegsV3("EnemyLegsV3", fs_knl::Mod::MOD_LEGS,
+            fs_knl::Mod::MOD_V3, 0, "", 0);
+        enemyAgent.addMod(&enemyLegsV3);
+        REQUIRE( enemyAgent.getLegsModBits() == 0x18 );
+        REQUIRE( enemyAgent.movementStep()
+            == fs_knl::PedInstance::getPersonSpeed(0x40, 0x1002,
+                enemyAgent.getLegsModBits(), enemyAgent.weaponsInWeight(),
+                enemyAgent.adrenaline().dependency256(),
+                enemyAgent.adrenaline().effect256()) );
+        // Legs V3 raises the boosted speed stat from 0x28 to 0x40.
+        REQUIRE( enemyAgent.movementStep() > 0x28 );
     }
 }
 

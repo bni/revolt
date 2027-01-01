@@ -160,6 +160,9 @@ public:
      */
     fs_knl::Mission &mission() { return mission_; }
 
+    //! Test weapon manager that knows every game weapon (`Mission::start`).
+    fs_knl::WeaponManager &weaponManager() { return weaponMgr_; }
+
     //! Test sound manager, so tests can assert which samples were requested
     SilentSoundManager &soundManager() { return soundMgr_; }
 

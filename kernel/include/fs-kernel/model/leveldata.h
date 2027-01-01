@@ -356,6 +356,20 @@ namespace LevelData {
     };
 
     /*!
+     * The packed `People::mods_info` profile a computer player's agents are
+     * given (original `data_5e5bc`, filled by `vtable_15650` from
+     * `level__CPLvlInit`). The word holds a 2-bit version per mod, so the four
+     * profiles are 0x0000 / 0x0aaa / 0x1554 / 0x1ffe for level 0/V1/V2/V3;
+     * the CP agents' mods therefore come from the CP config, **not** from the
+     * level's `People::mods_info` (which is zero in every shipped file).
+     *\param levelInit The `level__CPLvlInit` byte (CP config byte 3).
+     */
+    constexpr uint16_t cpModsProfile(uint8_t levelInit) {
+        constexpr uint16_t kProfiles[4] = {0x0000, 0x0aaa, 0x1554, 0x1ffe};
+        return levelInit < 4 ? kProfiles[levelInit] : 0x0000;
+    }
+
+    /*!
      * This is the main structure. Its offsets match the original runtime
      * globals loaded by `LbFileReadRNC(file, level__Seed)`.
      */

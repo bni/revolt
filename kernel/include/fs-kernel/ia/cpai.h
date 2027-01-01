@@ -326,7 +326,10 @@ public:
         isPersuadingTeam_ = isPersuadingTeam;
     }
     uint8_t flags() const { return flags_; }
-    //! Weapon type (1..19) the CP agents carry, or 0 for the default pick.
+    //! Original `level__CPWieldedWeaponType` code (1 = Persuadatron, 2 =
+    //! Pistol, 6 = Minigun, 7 = Laser, ...) the CP agents carry, or 0 for the
+    //! default researched-weapon pick. Resolve it with
+    //! `Weapon::fromOriginalType`, never by a plain cast.
     uint8_t wieldedWeaponType() const { return wieldedWeaponType_; }
     bool isBombingTeam() const { return isBombingTeam_; }
     bool isPersuadingTeam() const { return isPersuadingTeam_; }

@@ -53,7 +53,7 @@ void equipModFromLevel(PedInstance *pPed, Mod::EModType type, int level) {
  * \param map id of the map
  * \return NULL if the ped could not be created.
  */
-PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId)
+PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId, uint16_t enemyModsInfo)
 {
     if(gamdata.type == 0x0 ||
         gamdata.location == LevelData::kPeopleLocNotVisible ||
@@ -124,7 +124,10 @@ PedInstance *PedManager::loadInstance(const LevelData::People & gamdata, uint16_
     // peds), initialised on both the current and base bytes.
     newped->setSpeedStat(gamdata.unkn14[2]);
     newped->setBaseSpeedStat(gamdata.unkn14[2]);
-    initPedByType(newped, pAg, playerGroupId, fs_utl::READ_LE_UINT16(gamdata.mods_info));
+    // Enemy agents take their mods from the level's computer-player config
+    // (`level__CPLvlInit`); the level's own `People::mods_info` is zero in
+    // every shipped file. Our agents transfer the squad's mods above.
+    initPedByType(newped, pAg, playerGroupId, enemyModsInfo);
 
     return newped;
 }

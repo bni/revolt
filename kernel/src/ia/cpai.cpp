@@ -558,6 +558,15 @@ void CPManager::followAndAttack(CPAgent &agent, PedInstance *pTarget, bool persu
         // would fight every turn and the ped would restart its walk in place.
         pPed->addActionFollowPed(pTarget);
     }
+
+    // Original CPFollowAndAttackTarget ends with process_action 0x14
+    // (func_264c8): packet x/y/z are written to person[0x49] (Adrenaline),
+    // [0x4d] (Intelligence) and [0x51] (Perception). The 0xff Adrenaline
+    // effect is what lifts an engaged CP agent off the `get_person_speed`
+    // 0x10 floor, so it runs at its Legs speed stat instead of always
+    // trudging; Intelligence/Perception relax to 0x7f. Engaging therefore
+    // does boost the IPA (an earlier port comment claimed the opposite).
+    processAction(agent, kCPActSetAim, 0xff, 0x7f, 0x7f);
 }
 
 void CPManager::destroyVehicle(CPAgent &agent, Vehicle *pVehicle) {

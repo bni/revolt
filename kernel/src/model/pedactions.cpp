@@ -31,7 +31,18 @@ namespace fs_knl {
  */
 bool PedInstance::canTakeAction(Action::ActionType type) {
     if (type == Action::kActTypeHit) {
-        if (isAlive() && !isState(kPedActionStateHit)) {
+        // One reaction at a time. The hit state is only entered when the queued
+        // HitAction starts its `executeAction` pass, but several projectiles
+        // can land in the same tick: a whole CP team's miniguns resolve before
+        // the target's next pass. The original sets a single pending damage
+        // flag that `affect_person` consumes once, so a burst yields ONE
+        // reaction. Testing `currentAction_` as well (the state is still
+        // Standing at insert time) stops each same-tick shooter from stacking
+        // another RecoilHitAction, which otherwise pinned the target for N
+        // animation lengths and made massed minigun fire unplayable.
+        if (isAlive() && !isState(kPedActionStateHit)
+                && (currentAction_ == nullptr
+                    || currentAction_->type() != Action::kActTypeHit)) {
             return true;
         }
     }

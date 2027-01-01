@@ -48,6 +48,36 @@ TEST_CASE( "Level data RNG seed is the first little-endian word", "[kernel][leve
 }
 
 /*!
+ * @brief The CP agents' cybermods come from `level__CPLvlInit` (CP config
+ * byte 3) through the original `data_5e5bc` profiles, not from the level's
+ * `People::mods_info` (which is zero in every shipped file). The four profiles
+ * carry a 2-bit version per mod, so 0x1ffe means all six mods are V3.
+ */
+TEST_CASE( "CP level init selects the enemy agents' mod profile",
+           "[kernel][leveldata]" ) {
+    REQUIRE( LevelData::cpModsProfile(0) == 0x0000 );
+    REQUIRE( LevelData::cpModsProfile(1) == 0x0aaa );
+    REQUIRE( LevelData::cpModsProfile(2) == 0x1554 );
+    REQUIRE( LevelData::cpModsProfile(3) == 0x1ffe );
+    // Out-of-range bytes fall back to no mods.
+    REQUIRE( LevelData::cpModsProfile(4) == 0x0000 );
+
+    // Decoded exactly like PedManager::initEnemyAgent: every type reads V3 for
+    // level 3, V2 for level 2 and V1 for level 1.
+    for (uint8_t level = 1; level <= 3; ++level) {
+        uint16_t profile = LevelData::cpModsProfile(level);
+        const int types[6] = {
+            (profile >> 1) & 0x3,  (profile >> 3) & 0x3,
+            (profile >> 5) & 0x3,  (profile >> 7) & 0x3,
+            (profile >> 9) & 0x3,  (profile >> 11) & 0x3,
+        };
+        for (int version : types) {
+            REQUIRE( version == level );
+        }
+    }
+}
+
+/*!
  * @brief D5: the objective table and CP region offsets must match the
  * original runtime globals (`level__Objectives` 0x9be3a, `level__CPObjectives`
  * 0x9beb2) so that all 8 slots - including the two American Revolt uses

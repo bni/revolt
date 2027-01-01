@@ -41,7 +41,9 @@ public:
     PedManager() {}
     virtual ~PedManager() = default;
 
-    PedInstance *loadInstance(const LevelData::People & ped_data, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId);
+    //! \param enemyModsInfo Packed mod profile for enemy agents, from the
+    //!        level's computer-player config (LevelData::cpModsProfile).
+    PedInstance *loadInstance(const LevelData::People & ped_data, uint16_t ped_idx, Map *pMap, uint32_t playerGroupId, uint16_t enemyModsInfo);
     //! Initialize the groups and the behaviour of the ped according to its type
     void initPedByType(PedInstance *pPed, Agent *pAgent, uint32_t playerGroupId, uint16_t modsInfo);
     /*!

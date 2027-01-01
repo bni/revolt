@@ -1981,3 +1981,34 @@ TEST_CASE( "a ped killed while burning stops and keeps its death animation", "[k
     REQUIRE( after.y == atDeath.y );
     REQUIRE( pPed->currentAnimationBase() == animAtDeath );
 }
+
+/*!
+ * The original sets a single pending damage flag that `affect_person` consumes
+ * once per state pass, so a whole burst (or a whole CP team's miniguns) landing
+ * in the same tick causes ONE reaction. The port used to stack a
+ * `RecoilHitAction` per shooter because `kPedActionStateHit` is only entered
+ * when the queued action starts its `executeAction` pass, which pinned the
+ * target for as many animation lengths as there were shooters.
+ */
+TEST_CASE( "simultaneous hits queue a single reaction", "[kernel][engagement]" ) {
+    MissionScenario scenario;
+    PedInstance *pTarget = addSturdyPlayerAgent(scenario, 12, 10);
+    PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 10, 10);
+    // A passive shooter: it must not fire back and add hits of its own.
+    pShooter->setHostileCombat(false);
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
+
+    // Three projectiles from different shooters resolve before the target's
+    // next ped pass: they must collapse into one queued reaction.
+    scenario.hit(pTarget, pShooter);
+    scenario.hit(pTarget, pShooter);
+    scenario.hit(pTarget, pShooter);
+
+    int queuedReactions = 0;
+    for (fs_knl::MovementAction *pAction = pTarget->currentAction();
+            pAction != nullptr && pAction->type() == fs_knl::Action::kActTypeHit;
+            pAction = pAction->next()) {
+        ++queuedReactions;
+    }
+    REQUIRE( queuedReactions == 1 );
+}

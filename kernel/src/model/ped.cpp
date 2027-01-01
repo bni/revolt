@@ -2026,10 +2026,12 @@ bool PedInstance::givePersonNewCommand() {
 
 int PedInstance::movementStep() {
     // Original get_person_speed applied to this ped's data. `init_players_people`
-    // overwrites our agents' speed stat from the Legs mod (0x28/0x30/0x38/
-    // 0x40); all other peds keep the level file value (usually 0x20).
+    // overwrites **every agent's** speed stat from the Legs mod (0x28/0x30/
+    // 0x38/0x40); non-agent peds keep the level file value (usually 0x20).
+    // This includes the computer players, whose Legs come from
+    // `level__CPLvlInit` (see MissionManager::createPeds).
     int speedStat = speedStat_;
-    if (isOurAgent()) {
+    if (type_ == kPedTypeAgent) {
         speedStat = 0x28 + (getLegsModBits() >> 3) * 8;
     }
     int flags = type_ == kPedTypeAgent ? 0x1002 : 0;
