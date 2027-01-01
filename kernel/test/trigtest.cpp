@@ -966,12 +966,24 @@ TEST_CASE( "WalkOffRoad action steers off a road", "[kernel][movement]" ) {
     pPed->setOffX(0x40);
     pPed->setDirection(0x40);
 
-    SECTION( "an unaligned heading turns around and stores the old direction") {
+    SECTION( "an unaligned heading turns once and waits to cross") {
         pPed->setRoadDirection(0xc0);  // |0x40 - 0xc0| = 0x80 > 0x40
         pPed->addMovementAction(new fs_knl::WalkOffRoadAction(), false);
         scenario.advance(MissionScenario::kTickDuration);
+        // The ped turns around but keeps the road direction it must stay
+        // aligned with (the original leaves person[0x5b] untouched). Storing
+        // the pre-turn heading there made the alignment test flip every tick,
+        // so the ped turned on the spot forever ("stuck in front of cars").
         REQUIRE( pPed->direction() == 0xc0 );
-        REQUIRE( pPed->roadDirection() == 0x40 );
+        REQUIRE( pPed->roadDirection() == 0xc0 );
+        REQUIRE( pPed->nextStatePerson()
+            == fs_knl::PedInstance::kPersonStateWaitToCrossRoad );
+
+        // The next tick runs WAIT_TO_CROSS_ROAD; the heading must not flip back.
+        scenario.advance(MissionScenario::kTickDuration);
+        REQUIRE( pPed->currentStatePerson()
+            == fs_knl::PedInstance::kPersonStateWaitToCrossRoad );
+        REQUIRE( pPed->direction() == 0xc0 );
     }
 
     SECTION( "an aligned heading leaves the state") {

@@ -414,6 +414,29 @@ TEST_CASE( "Ped", "[kernel][ped]" ) {
             tick(v3, 1);
             REQUIRE( v3.health() == 11 );
         }
+        SECTION ("a dead agent with a Chest mod never heals back to life") {
+            // Regression for `-m 2`: lethal bullet damage leaves an agent at
+            // health 0, the port's dead value. The original's health tick uses
+            // `0 <= health < 16` (death is `health < 0` there), so translating
+            // it literally let a corpse heal itself to 1 and stand up again --
+            // with its weapons already dropped on death.
+            fs_knl::Mod chestV3("ChestV3", fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V3, 0, "", 0);
+            fs_knl::PedInstance agent(15, nullptr, fs_knl::PedInstance::kPedTypeAgent, true, 50);
+            agent.setStartHealth(fs_knl::PedInstance::kAgentMaxHealth, true);
+            agent.addMod(&chestV3);
+            // A neutral adrenaline effect keeps the shared counter from wrapping
+            // every 8 ticks (adjust_bar_levels).
+            agent.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
+            agent.setHealth(0);
+            REQUIRE( agent.isDead() );
+
+            for (int i = 0; i < 200; i++) {
+                agent.updateAllIPA(MissionScenario::kTickDuration);
+            }
+
+            REQUIRE( agent.isDead() );
+            REQUIRE( agent.health() == 0 );
+        }
         SECTION ("Panic Mode pushes all IPA effects to 100") {
             cut.initAllLevelsForIPAType(IPAStim::Adrenaline, 128, 128, 128);
             cut.initAllLevelsForIPAType(IPAStim::Perception, 0, 0, 0);

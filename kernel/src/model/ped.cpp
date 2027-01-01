@@ -413,6 +413,29 @@ void PedInstance::setAnimations(uint16_t baseSpriteAnimationId) {
 
 void PedInstance::doUpdateState(uint32_t elapsed) {
     Mission *mission = g_missionCtrl.mission();
+
+    if (isDead()) {
+        // A dead ped must not run an ordinary action: it would move/animate the
+        // corpse. A ped shot dead during the walk phase of `WalkBurnHitAction`
+        // (the fire/explosion reaction) kept executing it, went on running
+        // along its random heading and replayed the walk-burn animation -- the
+        // corpse "came alive again".
+        // A hit reaction that is itself killing the ped must be allowed to
+        // reach the `handleDeath()` at the end of its sequence (the burn walk
+        // takes a while before the fall): it is recognised by `deathHandled_`
+        // still being clear. An external hit that kills a ped in a reaction
+        // goes through `handleDeath()` at once, so `deathHandled_` is already
+        // set and the interrupted reaction is dropped.
+        const bool ownDeathSequence = !deathHandled_
+                && currentAction_ != nullptr
+                && currentAction_->type() == Action::kActTypeHit;
+        if (!ownDeathSequence) {
+            destroyAllActions(true);
+            destroyUseWeaponAction();
+            return;
+        }
+    }
+
     // Original move_people (0x34110) dispatch (vtable_34054).
     executePersonState(elapsed, mission);
 
@@ -1816,7 +1839,12 @@ void PedInstance::adjustBarLevels() {
 
     // Health tick: a living agent heals on the Chest version period (128/64/32
     // ticks for V1/V2/V3), up to the agent max health.
-    if (type_ == kPedTypeAgent && health() >= 0 && health() < kAgentMaxHealth) {
+    // The original condition is `0 <= health < 16` because there death is
+    // `health < 0` (0 is still alive). In this port lethal damage leaves the
+    // corpse at 0, which *is* the dead value, so the tick must require a live
+    // agent: otherwise a killed agent healed itself back to 1 and stood up
+    // again with its weapons already dropped.
+    if (type_ == kPedTypeAgent && isAlive() && health() < kAgentMaxHealth) {
         switch (getModVersionBits(Mod::MOD_CHEST)) {
             case 1: if ((counter & 0x7f) == 0) increaseHealth(1); break;
             case 2: if ((counter & 0x3f) == 0) increaseHealth(1); break;

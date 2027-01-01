@@ -477,6 +477,9 @@ bool WalkOffRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
     WorldPoint pos(pPed->position());
     const int step = 0x20;
     auto heading = static_cast<uint8_t>(pPed->direction());
+    // Set when the unaligned branch starts the WAIT_TO_CROSS_ROAD state, so
+    // this action can end after it has taken its step.
+    bool turnedToWait = false;
 
     if (!movement::thereIsARoadHere(pMission, pos.x, pos.y, pos.z - 1)) {
         const int ox = pos.x & 0xff;
@@ -499,10 +502,16 @@ bool WalkOffRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
 
         if (check) {
             if (!aligned) {
-                // Turn around and store the old heading as the road direction
-                // (the original sets state 0x26 and person[0x5b]).
-                pPed->setRoadDirection(heading);
+                // Original fn_S_PERSON_WALK_OFF_ROAD: turn around and ask for
+                // the WAIT_TO_CROSS_ROAD state (0x26) by setting
+                // `person[0x1a] += 0x80`. It leaves `person[0x5b]` -- the road
+                // direction that the next tick's alignment test compares
+                // against -- untouched. Overwriting it with the old heading
+                // made that test flip every tick, so the ped turned on the
+                // spot forever instead of walking off the road.
+                pPed->setNextStatePerson(PedInstance::kPersonStateWaitToCrossRoad);
                 heading = static_cast<uint8_t>(heading + 0x80);
+                turnedToWait = true;
             } else {
                 // Off the road and aligned: clear the flag and re-dispatch.
                 pPed->setNextStatePerson(0);
@@ -523,6 +532,11 @@ bool WalkOffRoadAction::doExecute([[maybe_unused]] uint32_t elapsed,
         movement::quickDecideOnHugDirection(pMission, cursor, step, heading,
             newHeading, pPed->walkProbeUsesPoint1());
         pPed->setDirection(newHeading);
+    }
+    if (turnedToWait) {
+        // The turn starts the WAIT_TO_CROSS_ROAD state next tick: end this
+        // action so the dispatcher can install WaitToCrossRoadAction.
+        setSucceeded();
     }
     return true;
 }
@@ -1295,8 +1309,17 @@ void FireWeaponAction::stopBurst(PedInstance *pPed) {
 
 bool FireWeaponAction::doExecute([[maybe_unused]] uint32_t elapsed, [[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     // An autonomous burst keeps tracking the target as it moves (the player
-    // re-aims with the cursor instead).
-    if (pTarget_ != nullptr && !pTarget_->isDead()) {
+    // re-aims with the cursor instead). A dead target is not tracked: the burst
+    // must end at once, otherwise its aim point stays on the corpse for as long
+    // as the magazine lasts. This matters because an agent's GUARD_AREA burst
+    // is not time-bounded, and a guard/police burst is unbounded whenever its
+    // reaction delay is 0 (`addActionShootAt` only applies the aim-gate cap to
+    // a ped with a non-zero autonomous reaction delay) -- e.g. the
+    // high-Adrenaline officers of `-m 2`, which otherwise emptied a minigun at
+    // a corpse already down.
+    if (pTarget_ != nullptr && pTarget_->isDead()) {
+        stopBurst(pPed);
+    } else if (pTarget_ != nullptr) {
         pPed->retargetShooting(pTarget_);
     }
 

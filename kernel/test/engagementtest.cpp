@@ -711,6 +711,40 @@ TEST_CASE( "Engagement fire timing", "[kernel][scenario][engagement]" ) {
         REQUIRE( fired == gate );
     }
 
+    SECTION( "a max-adrenaline police stops its burst when the target dies") {
+        // `-m 2` has high-Adrenaline police officers (e.g. the ground minigun
+        // is owned by one). Their `50 - get_person_adrenaline(50)`
+        // FOLLOW_AND_ATTACK delay is 0, so `addActionShootAt` does not apply
+        // the aim-gate cap (it only bounds a non-zero delay) and the automatic
+        // burst runs until the magazine is empty. `policeTick` never
+        // re-checks the target, so `FireWeaponAction` itself must end the
+        // burst the moment the target dies, or the officer keeps emptying the
+        // gun at the corpse.
+        PedInstance *pAgent = addSturdyPlayerAgent(scenario, 12, 10);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        PedInstance *pPolice = scenario.addPed(PedInstance::kPedTypePolice, 10, 10);
+        pPolice->setStartHealth(100000, true);
+        pPolice->initAllLevelsForIPAType(IPAStim::Adrenaline, 255, 0, 255);
+        fs_knl::WeaponInstance *pMinigun =
+            scenario.giveWeapon(pPolice, fs_knl::Weapon::Minigun);
+        pPolice->behaviour().handleBehaviourEvent(
+            fs_knl::Behaviour::kBehvEvtWeaponOut, nullptr);
+        REQUIRE( pPolice->getAutonomousReactionDelay() == 0 );
+        advanceUntilEngaged(scenario, pPolice, pAgent);
+        advanceUntilShot(scenario, pPolice);
+
+        // A few triggers into the burst, the target dies.
+        scenario.advance(5 * MissionScenario::kTickDuration);
+        const int ammoAtDeath = pMinigun->ammoRemaining();
+        pAgent->setHealth(-1);
+        REQUIRE( pAgent->isDead() );
+
+        // The burst ends at once: the corpse is not fired at any longer.
+        scenario.advance(20 * MissionScenario::kTickDuration);
+        REQUIRE( pMinigun->ammoRemaining() == ammoAtDeath );
+        REQUIRE_FALSE( pPolice->isUsingWeapon() );
+    }
+
     SECTION( "a police ignores CP-controlled enemy agents (only non-CP agents)") {
         // The player's armed agent is beyond the officer's 1500-unit pick
         // range, so only the CP enemy agent next to it is a candidate.
@@ -1908,4 +1942,42 @@ TEST_CASE( "a minigun spreads one deviation per projectile", "[kernel][scenario]
     }
     // Five independent deviations cannot all land on one point.
     REQUIRE( impactPoints.size() > 1 );
+}
+
+TEST_CASE( "a ped killed while burning stops and keeps its death animation", "[kernel][scenario][ped]" ) {
+    // Regression for the `-m 2` session where a killed agent kept "running
+    // around and came alive again". A ped shot dead while it is still in the
+    // walk phase of `WalkBurnHitAction` (the fire/explosion reaction) used to
+    // keep executing that action: it went on sliding along its random heading
+    // and replaying the walk-burn animation over the death pose.
+    MissionScenario scenario;
+    PedInstance *pPed = scenario.addPed(PedInstance::kPedTypePolice, 5, 5);
+    // Real police animation base, so the death pose is a distinct id.
+    pPed->setAnimations(0x341);
+    pPed->setStartHealth(1, true);
+    PedInstance *pFlamer = scenario.addPed(PedInstance::kPedTypeAgent, 10, 5);
+    scenario.giveWeapon(pFlamer, fs_knl::Weapon::Flamer);
+    PedInstance *pShooter = scenario.addPed(PedInstance::kPedTypeAgent, 5, 10);
+    scenario.giveWeapon(pShooter, fs_knl::Weapon::Pistol);
+
+    // The flamer starts the burning reaction (the ped runs around on fire).
+    scenario.hit(pPed, pFlamer);
+    scenario.advance(3 * MissionScenario::kTickDuration);
+    REQUIRE_FALSE( pPed->isDead() );
+    REQUIRE( pPed->isState(fs_knl::kPedActionStateHit) );
+
+    // A bullet kills it while that reaction is still in its walk phase.
+    scenario.hit(pPed, pShooter);
+    REQUIRE( pPed->isDead() );
+
+    const fs_knl::WorldPoint atDeath(pPed->position());
+    const uint16_t animAtDeath = pPed->currentAnimationBase();
+    REQUIRE( animAtDeath == 0x341 + 205 );
+
+    // The corpse stays where it fell and holds the dead pose.
+    scenario.advance(10 * MissionScenario::kTickDuration);
+    const fs_knl::WorldPoint after(pPed->position());
+    REQUIRE( after.x == atDeath.x );
+    REQUIRE( after.y == atDeath.y );
+    REQUIRE( pPed->currentAnimationBase() == animAtDeath );
 }
