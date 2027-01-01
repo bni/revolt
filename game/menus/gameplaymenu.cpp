@@ -1667,20 +1667,23 @@ void GameplayMenu::drawAgentNames() {
     }
 
     for (size_t a = 0; a < fs_knl::Squad::kMaxSlot; ++a) {
-        fs_knl::Agent *pAgent = g_agentMgr.squadMember(a);
-        if (pAgent == nullptr) {
-            continue;
-        }
-
         Point2D panelPos, panelSize;
         agentNamePanelRect(a, panelPos, panelSize);
 
         // Fill the panel first: the banner sprite's text window is transparent,
-        // so without this the map shows through the bottom of the panel.
+        // so without this the map shows through the bottom of the panel. The
+        // background is drawn for every slot, including the empty ones.
         g_System.drawFillRect(panelPos, panelSize.x, panelSize.y,
                 missionPalette_[fs_eng::kPaletteGameColorBlack]);
         // Same graphic as the status panel: grey dotting and bottom lines.
         g_SpriteMgr.drawSpritePart(1798, 0, panelSize.y, panelPos);
+
+        // Only agents actually deployed in this mission get a name; an empty
+        // slot keeps its panel but shows nothing.
+        fs_knl::Agent *pAgent = g_agentMgr.squadMember(a);
+        if (mission_->getSquad()->member(a) == nullptr || pAgent == nullptr) {
+            continue;
+        }
 
         // The leader's name flashes yellow, in sync with the blinking leader
         // marker on the map (same animation frame / phase).
