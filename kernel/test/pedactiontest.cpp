@@ -291,6 +291,113 @@ TEST_CASE( "Automatic shooting", "[kernel][ped][weapon]" ) {
     }
 }
 
+TEST_CASE( "A bounded automatic burst keeps its firing animation for the flash",
+           "[kernel][ped][weapon]" ) {
+    // The CP bounds a rival minigun burst to `timeInUse - 1` triggers (one per
+    // `person[0x46]` aim gate). fn_S_PERSON_USE_WEAPON waits for the fire
+    // animation, so the port must not drop the firing state in the same tick as
+    // the last trigger or the muzzle flash frame is never drawn.
+    fs_eng::AppContext appCtx;
+    SilentSoundManager soundMgr;
+    OneFrameAnimationManager animMgr;
+
+    MemoryTileManager tileMgr;
+    fs_knl::Map map(&tileMgr, 1);
+    REQUIRE( loadMapFromCsv(TEST_DATA_DIR "/map-5x5x4.csv", tileMgr, map) );
+    fs_knl::Mission mission;
+    REQUIRE( mission.init(&map) );
+    mission.buildNavigationGraph();
+    mission.handleTick(0, 0);
+
+    fs_knl::Weapon minigunClass(fs_knl::Weapon::Minigun);
+    fs_knl::WeaponInstance minigun(&minigunClass, 0, &map);
+
+    fs_knl::PedInstance enemy(1, &map, fs_knl::PedInstance::kPedTypeAgent, false, 50);
+    enemy.setAnimations(1);
+    enemy.setStartHealth(10, true);
+    enemy.setPosition(1, 1, 1);
+    enemy.goToState(fs_knl::kPedActionStateStanding, true);
+    enemy.addWeapon(&minigun);
+    minigun.setOwner(&enemy);
+    enemy.selectWeapon(&minigun);
+
+    const fs_knl::WorldPoint target(fs_knl::TilePoint(3, 3, 1));
+
+    // One-trigger burst, as the CP does for the minigun (timeInUse() - 1 == 1).
+    REQUIRE( enemy.addActionShootAt(target, fs_knl::kShotAutonomous, 1) ==
+             fs_knl::ShootAction::kShootActionAutomaticShoot );
+    enemy.executeUseWeaponAction(16, &mission);
+    REQUIRE( enemy.isState(fs_knl::kPedActionStateStandingFiring) );
+    const uint16_t firingAnim = enemy.currentAnimationId();
+
+    // The last trigger has been fired but the firing animation must stay while
+    // the flash frame is displayed.
+    enemy.executeUseWeaponAction(16, &mission);
+    REQUIRE( enemy.isState(fs_knl::kPedActionStateStandingFiring) );
+    REQUIRE( enemy.currentAnimationId() == firingAnim );
+
+    // Once the hold expires the ped leaves the firing state.
+    for (int i = 0; i < 5 && enemy.isState(fs_knl::kPedActionStateStandingFiring); ++i) {
+        enemy.executeUseWeaponAction(100, &mission);
+    }
+    REQUIRE_FALSE( enemy.isState(fs_knl::kPedActionStateStandingFiring) );
+}
+
+TEST_CASE( "The firing animation follows the fired weapon for a rival agent",
+           "[kernel][ped][weapon]" ) {
+    // Original `move_weapons` (0x3a970) plays the fire animation of the weapon
+    // the owner currently wields (`person[0x44]`), with no our-agent/rival
+    // distinction and for every weapon type. The port drives the muzzle flash
+    // from the ped's firing animation, selected from the fired weapon: a weapon
+    // (de)selection during a burst (as a CP turn does) must not drop it.
+    fs_eng::AppContext appCtx;
+    SilentSoundManager soundMgr;
+    OneFrameAnimationManager animMgr;
+
+    MemoryTileManager tileMgr;
+    fs_knl::Map map(&tileMgr, 1);
+    REQUIRE( loadMapFromCsv(TEST_DATA_DIR "/map-5x5x4.csv", tileMgr, map) );
+    fs_knl::Mission mission;
+    REQUIRE( mission.init(&map) );
+    mission.buildNavigationGraph();
+    mission.handleTick(0, 0);
+
+    const fs_knl::WorldPoint target(fs_knl::TilePoint(3, 3, 1));
+
+    auto verifyFiringAnimKept = [&](fs_knl::Weapon::WeaponType type) {
+        fs_knl::Weapon weaponClass(type);
+        fs_knl::WeaponInstance weapon(&weaponClass, 0, &map);
+
+        // A rival agent: the flash must not depend on ownership.
+        fs_knl::PedInstance enemy(1, &map, fs_knl::PedInstance::kPedTypeAgent, false, 50);
+        enemy.setAnimations(1);
+        enemy.setStartHealth(10, true);
+        enemy.setPosition(1, 1, 1);
+        enemy.goToState(fs_knl::kPedActionStateStanding, true);
+        enemy.addWeapon(&weapon);
+        weapon.setOwner(&enemy);
+        enemy.selectWeapon(&weapon);
+
+        REQUIRE( enemy.addActionShootAt(target, fs_knl::kShotAutonomous) !=
+                 fs_knl::ShootAction::kShootActionNotAdded );
+        // The first execute enters the firing state and fires one trigger.
+        enemy.executeUseWeaponAction(16, &mission);
+        REQUIRE( enemy.isState(fs_knl::kPedActionStateStandingFiring) );
+        const uint16_t firingAnim = enemy.currentAnimationId();
+
+        // The CP turn clears the wielded weapon while the burst is running.
+        enemy.deselectWeapon();
+        REQUIRE( enemy.currentAnimationId() == firingAnim );
+    };
+
+    SECTION( "minigun (automatic)" ) {
+        verifyFiringAnimKept(fs_knl::Weapon::Minigun);
+    }
+    SECTION( "pistol (single shot)" ) {
+        verifyFiringAnimKept(fs_knl::Weapon::Pistol);
+    }
+}
+
 TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
     fs_eng::AppContext appCtx;
     SilentSoundManager soundMgr;

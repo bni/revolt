@@ -1011,6 +1011,9 @@ public:
         pWeapon_ = pWeapon;
     }
 
+    //! The weapon this action uses.
+    WeaponInstance *weapon() const { return pWeapon_; }
+
     //! Stop shooting (mainly used with AutomaticShootAction)
     virtual void stop() {}
 protected:
@@ -1097,8 +1100,16 @@ public:
      */
     void becomeOrdered(PedInstance *pShooter) override;
 protected:
+    //! Leaves the firing state and resumes any walk suspended by the burst.
+    void leaveFiringState(PedInstance *pPed);
+    //! Ends the burst at once: stops persuadeds, leaves firing, starts the delay.
+    void finishBurst(PedInstance *pPed);
     //! True if stop was requested before the action started
     bool stopRequested_;
+    //! True once the burst is over but the fire animation is still being shown
+    bool pendingStop_;
+    //! Ticks left to keep the firing state/animation after the last trigger
+    int holdTicks_;
     //! Triggers before the burst stops (0 = unbounded, the GUARD_AREA cadence)
     int maxShots_;
     //! Triggers fired so far

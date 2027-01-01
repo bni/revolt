@@ -212,36 +212,29 @@ int cpLoadoutRank(Weapon::WeaponType type) {
 }  // namespace
 
 /**
- * Iterates over the given weapon list and identifies the two weapons
- * with the highest CP loadout rank values.
+ * Iterates over the given weapon list and returns the index of the weapon
+ * with the highest CP loadout rank.
  *
  * @param weapons List of available weapons to select from.
- * @return A pair of indices {bestWeaponIndex, secondBestWeaponIndex}.
- *         If no weapons are available, indices are set to -1.
+ * @return Index of the best weapon, or -1 if no weapon is available.
  */
-std::pair<int, int> Mission::findTopTwoWeapons(const std::vector<Weapon*>& weapons) {
-    int indexBest = -1, indexSecond = -1;
-    int rankBest = -1, rankSecond = -1;
+int Mission::findBestWeapon(const std::vector<Weapon*>& weapons) {
+    int indexBest = -1;
+    int rankBest = -1;
 
     for (size_t i = 0; i < weapons.size(); ++i) {
         int weaponRank = cpLoadoutRank(weapons[i]->getType());
         if (weaponRank > rankBest) {
-            rankSecond = rankBest;
-            indexSecond = indexBest;
             rankBest = weaponRank;
             indexBest = static_cast<int>(i);
-        } else if (weaponRank > rankSecond) {
-            rankSecond = weaponRank;
-            indexSecond = static_cast<int>(i);
         }
     }
-    return {indexBest, indexSecond};
+    return indexBest;
 }
 
 /**
- * For each enemy agent without any weapon, this function assigns either the best-ranked
- * or second-best-ranked weapon (randomly with a small chance) and optionally a time bomb
- * if one is available.
+ * For each enemy agent without any weapon, this function assigns the
+ * best-ranked available weapon and optionally a time bomb if one is available.
  *
  * @param weapons List of available weapons.
  * @param bomb Pointer to a bomb weapon (can be nullptr if not available).
@@ -256,22 +249,15 @@ void Mission::assignWeaponsToEnemyAgents(const std::vector<Weapon*>& weapons, We
             static_cast<Weapon::WeaponType>(cp_manager_.wieldedWeaponType()));
     }
 
-    auto [indexBest, indexSecond] = findTopTwoWeapons(weapons);
+    int indexBest = findBestWeapon(weapons);
 
     for (size_t i = squad_->size(); i < peds_.size(); ++i) {
         auto* ped = peds_[i];
         if (ped->type() == PedInstance::kPedTypeAgent && ped->numWeapons() == 0) {
             Weapon *pWeaponToGive = pConfigured;
-            if (pWeaponToGive == nullptr) {
-                int indexToGive = indexBest;
-
-                if (indexSecond != -1 && fs_utl::Random::nextU(256) > 200) {
-                    indexToGive = indexSecond;
-                }
-
-                if (indexToGive != -1 && static_cast<size_t>(indexToGive) < weapons.size()) {
-                    pWeaponToGive = weapons[indexToGive];
-                }
+            if (pWeaponToGive == nullptr && indexBest != -1 &&
+                    static_cast<size_t>(indexBest) < weapons.size()) {
+                pWeaponToGive = weapons[indexBest];
             }
 
             if (pWeaponToGive != nullptr) {

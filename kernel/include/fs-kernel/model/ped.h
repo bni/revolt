@@ -913,6 +913,9 @@ private:
 
     //! set animation based on current state
     void synchDrawnAnimWithActionState();
+    //! The weapon whose animation the ped must show (the firing one while firing,
+    //! else the selected one).
+    WeaponInstance *weaponForAnimation();
 
 protected:
     //! Type of Ped

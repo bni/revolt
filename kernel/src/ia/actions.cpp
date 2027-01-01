@@ -1580,6 +1580,12 @@ bool ShootAction::execute(uint32_t elapsed, Mission *pMission, PedInstance *pPed
         pPed->goToState(kPedActionStateFiring);
         // waiting for animation to complete
         status_ = kActStatusWaitForAnim;
+    } else if (status_ == kActStatusWaitForAnim) {
+        // A CP turn re-runs its movement chain (AimAction ->
+        // goToState(Standing)), which drops the firing state while the shot
+        // animation is still playing. Re-assert it so the fire animation (and
+        // its muzzle flash) stays visible for the whole animation.
+        pPed->goToState(kPedActionStateFiring);
     } else if (status_ == kActStatusRunning) {
         // Shooting animation is finished
         pPed->leaveState(kPedActionStateFiring);
@@ -1654,10 +1660,17 @@ void ShootAction::fillDamageDesc(PedInstance *pShooter,
     }
 }
 
+//! Ticks the firing state is kept after the last trigger so the fire animation
+//! (and its muzzle flash) is drawn. The original fn_S_PERSON_USE_WEAPON waits
+//! for the fire animation before ending; the port's animation runs at 8 fps
+//! (~125 ms/frame) while a simulation tick is ~97 ms, so the second frame (the
+//! flash) only appears on the next tick.
+static constexpr int kFiringHoldTicks = 2;
+
 AutomaticShootAction::AutomaticShootAction(const WorldPoint &aimedAt, WeaponInstance *pWeapon,
         ShotKind kind, int maxShots) :
-        ShootAction(aimedAt, pWeapon, kind), stopRequested_(false),
-        maxShots_(maxShots), shotsFired_(0)
+        ShootAction(aimedAt, pWeapon, kind), stopRequested_(false), pendingStop_(false),
+        holdTicks_(0), maxShots_(maxShots), shotsFired_(0)
 {
 }
 
@@ -1685,6 +1698,12 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             // no invented time limit on the burst: it ends when the weapon is
             // stopped (the target is lost, or a player's order takes over) or
             // when the magazine is empty.
+            //
+            // The owner stays in its firing state while the gate is open. A CP
+            // turn re-runs its movement chain (AimAction -> goToState(Standing)),
+            // so re-assert the firing state here or the fire animation (muzzle
+            // flash) is dropped between triggers.
+            pPed->goToState(kPedActionStateFiring);
             pPed->setDirectionTowardPosition(aimedAt_);
             DamageToInflict dmg;
             fillDamageDesc(pPed, pWeapon_, dmg);
@@ -1697,7 +1716,20 @@ bool AutomaticShootAction::execute(uint32_t elapsed, Mission *pMission, PedInsta
             }
         }
     } else if (status_ == kActStatusWaitForTime) {
-        if (timeToWaitTimer_.update(elapsed)) {
+        // The reload timer runs from the moment the burst stops, so the fire
+        // cadence is unchanged. The firing state/animation is held a few ticks
+        // longer so the fire animation (muzzle flash) is actually drawn.
+        const bool timerDone = timeToWaitTimer_.update(elapsed);
+        if (pendingStop_) {
+            if (holdTicks_ > 0) {
+                --holdTicks_;
+                pPed->goToState(kPedActionStateFiring);
+            } else {
+                pendingStop_ = false;
+                leaveFiringState(pPed);
+            }
+        }
+        if (timerDone && !pendingStop_) {
             // time is reached so action can finish
             setSucceeded();
         }
@@ -1718,28 +1750,47 @@ void AutomaticShootAction::stop() {
         stopRequested_ = true;
     } else if (status_ == kActStatusRunning) {
         // The owner may already be gone: a ped that dies drops its weapons
-        // (`dropAllWeapons` -> `removeWeapon` -> `setOwner(nullptr)`), and the
-        // dead shooter's action is reaped on the next tick. `execute()` also
-        // calls this when the shooter is dead, so guard against the cleared
-        // owner instead of dereferencing null.
+        // (`dropAllWeapons` -> `removeWeapon` -> `setOwner(nullptr)`).
         PedInstance *pPed = pWeapon_ != nullptr ? pWeapon_->owner() : nullptr;
-        if (pPed == nullptr) {
-            setSucceeded();
+        if (pPed == nullptr || pPed->isDead()) {
+            finishBurst(pPed);
             return;
         }
-        // The bursts of the peds it has persuaded end with its own
+        // Stop the persuaded peds and start the reload delay at once so the
+        // fire cadence is unchanged, then keep the firing state a few ticks so
+        // the fire animation (muzzle flash) is drawn (fn_S_PERSON_USE_WEAPON
+        // waits for the fire animation before ending).
         pPed->stopPersuadedPedsShooting();
-        // Shooting animation is finished
-        pPed->leaveState(kPedActionStateFiring);
-        // If ped was moving before starting shooting, then resume walking
-        if (pPed->isCurrentActionOfType(kActTypeWalk)) {
-            pPed->currentAction()->resume(g_missionCtrl.mission(), pPed);
-        }
-        // The action is complete only after a certain laps of time to
-        // simulate the fact that the weapon needs to be reloaded
-        // and the shooter's reactivity to that
+        pendingStop_ = true;
+        holdTicks_ = kFiringHoldTicks;
         waitForTime(timeBeforeNextShot(pPed));
     }
+}
+
+void AutomaticShootAction::leaveFiringState(PedInstance *pPed) {
+    if (pPed == nullptr) {
+        return;
+    }
+    // Shooting animation is finished
+    pPed->leaveState(kPedActionStateFiring);
+    // If ped was moving before starting shooting, then resume walking
+    if (pPed->isCurrentActionOfType(kActTypeWalk)) {
+        pPed->currentAction()->resume(g_missionCtrl.mission(), pPed);
+    }
+}
+
+void AutomaticShootAction::finishBurst(PedInstance *pPed) {
+    if (pPed == nullptr) {
+        setSucceeded();
+        return;
+    }
+    // The bursts of the peds it has persuaded end with its own
+    pPed->stopPersuadedPedsShooting();
+    leaveFiringState(pPed);
+    // The action is complete only after a certain laps of time to
+    // simulate the fact that the weapon needs to be reloaded
+    // and the shooter's reactivity to that
+    waitForTime(timeBeforeNextShot(pPed));
 }
 
 /*!

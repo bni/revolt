@@ -137,6 +137,28 @@ void PedInstance::synchDrawnAnimWithActionState() {
 }
 
 /*!
+ * Returns the weapon whose animation the ped must show.
+ *
+ * While the ped is firing, the animation follows the weapon actually being
+ * fired (the original `move_weapons`, 0x3a970, plays the firing weapon's
+ * animation for the owner's wielded weapon `person[0x44]`), not the current
+ * selection. A weapon (de)selection during a burst therefore cannot drop the
+ * firing animation (and its muzzle flash), and it applies to every weapon and
+ * both our agents and rival agents alike. Outside a firing state the selected
+ * weapon is used.
+ */
+WeaponInstance *PedInstance::weaponForAnimation() {
+    if ((state_ == kPedActionStateStandingFiring || state_ == kPedActionStateWalkingFiring)
+            && pUseWeaponAction_ != nullptr) {
+        WeaponInstance *pUsed = pUseWeaponAction_->weapon();
+        if (pUsed != nullptr) {
+            return pUsed;
+        }
+    }
+    return selectedWeapon();
+}
+
+/*!
  * Set the given state as the new state.
  * Update corresponding animation.
  * @param as new state
@@ -1266,13 +1288,13 @@ void PedInstance::playStandOrWalkAnimation() {
 
 void PedInstance::playStandAndShootAnimation() {
     Weapon::WeaponAnimIndex weapon_idx =
-        selectedWeapon() ? selectedWeapon()->index() : Weapon::Unarmed_Anim;
+        weaponForAnimation() ? weaponForAnimation()->index() : Weapon::Unarmed_Anim;
     animationPlayer_->play(animations_.standShootAnimations[weapon_idx]);
 }
 
 void PedInstance::playWalkAndShootAnimation() {
     Weapon::WeaponAnimIndex weapon_idx =
-        selectedWeapon() ? selectedWeapon()->index() : Weapon::Unarmed_Anim;
+        weaponForAnimation() ? weaponForAnimation()->index() : Weapon::Unarmed_Anim;
     animationPlayer_->play(animations_.walkShootAnimations[weapon_idx]);
 }
 
@@ -1327,7 +1349,7 @@ void PedInstance::draw(const Point2D &screenPos) {
         return;
 
     Weapon::WeaponAnimIndex weapon_idx =
-        selectedWeapon() ? selectedWeapon()->index() : Weapon::Unarmed_Anim;
+        weaponForAnimation() ? weaponForAnimation()->index() : Weapon::Unarmed_Anim;
     Point2D posWithOffs = addOffs(screenPos);
 
     if (animationPlayer_->isCurrentAnimation(animations_.standAnimations[weapon_idx])) {
@@ -1352,7 +1374,7 @@ void PedInstance::draw(const Point2D &screenPos) {
 void PedInstance::drawSelectorAnim(const Point2D &screenPos) {
 
     Weapon::WeaponAnimIndex weapon_idx =
-        selectedWeapon() ? selectedWeapon()->index() : Weapon::Unarmed_Anim;
+        weaponForAnimation() ? weaponForAnimation()->index() : Weapon::Unarmed_Anim;
 
     if (animationPlayer_->isCurrentAnimation(animations_.standAnimations[weapon_idx])) {
         animationPlayer_->draw(screenPos, getDiscreteDirection());
@@ -1405,8 +1427,9 @@ void PedInstance::handleWeaponDeselected(WeaponInstance * wi) {
         // don't warn if ped is police to limit calls
         EventManager::fire<ShootingWeaponSelectedEvent>(this, false);
     }
-    // Update animation
-    playStandOrWalkAnimation();
+    // Update animation. A weapon change must not drop an in-progress firing
+    // animation: synchDrawnAnimWithActionState() keeps the firing state.
+    synchDrawnAnimWithActionState();
 }
 
 /*!
@@ -1423,7 +1446,7 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
     switch(wi->getClass()->getType()) {
     case Weapon::EnergyShield:
         addActionUseEnergyShield(wi);
-        playStandOrWalkAnimation();
+        synchDrawnAnimWithActionState();
         break;
     case Weapon::MediKit:
         if (previousWeapon != nullptr &&
@@ -1438,7 +1461,7 @@ void PedInstance::handleWeaponSelected(WeaponInstance * wi, WeaponInstance * pre
         break;
     default:
         if (wi->canShoot()) {
-            playStandOrWalkAnimation();
+            synchDrawnAnimWithActionState();
         }
         break;
     }
