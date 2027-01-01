@@ -301,6 +301,24 @@ static bool getResourcePath(fs::path& resourcePath) {
         return true;
     }
 
+    bool File::getOrCreateScreenshotFolder(fs::path& folderPath) {
+        if (userConfFolderPath_.empty()) {
+            FSERR(Log::k_FLG_IO, "File", "getOrCreateScreenshotFolder", ("User config folder is not initialized."));
+            return false;
+        }
+
+        folderPath = userConfFolderPath_ / "screenshots";
+        if (!fs::exists(folderPath)) {
+            LOG(Log::k_FLG_IO, "File", "getOrCreateScreenshotFolder", ("Creating screenshot folder %s", folderPath.string().c_str()));
+            if (!fs::create_directories(folderPath)) {
+                FSERR(Log::k_FLG_IO, "File", "getOrCreateScreenshotFolder", ("Could not create screenshot folder."));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     void File::getDefaultSaveFolder(std::string& confFolderPath) {
         fs::path savepath = userConfFolderPath_ / "save";
         confFolderPath.append(savepath.string());

@@ -141,7 +141,6 @@ bool BaseApp::initialize() {
 
         menus_.initialize(isLoadIntroResources());
 
-        // TODO : add a parameter somewhere to load custom files
         OriginalFilesAnimationLoader loader;
         loader.loadAnimations(animationManager_);
         animationManager_.checkLoadIsOk();

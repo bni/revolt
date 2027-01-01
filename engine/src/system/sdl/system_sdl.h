@@ -153,6 +153,10 @@ protected:
     void calculateGameViewport();
     //! (Re)create the offscreen game texture at 640 x gameHeight_
     void recreateGameTexture();
+    //! Saves the presented frame (CRT effect included) to
+    //! ~/.revolt/screenshots as a PNG, cropped to the given viewport.
+    //! @return true if the screenshot was written.
+    bool saveScreenshot(const SDL_Rect &viewport);
     //! Recompute the viewport/texture when the window size has changed
     //! (e.g. after the fullscreen transition that follows showWindow()).
     void syncViewportToWindow();
@@ -229,6 +233,8 @@ protected:
     //! Last relative mouse delta scaled to game coords (float, no truncation)
     float lastRelX_ = 0.0f;
     float lastRelY_ = 0.0f;
+    //! Set when the user pressed the screenshot key; consumed by updateScreen().
+    bool screenshotRequested_ = false;
 };
 
 }

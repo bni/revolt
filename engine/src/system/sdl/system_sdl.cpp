@@ -23,6 +23,8 @@
 
 #include "system_sdl.h"
 
+#include <SDL3_image/SDL_image.h>
+
 #ifdef HAVE_SDL_MIXER
 
 #include "mixer/sdlmixeraudio.h"
@@ -33,6 +35,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <ctime>
 #include <format>
 #include <mutex>
 #include <optional>
@@ -357,6 +360,14 @@ void SystemSDL::updateScreen() {
         shader_->disable();
     }
 
+    // A screenshot requested this frame is taken from the presented window
+    // content (so it includes the CRT shader and the cursor), before it is
+    // swapped to the front buffer.
+    if (screenshotRequested_) {
+        screenshotRequested_ = false;
+        saveScreenshot(viewportRect_);
+    }
+
     SDL_RenderPresent(pRenderer_);
 
     // Restore game texture as render target for the next frame
@@ -486,6 +497,57 @@ void SystemSDL::recreateGameTexture() {
     }
     SDL_SetTextureScaleMode(pGameTexture_, SDL_SCALEMODE_NEAREST);
     SDL_SetRenderTarget(pRenderer_, pGameTexture_);
+}
+
+bool SystemSDL::saveScreenshot(const SDL_Rect &viewport) {
+    fs::path folder;
+    if (!fs_utl::File::getOrCreateScreenshotFolder(folder)) {
+        FSERR(Log::k_FLG_IO, "SystemSDL", "saveScreenshot", ("Could not create the screenshots folder"))
+        return false;
+    }
+
+    // Local timestamp down to the millisecond, e.g. 2026-02-14_09.31.07.482.
+    // Dots are used as the time separator so the name is valid on every
+    // platform (Windows forbids ':').
+    const auto now = std::chrono::system_clock::now();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        now.time_since_epoch()) % 1000;
+    const std::time_t time = std::chrono::system_clock::to_time_t(now);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &time);
+#else
+    localtime_r(&time, &tm);
+#endif
+    std::string filename = std::format(
+        "{:04d}-{:02d}-{:02d}_{:02d}.{:02d}.{:02d}.{:03d}.png",
+        tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+        tm.tm_hour, tm.tm_min, tm.tm_sec, static_cast<int>(ms.count()));
+
+    const fs::path filePath = folder / filename;
+
+    // Read back the window render target: this holds the fully presented frame
+    // (game/menu, cursor and CRT effect). The viewport is reset first so the
+    // read is not clipped to a sub-area (e.g. left over by the minimap
+    // renderer); the crop rect then selects the game area, excluding the black
+    // letterbox borders.
+    SDL_SetRenderViewport(pRenderer_, nullptr);
+    SDL_Surface *surface = SDL_RenderReadPixels(pRenderer_, &viewport);
+    if (surface == nullptr) {
+        FSERR(Log::k_FLG_GFX, "SystemSDL", "saveScreenshot", ("Could not read the frame pixels: %s", SDL_GetError()))
+        return false;
+    }
+
+    const bool saved = IMG_SavePNG(surface, filePath.string().c_str());
+    SDL_DestroySurface(surface);
+
+    if (!saved) {
+        FSERR(Log::k_FLG_IO, "SystemSDL", "saveScreenshot", ("Could not save screenshot %s: %s", filePath.string().c_str(), SDL_GetError()))
+        return false;
+    }
+
+    FSINFO(Log::k_FLG_IO, "SystemSDL", "saveScreenshot", ("Screenshot saved to %s", filePath.string().c_str()))
+    return true;
 }
 
 void SystemSDL::setMinGameViewport(int width, int height) {
@@ -666,6 +728,15 @@ bool SystemSDL::pumpEvents(FS_Event &evtOut) {
             break;
         case SDL_EVENT_KEY_DOWN:
             {
+            // Q is the screenshot shortcut: flag the frame so that it is
+            // captured by the next updateScreen(), and do not forward the
+            // event to the game.
+            if (evtIn.key.key == SDLK_Q) {
+                if (!evtIn.key.repeat) {
+                    screenshotRequested_ = true;
+                }
+                break;
+            }
             // Check if key pressed is a modifier
             switch(evtIn.key.key) {
                 case SDLK_RSHIFT:

@@ -62,6 +62,8 @@ namespace fs_utl {
         static bool getUserConfFullPath(fs::path& confFullPath);
         //! Creates (if needed) and returns the per-user config folder (~/.revolt).
         static bool getOrCreateUserConfFolder();
+        //! Creates (if needed) and returns the screenshot folder (~/.revolt/screenshots).
+        static bool getOrCreateScreenshotFolder(fs::path& folderPath);
         //! Sets the path to the original data files.*/
         static void setOriginalDataFolder(const std::string& path);
         //! Resolves a user-selected folder to the one that really holds the

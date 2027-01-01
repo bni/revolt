@@ -52,14 +52,5 @@ public:
     void loadAnimations(AnimationManager &pAnimMgr) override;
 };
 
-/*!
- * This implementation loads aninmation from custom files
- * ie with a open format.
- */
-class CustomFilesAnimationLoader : public AnimationLoader {
-public:
-    void loadAnimations(AnimationManager &pAnimMgr) override;
-};
-
 }
 #endif // GFX_ANIMATIONLOADER_H

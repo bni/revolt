@@ -52,6 +52,7 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * Insert: show/hide the agent names above the agent cards in the modern HUD
    layout.
  * P: pause the game.
+ * Q: save a screenshot to `~/.revolt/screenshots`.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
    explode and damage everything nearby.
  * F1 - F8: select/deselect an inventory item.
@@ -147,19 +148,19 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
+* Disperse when clicking the group.
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 
 ## Wild ideas
 * American Revolt expansion has 10 multiplayer maps. I never got to experience NetBIOS multiplayer in Syndicate back in the day. It is the end goal of this project to be able to play Syndicate LAN TCP/IP multiplayer.
 * Option to see inside buildings when agent enter a building. Should be possible to do with 50% transparency on the tiles when agens are inside.
-* Modern HUD layouts that can be cycled with Backspace in game. Bottom corners HUD layout. DONE
-* Display agents names in HUD. DONE
+* DONE Modern HUD layouts that can be cycled with Backspace in game. Bottom corners HUD layout.
+* DONE Display agents names in HUD.
 * Interpolate the animations of agents, NPCs, cars etc. Smoother animations without affecting game speed.
-* Touch pad two finger panning.
-* Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled. DONE
-* Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.
+* DONE Option to render menus/intro 320x200, 640x400, 1:1.2 fullscreen (like today), or CRT shader scaled.
 * Active pause.
+* Make research, world map, clock, equip exist "in mission", as interactive popout UI. So you can research, change taxes etc while playing a mission.
 * WASD for agent walking instead of panning?
 * Make the map/scanner click to expand, to view a much larger chunk of the map.
 * Excessive burning effects feature. Much longer burn time and larger fires than the original, on for example cars.
