@@ -128,11 +128,12 @@ protected:
     void drawSelectAllButton();
     void drawMissionHint();
     void drawWeaponSelectors();
-    //! Draws the "ACTIVE PAUSE" banner centred at the top of the screen.
-    void drawActivePauseBanner();
-    //! Draws the NC date/time (day, year, hour) in the top-right corner,
-    //! using the intro font and colours.
+    //! Draws the NC date/time (day, year, hour) in the top-right corner on a
+    //! dotted bar, plus the active-pause label to its left when paused, using
+    //! the intro font and colours.
     void drawGameClock();
+    //! Draws the black/grey dotted background bar of the clock.
+    void drawClockBar(const Point2D &pos, int width);
     //! Draws the agent-name panels above the cards (modern layout only)
     void drawAgentNames();
     ///@}

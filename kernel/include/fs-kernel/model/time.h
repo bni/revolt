@@ -109,7 +109,7 @@ public:
 
     //! Return the fixed-width representation of the time in the given string.
     //! Port deviation from the original `"%02d:%d:%dNC"`: the format is
-    //! `"HH:MM DDD YYNC"` (minutes fixed at 00, day zero-padded to 3 digits)
+    //! `"DDD YYNC HH:MM"` (day zero-padded to 3 digits, minutes fixed at 00)
     //! so the string width is stable until the year reaches 100.
     void getTimeAsStr(std::string &timeStr);
 

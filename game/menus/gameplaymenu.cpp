@@ -64,6 +64,15 @@ static constexpr uint32_t kMaxSimStepsPerFrame = 5;
 //! Working in raw units avoids the rounding drift a percentage round-trip has.
 static constexpr int kIpaWheelStep = 26;
 
+//! Horizontal padding (in pixels) between the clock/pause text and the bar
+//! edges. The bars themselves sit flush against the top screen edge.
+static constexpr int kClockPadding = 4;
+//! Width of the tiling banner/dotted background sprite (1798).
+static constexpr int kBannerSpriteWidth = 64;
+//! When false, the squad leader's name no longer flashes yellow. The
+//! alternating-font wiring is kept intact so flipping this re-enables it.
+static constexpr bool kBlinkLeaderName = false;
+
 GameplayMenu::GameplayMenu(fs_eng::MenuManager *m) :
 Menu(m, fs_game_menus::kMenuIdGameplay, fs_game_menus::kMenuIdDebrief),
 tick_count_(0), sim_elapsed_(0),
@@ -509,10 +518,6 @@ void GameplayMenu::handleRender() {
         drawAgentNames();
     }
 
-    if (activePause_) {
-        drawActivePauseBanner();
-    }
-
     // The NC clock is drawn on top of any layout (unless disabled with Home).
     drawGameClock();
 }
@@ -520,7 +525,12 @@ void GameplayMenu::handleRender() {
 /*!
  * Draws the current NC date and time in the top-right corner, in the same
  * font and colours as the intro subtitles (bright blue ink, darker blue
- * outline). Format: `HH:MM DDD YYNC` (e.g. `18:00 001 85NC`).
+ * outline). Format: `DDD YYNC HH:MM` (e.g. `001 85NC 18:00`).
+ *
+ * The clock sits on the same black/grey dotted bar as the agent-name panels,
+ * flush in the top-right corner of the screen. When the mission is
+ * active-paused, the "ACTIVE PAUSE" label gets its own dotted bar, flush in
+ * the top-left corner.
  *
  * Every field has a fixed width up to year 99: the hour and minute are always
  * two characters (MM is a fixed placeholder, the clock only counts hours) and
@@ -528,22 +538,52 @@ void GameplayMenu::handleRender() {
  * so the string only grows once it reaches 100.
  */
 void GameplayMenu::drawGameClock() {
-    if (!showGameTime_) {
-        return;
-    }
-
     fs_eng::Font *clockFont = menu_manager_->fonts().clockFont();
     if (clockFont == nullptr) {
         return;
     }
 
-    fs_knl::GameTime time = g_Session.currentTime();
-    std::string clockStr;
-    time.getTimeAsStr(clockStr);
+    // Glyphs are vertically centred in the status-bar-height dotted bar, which
+    // is flush against the top screen edge.
+    const int textY = (HudLayout::kStatusBarHeight - clockFont->textHeight()) / 2;
+    const int screenWidth = g_System.getGameWidth();
 
-    constexpr int kMargin = 2;
-    int x = g_System.getGameWidth() - clockFont->drawnTextWidth(clockStr) - kMargin;
-    clockFont->drawText(x, kMargin, clockStr);
+    if (showGameTime_) {
+        fs_knl::GameTime time = g_Session.currentTime();
+        std::string clockStr;
+        time.getTimeAsStr(clockStr);
+
+        int clockWidth = clockFont->drawnTextWidth(clockStr);
+        int barLeft = screenWidth - 2 * kClockPadding - clockWidth;
+
+        drawClockBar({barLeft, 0}, screenWidth - barLeft);
+        clockFont->drawText(screenWidth - kClockPadding - clockWidth, textY, clockStr);
+    }
+
+    if (activePause_) {
+        std::string pauseStr = getMessage("GAME_ACTIVE_PAUSED");
+        int pauseWidth = clockFont->drawnTextWidth(pauseStr);
+        int barWidth = pauseWidth + 2 * kClockPadding;
+
+        // Flush in the top-left corner.
+        drawClockBar({0, 0}, barWidth);
+        clockFont->drawText(kClockPadding, textY, pauseStr);
+    }
+}
+
+/*!
+ * Draws a black bar with the same grey dotting as the agent-name panels (and
+ * the mission status banner). The 64px banner sprite 1798 tiles horizontally,
+ * and the last tile is clipped to the bar width so the bar never overhangs.
+ */
+void GameplayMenu::drawClockBar(const Point2D &pos, int width) {
+    g_System.drawFillRect(pos, width, HudLayout::kStatusBarHeight,
+            missionPalette_[fs_eng::kPaletteGameColorBlack]);
+    for (int x = 0; x < width; x += kBannerSpriteWidth) {
+        int tileWidth = std::min(kBannerSpriteWidth, width - x);
+        g_SpriteMgr.drawSpriteSubRect(1798, 0, 0, tileWidth, HudLayout::kStatusBarHeight,
+                {pos.x + x, pos.y}, tileWidth, HudLayout::kStatusBarHeight);
+    }
 }
 
 void GameplayMenu::handleLeave()
@@ -1341,23 +1381,6 @@ void GameplayMenu::drawMissionHint() {
 }
 
 /*!
- * Draws the "ACTIVE PAUSE" banner horizontally centred at the top of the
- * screen. No background fill and no outline: it uses the agent-name orange in
- * the large GameFont used by the old pause panel.
- */
-void GameplayMenu::drawActivePauseBanner() {
-    std::string text = getMessage("GAME_ACTIVE_PAUSED");
-    fs_eng::GameFont *font_used = gameFont();
-    int txt_width = font_used->textWidth(text);
-    constexpr int kTopMargin = 6;
-    int txt_posx = g_System.getGameWidth() / 2 - txt_width / 2;
-    int txt_posy = kTopMargin;
-
-    const fs_eng::FSColor ink {255, 60, 8, 255};        // orange ink
-    font_used->drawText(txt_posx, txt_posy, text, ink);
-}
-
-/*!
  * Toggles active pause. On resume the orders planned while paused are replayed
  * into the mission command queue, then cleared.
  */
@@ -1686,9 +1709,10 @@ void GameplayMenu::drawAgentNames() {
         }
 
         // The leader's name flashes yellow, in sync with the blinking leader
-        // marker on the map (same animation frame / phase).
+        // marker on the map (same animation frame / phase). Currently disabled
+        // via kBlinkLeaderName; the wiring is kept for later re-enabling.
         bool yellow = false;
-        if (selection_.getLeaderSlot() == a) {
+        if (kBlinkLeaderName && selection_.getLeaderSlot() == a) {
             fs_knl::SFXObject *pMarker = mission_->sfxObjects(4 + a);
             if (pMarker != nullptr) {
                 const uint8_t last = g_SpriteMgr.lastFrame(pMarker->currentAnimationBase());

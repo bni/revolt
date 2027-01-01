@@ -36,8 +36,8 @@ TEST_CASE( "GameTime", "[kernel][gametime]" ) {
         std::string timeAsString;
 
         cut.getTimeAsStr(timeAsString);
-        // Port deviation: fixed-width "HH:MM DDD YYNC" (see getTimeAsStr).
-        REQUIRE( timeAsString.compare("21:00 001 85NC") == 0 );
+        // Port deviation: fixed-width "DDD YYNC HH:MM" (see getTimeAsStr).
+        REQUIRE( timeAsString.compare("001 85NC 21:00") == 0 );
     }
 
     SECTION( "Should update time with default hour duration") {

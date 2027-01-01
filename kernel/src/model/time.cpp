@@ -131,10 +131,10 @@ void GameTime::setFrameCounter(uint32_t ticks) {
 void GameTime::getTimeAsStr(std::string &timeStr) {
     // Port deviation from the original `"%02d:%d:%dNC"` (`ShowGameTime`,
     // 0x18f30). A fixed-width layout keeps the right-aligned clock from
-    // jittering as the day or year gains digits. The clock only counts whole
-    // hours, so the minutes field is a fixed `00`; the width stays constant
-    // until the year reaches 100.
-    timeStr = std::format("{:02d}:00 {:03d} {}NC", currentHour(), currentDay_, currentYear_);
+    // jittering as the day or year gains digits. The date comes first and the
+    // clock time last; the clock only counts whole hours, so the minutes field
+    // is a fixed `00`. The width stays constant until the year reaches 100.
+    timeStr = std::format("{:03d} {}NC {:02d}:00", currentDay_, currentYear_, currentHour());
 }
 
 /*!
