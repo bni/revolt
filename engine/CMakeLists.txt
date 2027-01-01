@@ -39,6 +39,7 @@ set(HEADER_LIST
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/gfx/fstexture.h"
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/gfx/animationplayer.h"
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/sound/audio.h"
+    "${Revolt_SOURCE_DIR}/engine/include/fs-engine/sound/limiter.h"
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/sound/musicmanager.h"
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/sound/sound.h"
     "${Revolt_SOURCE_DIR}/engine/include/fs-engine/sound/soundmanager.h"

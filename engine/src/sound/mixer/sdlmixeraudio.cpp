@@ -27,6 +27,7 @@
 #include "adlmidi.h"
 
 #include "fs-utils/log/log.h"
+#include "fs-engine/sound/limiter.h"
 #include "sdlmixersound.h"
 
 namespace {
@@ -53,6 +54,15 @@ ADL_MIDIPlayer *pMidiPlayer = nullptr;
  * output. Only used by the audio thread.
  */
 std::vector<float> s_musicBuffer;
+/*!
+ * Master-bus limiter state (gain, 1.0 = no reduction). Only used by the audio
+ * thread; reset when the mixer (re)starts.
+ */
+float s_limiterEnvelope { 1.0f };
+//! Master-bus output ceiling: leaves a little headroom below full scale.
+constexpr float kLimiterCeiling { 0.95f };
+//! Per-sample release coefficient (~110 ms at 44.1 kHz).
+constexpr float kLimiterRelease { 0.0002f };
 
 /**
  * This is the post mix callback that SDL3_mixer will call once all the
@@ -63,12 +73,7 @@ std::vector<float> s_musicBuffer;
  */
 void SDLCALL fs_post_mix_callback(void *userdata, [[maybe_unused]] MIX_Mixer *pMixer,
                                   const SDL_AudioSpec *spec, float *pcm, int samples) {
-    if (!is_playing.load(std::memory_order_relaxed)) {
-        return;
-    }
-
-    auto p = static_cast<struct ADL_MIDIPlayer *>(userdata);
-    if (p == nullptr || spec == nullptr || pcm == nullptr || spec->channels <= 0) {
+    if (spec == nullptr || pcm == nullptr || spec->channels <= 0) {
         return;
     }
 
@@ -78,35 +83,44 @@ void SDLCALL fs_post_mix_callback(void *userdata, [[maybe_unused]] MIX_Mixer *pM
         return;
     }
 
-    // ADLMIDI always generates an interleaved stereo signal.
-    // Note that adl_playFormat() expects the sample count for ALL the
-    // channels (ie 2 * frames for a stereo output).
-    s_musicBuffer.resize(static_cast<size_t>(frames) * 2);
-    int renderedSamples = adl_playFormat(p, frames * 2,
-                                         reinterpret_cast<ADL_UInt8 *>(s_musicBuffer.data()),
-                                         reinterpret_cast<ADL_UInt8 *>(s_musicBuffer.data() + 1),
-                                         &s_audioFormat);
-    if (renderedSamples <= 0) {
-        is_playing.store(false, std::memory_order_relaxed);
-        return;
-    }
-    const int renderedFrames = renderedSamples / 2;
-
-    const float gain = s_musicGain.load(std::memory_order_relaxed);
-    for (int frame = 0; frame < renderedFrames; frame++) {
-        const float left = s_musicBuffer[frame * 2] * gain;
-        const float right = s_musicBuffer[frame * 2 + 1] * gain;
-        if (channels == 2) {
-            pcm[frame * 2] += left;
-            pcm[frame * 2 + 1] += right;
-        } else {
-            // Mono mixer: downmix the stereo music
-            const float mono = (left + right) * 0.5f;
-            for (int channel = 0; channel < channels; channel++) {
-                pcm[frame * channels + channel] += mono;
+    if (is_playing.load(std::memory_order_relaxed)) {
+        auto p = static_cast<struct ADL_MIDIPlayer *>(userdata);
+        if (p != nullptr) {
+            // ADLMIDI always generates an interleaved stereo signal.
+            // Note that adl_playFormat() expects the sample count for ALL the
+            // channels (ie 2 * frames for a stereo output).
+            s_musicBuffer.resize(static_cast<size_t>(frames) * 2);
+            int renderedSamples = adl_playFormat(p, frames * 2,
+                                                 reinterpret_cast<ADL_UInt8 *>(s_musicBuffer.data()),
+                                                 reinterpret_cast<ADL_UInt8 *>(s_musicBuffer.data() + 1),
+                                                 &s_audioFormat);
+            if (renderedSamples <= 0) {
+                is_playing.store(false, std::memory_order_relaxed);
+            } else {
+                const int renderedFrames = renderedSamples / 2;
+                const float gain = s_musicGain.load(std::memory_order_relaxed);
+                for (int frame = 0; frame < renderedFrames; frame++) {
+                    const float left = s_musicBuffer[frame * 2] * gain;
+                    const float right = s_musicBuffer[frame * 2 + 1] * gain;
+                    if (channels == 2) {
+                        pcm[frame * 2] += left;
+                        pcm[frame * 2 + 1] += right;
+                    } else {
+                        // Mono mixer: downmix the stereo music
+                        const float mono = (left + right) * 0.5f;
+                        for (int channel = 0; channel < channels; channel++) {
+                            pcm[frame * channels + channel] += mono;
+                        }
+                    }
+                }
             }
         }
     }
+
+    // Master-bus limiter: the original is monophonic, but the port mixes many
+    // full-scale SFX at once. Without this the summed tracks hard-clip.
+    fs_eng::applyPeakLimiter(pcm, samples, kLimiterCeiling, kLimiterRelease,
+        s_limiterEnvelope);
 }
 
 }
@@ -238,6 +252,7 @@ bool SdlMixerAudio::init(EFrequency freq, [[maybe_unused]] EFormat fmt, EChannel
 
     LOG(Log::k_FLG_SND, "Audio", "init", ("Sound system initialized"));
 
+    s_limiterEnvelope = 1.0f;
     initialized_ = true;
     return true;
 }
@@ -267,6 +282,7 @@ bool SdlMixerAudio::quit() {
     tracks_.fill(nullptr);
     MIX_Quit();
 
+    s_limiterEnvelope = 1.0f;
     initialized_ = false;
     return true;
 }

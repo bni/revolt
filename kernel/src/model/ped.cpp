@@ -775,10 +775,11 @@ void PedInstance::warnAndFollowTarget(PedInstance *pTarget, Mission *pMission,
     setNextStatePerson(kPersonStateGiveWarning);
     // Original person_intel (0x31830) GIVE_WARNING entry: the alarm sample is
     // played and `data_55302` rearmed to 0xc8 only when the cooldown is zero.
-    // The kernel cannot play audio, so it emits the warning event the menu
-    // turns into the alarm sample. Guards do not play the police alarm.
+    // The sample is played by the menu from the warning event (which keeps the
+    // menu's one-shot gate); it is distance-culled by the officer's visibility
+    // through play_distance_sample (0x10360). Guards do not play the alarm.
     if (playAlarm && pMission != nullptr && pMission->requestPoliceAlarm()) {
-        EventManager::fire<PoliceWarningEmittedEvent>(0);
+        EventManager::fire<PoliceWarningEmittedEvent>(this);
     }
     // Original set_who_shot_me: person[0x2c] = 30 - get_person_adrenlin(30).
     setStateTimer(getWarningDelayTicks());
@@ -1728,6 +1729,17 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
     // send an event to alert agent died
     if (isOurAgent()) {
         EventManager::fire<AgentDiedEvent>(this);
+    }
+}
+
+void PedInstance::playDistanceSample(size_t sample) {
+    // Original play_distance_sample (0x10360): the thing's ownership is tested
+    // first (our agents are always audible), then the view-relative bounds.
+    // The port uses the renderer's on-screen flag for the bounds, so the cull
+    // follows the actual viewport (which can be larger than the original's
+    // fixed 640x400).
+    if (isOurAgent() || isVisibleOnScreen()) {
+        g_SoundMgr.play(sample);
     }
 }
 

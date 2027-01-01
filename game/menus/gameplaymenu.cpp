@@ -1871,10 +1871,11 @@ void GameplayMenu::handleWeaponSelection(uint8_t selectorIndex) {
  * Method to intercept game events.
  */
 void GameplayMenu::onPoliceWarningEmittedEvent([[maybe_unused]] fs_knl::PoliceWarningEmittedEvent *pEvt) {
-    if (canPlayPoliceWarnSound_) {
-        // Original `person_intel` (0x31830): the distance-attenuated alarm
-        // sample 0x1c, gated by the `data_55302` cooldown on Mission.
-        g_SoundMgr.play(fs_eng::POLICE_ALARM);
+    if (canPlayPoliceWarnSound_ && pEvt->pPed != nullptr) {
+        // Original `person_intel` (0x31830): the alarm sample 0x1c, gated by
+        // the `data_55302` cooldown on Mission. `play_distance_sample` (0x10360)
+        // silences a police officer outside the view volume.
+        pEvt->pPed->playDistanceSample(fs_eng::POLICE_ALARM);
         canPlayPoliceWarnSound_ = false;
     }
 }

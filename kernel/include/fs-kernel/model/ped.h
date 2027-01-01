@@ -599,6 +599,15 @@ public:
     void handleHit(DamageToInflict &d) override;
     //! Method when a Ped is dead
     void handleDeath(const DamageToInflict &damage);
+    /*!
+     * Plays a positional game sample emitted by this ped, mirroring the
+     * original `play_distance_sample` (0x10360): the sample is heard when the
+     * ped belongs to the player's squad (our agents are always audible, even
+     * off screen), or when the ped is inside the view volume (the port's
+     * renderer visibility flag). An off-screen enemy's weapon report,
+     * persuasion or police alarm is therefore silent.
+     */
+    void playDistanceSample(size_t sample);
     //! Return true if Ped is currently being hit by bullet
     bool isHitByBullet();
     ///@}
@@ -1036,8 +1045,8 @@ struct ShootingWeaponSelectedEvent {
 /** \brief Event sent when a policeman warns an armed agent.
  */
 struct PoliceWarningEmittedEvent {
-    // for compilation
-    int id;
+    // The police ped that emitted the alarm (used to distance-cull the sample).
+    PedInstance *pPed;
 };
 
 }

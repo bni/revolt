@@ -1505,7 +1505,9 @@ HitAction(d) {
  */
 void PersuadedHitAction::doStart([[maybe_unused]] Mission *pMission, PedInstance *pPed) {
     pPed->playPersuadedAnimation();
-    g_SoundMgr.play(fs_eng::PERSUADE);
+    // Original affect_person (0x30600) plays the persuasion sample through
+    // play_distance_sample (0x10360): an off-screen victim's scream is silent.
+    pPed->playDistanceSample(fs_eng::PERSUADE);
     waitForAnimation();
 }
 

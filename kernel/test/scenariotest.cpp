@@ -277,3 +277,51 @@ TEST_CASE( "Scenario commands", "[kernel][scenario]" ) {
         REQUIRE_FALSE( action.hasFailed() );
     }
 }
+
+/*!
+ * @brief AUD-4: the original `play_distance_sample` (0x10360) plays a thing's
+ * sample when the thing belongs to the local player (our agents are always
+ * audible) or when it is inside the view volume. The port uses the renderer's
+ * on-screen flag for the view test, so an off-screen enemy's report is silent.
+ */
+TEST_CASE( "A positional sample is distance-culled for non-player things",
+        "[kernel][scenario][sound]" ) {
+    MissionScenario scenario;
+    // The player's agents must be the first peds of the mission.
+    fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(6, 5);
+    fs_knl::PedInstance *pEnemy =
+        scenario.addPed(fs_knl::PedInstance::kPedTypeGuard, 5, 5);
+    scenario.soundManager().clearPlayed();
+
+    SECTION( "an off-screen enemy ped is silent" ) {
+        pEnemy->setVisibleOnScreen(false);
+        pEnemy->playDistanceSample(fs_eng::PISTOL);
+        REQUIRE( scenario.soundManager().played().empty() );
+    }
+
+    SECTION( "an on-screen enemy ped is audible" ) {
+        pEnemy->setVisibleOnScreen(true);
+        pEnemy->playDistanceSample(fs_eng::PISTOL);
+        REQUIRE( scenario.soundManager().played().size() == 1 );
+        REQUIRE( scenario.soundManager().played()[0] == fs_eng::PISTOL );
+    }
+
+    SECTION( "our agent is always audible, even off screen" ) {
+        pAgent->setVisibleOnScreen(false);
+        pAgent->playDistanceSample(fs_eng::PISTOL);
+        REQUIRE( scenario.soundManager().played().size() == 1 );
+    }
+
+    SECTION( "an enemy weapon report follows its owner's visibility" ) {
+        fs_knl::WeaponInstance *pWeapon =
+            scenario.giveWeapon(pEnemy, fs_knl::Weapon::Pistol);
+        pEnemy->setVisibleOnScreen(false);
+        scenario.soundManager().clearPlayed();
+        pWeapon->playSound();
+        REQUIRE( scenario.soundManager().played().empty() );
+
+        pEnemy->setVisibleOnScreen(true);
+        pWeapon->playSound();
+        REQUIRE( scenario.soundManager().played().size() == 1 );
+    }
+}

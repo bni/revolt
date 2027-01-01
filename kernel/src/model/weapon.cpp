@@ -473,7 +473,15 @@ void WeaponInstance::draw(const Point2D &screenPos) {
  * Plays the sound associated with that weapon.
  */
 void WeaponInstance::playSound() {
-    g_SoundMgr.play(pWeaponClass_->getSound());
+    // Original move_weapons (0x3a970) plays the report through
+    // play_distance_sample (0x10360) with the weapon thing: the owner's
+    // ownership/view test decides whether it is heard. A weapon with no owner
+    // (e.g. a bomb on the ground) keeps the plain playback.
+    if (pOwner_ != nullptr) {
+        pOwner_->playDistanceSample(pWeaponClass_->getSound());
+    } else {
+        g_SoundMgr.play(pWeaponClass_->getSound());
+    }
 }
 
 void WeaponInstance::activate() {
