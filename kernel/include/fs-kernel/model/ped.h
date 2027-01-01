@@ -620,6 +620,11 @@ public:
     bool isPersuaded() const { return owner_ != nullptr; }
     //! Returns true if this ped can persuade that ped
     bool canPersuade(PedInstance *pOtherPed, int persuadotronRange);
+    //! Original per-person persuasion points contributed to a squad total
+    //! (`can_i_persuad_you`, 0x302a0). The table used when the target of the
+    //! persuasion is an enemy agent differs from the weaker one-sided check
+    //! used for civilians, criminals, guards and police.
+    static int persuasionPoints(PedType type, bool agentTarget);
     //! Return owner of persuaded
     PedInstance * owner() { return owner_; }
     //! Adds given ped to the list of persuaded peds by this agent
@@ -895,8 +900,6 @@ private:
     //! Called when a weapon has no ammo to select another one
     void handleSelectedWeaponHasNoAmmo();
 
-    //! Returns the number of points an agent must have to persuade a ped of given type
-    uint16_t getRequiredPointsToPersuade(PedType type);
     //! When a ped dies, changes the persuaded owner/persuaded_group relation.
     void updatePersuadedRelations(Squad *pSquad);
 
@@ -1009,8 +1012,6 @@ protected:
     
     //! controller of ped - for persuaded
     PedInstance *owner_;
-    //! Points obtained by agents for persuading peds
-    uint16_t totalPersuasionPoints_;
     //! The group of peds that this ped has persuaded
     std::set <PedInstance *> persuadedSet_;
     //! Tells whether the panic can react to panic or not

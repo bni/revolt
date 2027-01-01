@@ -1081,3 +1081,66 @@ TEST_CASE( "Leaving a vehicle restores the base speed stat", "[kernel][ped]" ) {
     REQUIRE( pPed->baseSpeedStat() == 0x30 );
     REQUIRE( pPed->speedStat() == 0x30 );
 }
+
+/*!
+ * @brief 1.4: can_i_persuad_you (0x302a0) sums per-type persuasion points over
+ * the persuader's squad and the target's squad instead of comparing a
+ * per-target threshold against an accumulated total. Squads are the eight-slot
+ * People blocks, so a team occupies one block and the player's four agents
+ * share block 0. The squad total is scaled by the Eyes mod plus one.
+ */
+TEST_CASE( "Persuasion uses the original squad-sum model", "[kernel][ped]" ) {
+    using PT = fs_knl::PedInstance::PedType;
+
+    SECTION( "per-type persuasion point values" ) {
+        // Table used when the target is an enemy agent.
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeAgent, true) == 5 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypePolice, true) == 4 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeGuard, true) == 3 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeCriminal, true) == 2 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeCivilian, true) == 1 );
+
+        // Weaker one-sided table used against non-agent targets.
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeAgent, false) == 5 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypePolice, false) == 2 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeGuard, false) == 2 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeCriminal, false) == 1 );
+        REQUIRE( fs_knl::PedInstance::persuasionPoints(PT::kPedTypeCivilian, false) == 1 );
+    }
+
+    SECTION( "police threshold scales with the squad total and the Eyes mod" ) {
+        MissionScenario scenario;
+        // A lone agent occupies People block 0 (ids 0-7).
+        fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(10, 10);
+        // Push the next id past 8 so the targets land in a different block.
+        for (int i = 0; i < 7; ++i) {
+            scenario.addCar(3 + i, 3);
+        }
+        fs_knl::PedInstance *pPolice = scenario.addPed(
+            fs_knl::PedInstance::kPedTypePolice, 10, 11);
+        fs_knl::PedInstance *pCivilian = scenario.addPed(
+            fs_knl::PedInstance::kPedTypeCivilian, 10, 12);
+
+        // Lone agent: 5 points, no Eyes mod -> 5 + 1 = 6, below the police 8.
+        REQUIRE_FALSE( pAgent->canPersuade(pPolice, 1000) );
+        // A civilian only needs 1.
+        REQUIRE( pAgent->canPersuade(pCivilian, 1000) );
+
+        // Eyes V1 doubles the squad total: (5 * 2) + 1 = 11 >= 8.
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_EYES, fs_knl::Mod::MOD_V1));
+        REQUIRE( pAgent->canPersuade(pPolice, 1000) );
+    }
+
+    SECTION( "an enemy agent needs the 32-point gate" ) {
+        MissionScenario scenario;
+        fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(10, 10);
+        for (int i = 0; i < 7; ++i) {
+            scenario.addCar(3 + i, 3);
+        }
+        fs_knl::PedInstance *pEnemy = scenario.addPed(
+            fs_knl::PedInstance::kPedTypeAgent, 10, 11);
+
+        // 5 points + 1 = 6, far below the 32 gate.
+        REQUIRE_FALSE( pAgent->canPersuade(pEnemy, 1000) );
+    }
+}

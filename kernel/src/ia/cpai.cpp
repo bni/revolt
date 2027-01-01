@@ -113,14 +113,14 @@ int CPObjectiveList::firstObjectiveInList(int index) const {
     int current = index;
     // Bounded to avoid an infinite loop on a corrupt (cyclic) list.
     for (int guard = 0; guard < kMaxObjectives; ++guard) {
-        int16_t next = objectives_[current].next;
-        if (next == 0) {
+        int16_t prev = objectives_[current].prev;
+        if (prev == 0) {
             return current;
         }
-        if (next < 0 || next >= count()) {
+        if (prev < 0 || prev >= count()) {
             return -1;
         }
-        current = next;
+        current = prev;
     }
     return -1;
 }
@@ -154,7 +154,7 @@ int CPObjectiveList::getObjective(const CPAgent &agent) const {
         if ((o.flags & (kCPObjFlag10 | kCPObjFlag40)) != 0) {
             continue;
         }
-        if (o.next != 0) {
+        if (o.prev != 0) {
             continue;
         }
         if (!canAgentDoMission(agent, o)) {
@@ -171,7 +171,7 @@ int CPObjectiveList::getObjective(const CPAgent &agent) const {
         if ((o.flags & (kCPObjFlag10 | kCPObjFlag40)) != 0) {
             continue;
         }
-        if (o.next != 0) {
+        if (o.prev != 0) {
             continue;
         }
         if (!canAgentDoMission(agent, o)) {

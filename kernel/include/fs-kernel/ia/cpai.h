@@ -177,12 +177,12 @@ static constexpr uint8_t kCPObjectiveAnyOwner = 0xFF;
  * Fields whose meaning is not fully recovered are marked in re/docs/07-cp-ai.md.
  */
 struct CPObjective {
-    //! +0x00: unknown / step id.
-    uint8_t unkn0 = 0;
-    //! +0x01: unknown.
-    uint8_t unkn1 = 0;
-    //! +0x02: index of the next step (0 = end of list).
+    //! +0x00: index of the next step in the chain (0 = end of chain).
+    //! Advanced by the original completion path (`func_15db1`).
     int16_t next = 0;
+    //! +0x02: index of the previous step (0 = first step / list root).
+    //! Walked by the original `CPGetFirstObjectiveInList`.
+    int16_t prev = 0;
     //! +0x04: flag checked by CPGetObjective.
     uint8_t flag4 = 0;
     //! +0x05: owner team (0xFF = any; 0 = unset/zero-initialised).
@@ -268,9 +268,9 @@ public:
     CPObjective &objectiveAt(int index) { return objectives_[index]; }
 
     /*!
-     * Original `CPGetFirstObjectiveInList`: follows the `next` links from the
-     * given index until a step with no successor, and returns that last index.
-     * An out-of-range index returns -1.
+     * Original `CPGetFirstObjectiveInList`: follows the `prev` links from the
+     * given index until a step with no predecessor, and returns that root
+     * index. An out-of-range index returns -1.
      */
     int firstObjectiveInList(int index) const;
 
@@ -282,8 +282,8 @@ public:
 
     /*!
      * Original `CPGetObjective`: scans the type-1 steps for one the agent's
-     * team can do and that is free (no successor, not skipped), and returns its
-     * index. Returns -1 if there is none.
+     * team can do and that is free (is a list root, i.e. `prev == 0`, and not
+     * skipped), and returns its index. Returns -1 if there is none.
      */
     int getObjective(const CPAgent &agent) const;
 

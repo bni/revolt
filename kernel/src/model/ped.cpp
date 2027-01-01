@@ -87,7 +87,6 @@ PedInstance::PedInstance(uint16_t anId, Map *pMap, PedType pedType, bool isOur, 
     altAction_ = nullptr;
     pUseWeaponAction_ = nullptr;
     panicImmuned_ = false;
-    totalPersuasionPoints_ = 0;
     pSelectedWeaponBeforeMedikit_ = nullptr;
 }
 
@@ -2429,68 +2428,105 @@ bool PedInstance::reactsToThreats() const {
 }
 
 /*!
- * Returns the number of points an agent must have to persuade
- * a ped of given type. Civilians or criminals are always persuaded.
- * \param aType The type of the ped to persuade.
+ * Original per-person persuasion points (can_i_persuad_you, 0x302a0).
+ * A squad's total is the sum of these over its living members. The table used
+ * when the persuasion target is an enemy agent values police 4 / guard 3,
+ * whereas the one-sided check used against civilians, criminals, guards and
+ * police values both at 2.
+ * \param type Type of the person contributing points.
+ * \param agentTarget True when the persuasion target is an enemy agent.
  */
-uint16_t PedInstance::getRequiredPointsToPersuade(PedType aType) {
-    Mod *pMod = slots_[Mod::MOD_BRAIN];
-    uint16_t points = 0;
-    if (aType == kPedTypeGuard) {
-        if (!pMod) {
-            points = 4;
-        } else if (pMod->getVersion() == Mod::MOD_V1) {
-            points = 2;
-        } else {
-            points = 1;
-        }
-    } else if (aType == kPedTypePolice) {
-        if (!pMod) {
-            points = 8;
-        } else if (pMod->getVersion() == Mod::MOD_V1) {
-            points = 4;
-        } else if (pMod->getVersion() == Mod::MOD_V2) {
-            points = 3;
-        } else if (pMod->getVersion() == Mod::MOD_V3) {
-            points = 2;
-        }
-    } else if (aType == kPedTypeAgent) {
-        if (!pMod) {
-            points = 32;
-        } else if (pMod->getVersion() == Mod::MOD_V1) {
-            points = 16;
-        } else if (pMod->getVersion() == Mod::MOD_V2) {
-            points = 11;
-        } else if (pMod->getVersion() == Mod::MOD_V3) {
-            points = 8;
+int PedInstance::persuasionPoints(PedType type, bool agentTarget) {
+    if (agentTarget) {
+        switch (type) {
+        case kPedTypeAgent:    return 5;
+        case kPedTypePolice:   return 4;
+        case kPedTypeGuard:    return 3;
+        case kPedTypeCriminal: return 2;
+        default:               return 1;
         }
     }
-
-    return points;
+    switch (type) {
+    case kPedTypeAgent:    return 5;
+    case kPedTypePolice:   return 2;
+    case kPedTypeGuard:    return 2;
+    case kPedTypeCriminal: return 1;
+    default:               return 1;
+    }
 }
 
 /*!
  * Return true if this agent can persuade the given ped.
- * A ped can be persuaded if he's not already persuaded or
- * if its persuasion points are less or equal than the agent
- * total persuasion points.
+ * This is the faithful `can_i_persuad_you` (0x302a0) model: instead of
+ * comparing a per-target threshold against an accumulated total, it sums the
+ * persuasion points of every living person of the persuader's squad and of the
+ * target's squad. Squads are the eight-person blocks of the level's People
+ * array (`person index / 8`), so a team occupies one block and the player's
+ * four agents share block 0. The persuader's total is then scaled by its Eyes
+ * mod (`person[0x3c]` bits 9-10, 0..3) plus one: against an agent it must
+ * reach 32 and beat the target's scaled total; against a civilian, criminal,
+ * guard or police officer it only has to reach that type's fixed threshold.
  * \param pOtherPed Ped to persuade.
  * \param persuadotronRange Distance under which a ped can be persuaded
  */
 bool PedInstance::canPersuade(PedInstance *pOtherPed, const int persuadotronRange) {
+    if (pOtherPed == nullptr || pOtherPed == this) {
+        return false;
+    }
+
     Action *pAction = pOtherPed->currentAction();
     if (pAction != nullptr && pAction->type() == Action::kActTypeHit) {
         // cannot persuade a ped if he's currently being hit
         return false;
     }
 
-    if (!pOtherPed->isPersuaded() && pOtherPed->isAlive() &&
-            isCloseTo(pOtherPed, persuadotronRange)) {
-        uint16_t points = getRequiredPointsToPersuade(pOtherPed->type());
-        return points <= totalPersuasionPoints_;
+    if (pOtherPed->isPersuaded() || !pOtherPed->isAlive() ||
+            !isCloseTo(pOtherPed, persuadotronRange)) {
+        return false;
     }
 
-    return false;
+    Mission *pMission = g_missionCtrl.mission();
+    if (pMission == nullptr) {
+        return false;
+    }
+
+    const bool targetIsAgent = pOtherPed->type() == kPedTypeAgent;
+    const int mySquad = id() / 8;
+    const int targetSquad = pOtherPed->id() / 8;
+    int myPoints = 0;
+    int targetPoints = 0;
+    for (size_t i = 0; i < pMission->numPeds(); ++i) {
+        PedInstance *pPed = pMission->ped(i);
+        if (pPed == nullptr || !pPed->isAlive()) {
+            continue;
+        }
+        const int squad = pPed->id() / 8;
+        if (squad == mySquad) {
+            myPoints += persuasionPoints(pPed->type(), targetIsAgent);
+        } else if (targetIsAgent && squad == targetSquad) {
+            targetPoints += persuasionPoints(pPed->type(), targetIsAgent);
+        }
+    }
+
+    // The original applies the Eyes modifier to the squad totals and adds one
+    // to both sides before comparing (`inc %ecx` / `inc %esi`).
+    const int myPower = myPoints * (getModVersionBits(Mod::MOD_EYES) + 1);
+
+    if (targetIsAgent) {
+        const int targetPower = targetPoints
+            * (pOtherPed->getModVersionBits(Mod::MOD_EYES) + 1);
+        return myPower + 1 >= 0x20 && myPower > targetPower;
+    }
+
+    int threshold;
+    switch (pOtherPed->type()) {
+    case kPedTypeCivilian: threshold = 1; break;
+    case kPedTypeCriminal: threshold = 2; break;
+    case kPedTypeGuard:    threshold = 4; break;
+    case kPedTypePolice:   threshold = 8; break;
+    default:               return false;
+    }
+    return myPower + 1 >= threshold;
 }
 
 /*!
@@ -2523,25 +2559,10 @@ void PedInstance::adoptOwnerStats() {
 
 /*!
  * Adds given ped to the list of persuaded peds by this agent.
- * Increments the persuasion points of this ped depending on the type
- * of persuaded ped.
  * \param p Persuaded ped
  */
 void PedInstance::addPersuaded(PedInstance *p) {
     persuadedSet_.insert(p);
-    switch(p->type()) {
-    case kPedTypeGuard:
-        totalPersuasionPoints_ +=  3;
-        break;
-    case kPedTypePolice:
-        totalPersuasionPoints_ +=  4;
-        break;
-    case kPedTypeAgent:
-        totalPersuasionPoints_ +=  32;
-        break;
-    default:
-        totalPersuasionPoints_ +=  1;
-    }
 }
 
 /*!

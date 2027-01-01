@@ -24,7 +24,10 @@
 #include <string>
 
 #include "fs-kernel/model/leveldata.h"
+#include "fs-kernel/model/ped.h"
+#include "fs-kernel/mgr/pedmanager.h"
 #include "fs-utils/io/file.h"
+#include "testcase.h"
 
 /*!
  * @brief D4: the original seeds its 16-bit RNG (`level__Seed`, 0x80108) from
@@ -225,4 +228,54 @@ TEST_CASE( "Shipped level objectives follow the LevelDataAll layout",
     }
 
     delete[] raw;
+}
+
+/*!
+ * @brief 1.1: mission 37 sets `level__CPLvlInit` = 3 and every enemy agent in
+ * the shipped file stores `People::mods_info == 0`, so the CP tier is the only
+ * source of their cyberware. Feeding the tier through `cpModsProfile` and the
+ * real `initEnemyAgent` path must equip all six mods at V3.
+ */
+TEST_CASE( "Shipped CP tier gives mission 37 enemy agents V3 cyberware",
+           "[kernel][leveldata]" ) {
+    const std::string dataDir = TEST_ORIGINAL_DATA_DIR;
+    if (!std::filesystem::exists(dataDir + "/game37.dat")) {
+        WARN( "original level data not available at " TEST_ORIGINAL_DATA_DIR );
+        return;
+    }
+
+    fs_utl::File::setOriginalDataFolder(dataDir);
+    size_t size = 0;
+    uint8_t *raw = fs_utl::File::loadOriginalFile("game37.dat", size);
+    REQUIRE( raw != nullptr );
+    REQUIRE( size == sizeof(LevelData::LevelDataAll) );
+
+    LevelData::LevelDataAll data;
+    std::memcpy(&data, raw, sizeof(data));
+    delete[] raw;
+
+    // tier 3 -> the all-V3 profile from `vtable_15650`.
+    REQUIRE( data.u11.unkn10[3] == 3 );
+    const uint16_t modsInfo = LevelData::cpModsProfile(data.u11.unkn10[3]);
+    REQUIRE( modsInfo == 0x1ffe );
+
+    // Enemy agent slots (squads 1..7) carry no per-agent mods in the file.
+    for (int i = 8; i < 64; ++i) {
+        REQUIRE( fs_utl::READ_LE_UINT16(data.people[i].mods_info) == 0 );
+    }
+
+    // Run the profile through the same call `PedManager::loadInstance` makes.
+    MissionScenario scenario;
+    fs_knl::PedInstance pPed(8, nullptr, fs_knl::PedInstance::kPedTypeAgent,
+                             false, 128);
+    fs_knl::PedManager pedMgr;
+    pedMgr.initPedByType(&pPed, nullptr, fs_knl::PedInstance::kPlayerGroupId,
+                         modsInfo);
+
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_LEGS) == 3 );
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_ARMS) == 3 );
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_CHEST) == 3 );
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_HEART) == 3 );
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_EYES) == 3 );
+    REQUIRE( pPed.getModVersionBits(fs_knl::Mod::MOD_BRAIN) == 3 );
 }

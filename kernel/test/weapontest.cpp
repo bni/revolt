@@ -198,3 +198,31 @@ TEST_CASE( "Weapon weights follow the original weapon_weights table", "[kernel][
     REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Pistol).originalWeight()
         + fs_knl::Weapon(fs_knl::Weapon::Shotgun).originalWeight() < 1000 );
 }
+
+/*!
+ * @brief The Shotgun handler func_3ac03 (vtable_3a920[4]) loops
+ * `create_ammo_effect` with esi = -3..3, i.e. seven pellets, not six. The
+ * Minigun handler func_3add0 loops esi = 0..4, i.e. five impacts.
+ */
+TEST_CASE( "Shotgun fires seven pellets, minigun five", "[kernel][weapon]" ) {
+    fs_eng::AppContext appCtx;
+
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Shotgun).impactsPerAmmo() == 7 );
+    REQUIRE( fs_knl::Weapon(fs_knl::Weapon::Minigun).impactsPerAmmo() == 5 );
+}
+
+/*!
+ * @brief The Time Bomb handler func_3b301 counts down weapon_max_ammo[0x0c]
+ * (199) once per simulation tick, re-armed every tick while held. The fuse
+ * must therefore be 199 ticks (~19.3 s) and not the old hard-coded 15000 ms.
+ */
+TEST_CASE( "Time Bomb fuse is the original tick count", "[kernel][weapon]" ) {
+    fs_eng::AppContext appCtx;
+    fs_knl::Weapon bomb(fs_knl::Weapon::TimeBomb);
+
+    REQUIRE( bomb.originalMaxAmmo() == 199 );
+    REQUIRE( bomb.explosionDelay()
+        == static_cast<uint32_t>(bomb.originalMaxAmmo())
+            * fs_knl::Mission::kSimulationTickMs );
+    REQUIRE( bomb.explosionDelay() > 15000 );
+}

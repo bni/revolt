@@ -33,15 +33,15 @@ using fs_knl::kCPObjectiveAnyOwner;
 using fs_knl::PedInstance;
 
 TEST_CASE( "CP objective list", "[kernel][cpai]" ) {
-    SECTION( "firstObjectiveInList follows the next links to the end") {
+    SECTION( "firstObjectiveInList follows the prev links to the list root") {
         CPObjectiveList list;
-        // 1 -> 2 -> 3 (3 has no next)
-        list.objectiveAt(1).next = 2;
-        list.objectiveAt(2).next = 3;
-        list.objectiveAt(3).next = 0;
+        // Objective 1's predecessor is 2, 2's is 3; 3 is the root.
+        list.objectiveAt(1).prev = 2;
+        list.objectiveAt(2).prev = 3;
+        list.objectiveAt(3).prev = 0;
 
         REQUIRE( list.firstObjectiveInList(1) == 3 );
-        // A step with no successor is its own first objective.
+        // A step with no predecessor is its own root.
         REQUIRE( list.firstObjectiveInList(3) == 3 );
         // Out of range.
         REQUIRE( list.firstObjectiveInList(-1) == -1 );
@@ -50,8 +50,8 @@ TEST_CASE( "CP objective list", "[kernel][cpai]" ) {
 
     SECTION( "firstObjectiveInList is robust against a cyclic list") {
         CPObjectiveList list;
-        list.objectiveAt(1).next = 2;
-        list.objectiveAt(2).next = 1;
+        list.objectiveAt(1).prev = 2;
+        list.objectiveAt(2).prev = 1;
         REQUIRE( list.firstObjectiveInList(1) == -1 );
     }
 
@@ -108,11 +108,11 @@ TEST_CASE( "CP objective list", "[kernel][cpai]" ) {
         REQUIRE( list.getObjective(agent) == 3 );
     }
 
-    SECTION( "getObjective skips objectives with a successor and prefers one") {
+    SECTION( "getObjective skips non-root steps and prefers the free one") {
         CPObjectiveList list;
-        // Objective 1 is a list head (has a successor), so not free.
+        // Objective 1 has a predecessor, so it is not a list root (not free).
         list.objectiveAt(1).owner = kCPObjectiveAnyOwner;
-        list.objectiveAt(1).next = 2;
+        list.objectiveAt(1).prev = 2;
         list.objectiveAt(2).owner = kCPObjectiveAnyOwner;
 
         CPAgent agent;

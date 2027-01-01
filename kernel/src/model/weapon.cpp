@@ -329,7 +329,7 @@ struct WeaponDefinition {
     double shotAngle;
     int shotSpeed;
     //! Port-side projectiles per shot, encoding the original per-type
-    //! `move_weapons`/`create_ammo_effect` counts (shotgun 6, minigun 5, ...).
+    //! `move_weapons`/`create_ammo_effect` counts (shotgun 7, minigun 5, ...).
     int impactsPerAmmo;
     int anim;
 };
@@ -340,7 +340,7 @@ const WeaponDefinition kWeaponDefinitions[] = {
     /*Unknown*/        {nullptr,                    0,  0,     0,    0,   0,    0,  0,     0,    0,   0,   0.0,     0,  0,   0},
     /*Pistol*/         {"WEAPON_PISTOL",          15, 65,     0,   13,   0, 1280,  1,     0,  600,   0,   5.0,     0,  1, 368},
     /*GaussGun*/       {"WEAPON_GAUSS_GUN",       16, 66, 50000,    3,15000, 5120,  1,     0, 1500, 512,   5.0,  6000, 10, 369},
-    /*Shotgun*/        {"WEAPON_SHOTGUN",         17, 67,   250,   12,   2, 1024,  1,     0,  200,   0,  45.0,     0,  6, 370},
+    /*Shotgun*/        {"WEAPON_SHOTGUN",         17, 67,   250,   12,   2, 1024,  1,     0,  200,   0,  45.0,     0,  7, 370},
     /*Uzi*/            {"WEAPON_UZI",             18, 68,   750,   50,   2, 1792,  1,     0,  100,   0,  20.0,     0,  1, 371},
     /*Minigun*/        {"WEAPON_MINI_GUN",        19, 69, 10000,  500,  10, 2816,  5,     0,   75,   0,  15.0,     0,  5, 372},
     /*Laser*/          {"WEAPON_LASER",           20, 70, 35000,    5,2000, 4096,  1,     0,  200, 512,   5.0,     0,  1, 373},
@@ -348,7 +348,9 @@ const WeaponDefinition kWeaponDefinitions[] = {
     /*LongRange*/      {"WEAPON_LONG_RANGE",      22, 72,  1000,   30,   2, 6144,  1,     0,  400,   0,   1.0,     0,  1, 375},
     /*Scanner*/        {"WEAPON_SCANNER",         23, 73,   500,    0,   0, 4096,  0,     0,    0,   0,   0.0,     0,  0, 376},
     /*MediKit*/        {"WEAPON_MEDIKIT",         24, 74,   500,    1,   1,  256,  1,     0,    1,   0,   0.0,     0,  0, 377},
-    /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0, 15000,  800, 512,   0.0,     0,  0, 378},
+    // explosionDelay is unused for the TimeBomb: initFromDefinition() derives
+    // the fuse from `weapon_max_ammo[0x0c]` (199 simulation ticks).
+    /*TimeBomb*/       {"WEAPON_TIME_BOMB",       25, 75, 25000,    0,7500, 1000,  0,     0,  800, 512,   0.0,     0,  0, 378},
     /*AccessCard*/     {"WEAPON_ACCESS_CARD",     26, 76,  1000,    0,   0,  256,  0,     0,    1,   0,   0.0,     0,  0, 379},
     /*EnergyShield*/   {"WEAPON_ENERGY_SHIELD",   28, 78,  8000,  200,  15,  768,  1,     0,    0,   0,   0.0,     0,  1, 381},
     // Original data_5a6c2[1] = 0x100 = 256 (the Persuadatron is original
@@ -367,7 +369,16 @@ void Weapon::initFromDefinition() {
     ammo_cost_ = d.ammoCost;
     range_ = d.range;
     ammo_per_shot_ = d.ammoPerShot;
-    explosionDelay_ = static_cast<uint32_t>(d.explosionDelay);
+    // Original Time Bomb (func_3b301, vtable_3a920[12]): the fuse is the
+    // `weapon_max_ammo[0x0c]` value (199) counted down once per simulation
+    // tick, re-armed every tick while the bomb is still held. The old
+    // hard-coded 15000 ms was ~154 ticks and ~25% too short.
+    if (type_ == TimeBomb) {
+        explosionDelay_ = static_cast<uint32_t>(kWeaponMaxAmmo[TimeBomb])
+            * Mission::kSimulationTickMs;
+    } else {
+        explosionDelay_ = static_cast<uint32_t>(d.explosionDelay);
+    }
     reloadTime_ = d.reloadTime;
     range_dmg_ = d.rangeDmg;
     shot_angle_ = d.shotAngle;

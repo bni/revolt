@@ -242,9 +242,8 @@ void MissionManager::createComputerPlayers(const LevelData::LevelDataAll &level_
     for (int i = 0; i < CPObjectiveList::kMaxObjectives; ++i) {
         const uint8_t *o = objData + i * 15;
         CPObjective obj;
-        obj.unkn0 = o[0];
-        obj.unkn1 = o[1];
-        obj.next = readI16(o + 2);
+        obj.next = readI16(o);
+        obj.prev = readI16(o + 2);
         obj.flag4 = o[4];
         obj.owner = o[5];
         obj.flags = o[6];
