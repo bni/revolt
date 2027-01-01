@@ -21,8 +21,7 @@ add_executable(test-engine
     testcase.cpp
     animationplayertest.cpp
     configfiletest.cpp
-    dataversiontest.cpp
-    limitertest.cpp)
+    dataversiontest.cpp)
 
 target_link_libraries(test-engine PRIVATE Catch2::Catch2WithMain Revolt::Utils Revolt::Engine)
 

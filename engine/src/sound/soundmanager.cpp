@@ -114,9 +114,9 @@ void SoundManager::initialize(Audio* audio, bool disabled, bool doLoadIntroSound
     }
 
     // The 0-100 config value is fed straight to the backend, which accepts
-    // 0-128; 100 therefore maps to ~78% gain. The 16-voice mixer sums that
-    // gain, so concurrent full-scale samples would hard-clip; the backend's
-    // master-bus limiter (`applyPeakLimiter`) keeps the mix below full scale.
+    // 0-128; 100 therefore maps to ~78% gain. The backend plays a single
+    // digital voice at a time (see SdlMixerAudio), matching the original
+    // AIL monophonic playback, so samples are never summed and cannot clip.
     audio_->setSoundVolume(g_Ctx.getSfxVolume());
 
     // MENU_UP and MENU_CHANGE are UI transition sounds that are too loud

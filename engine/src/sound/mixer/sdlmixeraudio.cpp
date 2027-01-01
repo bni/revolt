@@ -27,7 +27,6 @@
 #include "adlmidi.h"
 
 #include "fs-utils/log/log.h"
-#include "fs-engine/sound/limiter.h"
 #include "sdlmixersound.h"
 
 namespace {
@@ -54,15 +53,6 @@ ADL_MIDIPlayer *pMidiPlayer = nullptr;
  * output. Only used by the audio thread.
  */
 std::vector<float> s_musicBuffer;
-/*!
- * Master-bus limiter state (gain, 1.0 = no reduction). Only used by the audio
- * thread; reset when the mixer (re)starts.
- */
-float s_limiterEnvelope { 1.0f };
-//! Master-bus output ceiling: leaves a little headroom below full scale.
-constexpr float kLimiterCeiling { 0.95f };
-//! Per-sample release coefficient (~110 ms at 44.1 kHz).
-constexpr float kLimiterRelease { 0.0002f };
 
 /**
  * This is the post mix callback that SDL3_mixer will call once all the
@@ -116,11 +106,6 @@ void SDLCALL fs_post_mix_callback(void *userdata, [[maybe_unused]] MIX_Mixer *pM
             }
         }
     }
-
-    // Master-bus limiter: the original is monophonic, but the port mixes many
-    // full-scale SFX at once. Without this the summed tracks hard-clip.
-    fs_eng::applyPeakLimiter(pcm, samples, kLimiterCeiling, kLimiterRelease,
-        s_limiterEnvelope);
 }
 
 }
@@ -252,7 +237,6 @@ bool SdlMixerAudio::init(EFrequency freq, [[maybe_unused]] EFormat fmt, EChannel
 
     LOG(Log::k_FLG_SND, "Audio", "init", ("Sound system initialized"));
 
-    s_limiterEnvelope = 1.0f;
     initialized_ = true;
     return true;
 }
@@ -282,7 +266,6 @@ bool SdlMixerAudio::quit() {
     tracks_.fill(nullptr);
     MIX_Quit();
 
-    s_limiterEnvelope = 1.0f;
     initialized_ = false;
     return true;
 }
@@ -397,9 +380,14 @@ MIX_Audio *SdlMixerAudio::loadAudio(uint8_t *soundData, uint32_t size) {
 }
 
 /*!
- * Plays the given audio on the given channel.
+ * Plays the given audio on the single digital voice.
+ *
+ * The original AIL playback is monophonic (`AIL_play_VOC_file` +
+ * `AIL_start_digital_playback`), so a new request preempts whatever is
+ * currently playing; samples are never summed. The `channel` parameter is
+ * kept for the engine's channel API but all sounds share the one voice.
  * \param pAudio The audio data to play
- * \param channel The channel to use. If -1, the first free channel is used.
+ * \param channel Unused; kept for the Audio API (monophonic playback).
  * \param loops Number of times the sound is looped (0 plays it once, -1 loops forever)
  * \param volume The volume of the sample (0..kMaxVolume)
  */
@@ -408,29 +396,14 @@ void SdlMixerAudio::playAudio(MIX_Audio *pAudio, int channel, int loops, int vol
         return;
     }
 
-    int channelIndex = channel;
-    if (channelIndex < 0 || channelIndex >= kChannelCount) {
-        // Use the first free channel if none is given
-        channelIndex = -1;
-        for (int i = 0; i < kChannelCount; i++) {
-            if (!MIX_TrackPlaying(tracks_[i])) {
-                channelIndex = i;
-                break;
-            }
-        }
-        if (channelIndex < 0) {
-            // All channels are busy: steal the first one
-            channelIndex = 0;
-        }
-    } else {
-        // The requested channel may still be playing a previous sound
-        MIX_StopTrack(tracks_[channelIndex], 0);
-    }
+    (void) channel;
+    MIX_Track *pTrack = tracks_[0];
+    // Faithful monophonic playback: stop the current sample before replacing it.
+    MIX_StopTrack(pTrack, 0);
 
-    MIX_Track *pTrack = tracks_[channelIndex];
-    channelVolumes_[channelIndex] = std::clamp(volume, 0, kMaxVolume);
+    channelVolumes_[0] = std::clamp(volume, 0, kMaxVolume);
     MIX_SetTrackAudio(pTrack, pAudio);
-    applyChannelGain(channelIndex);
+    applyChannelGain(0);
 
     if (loops == 0) {
         MIX_PlayTrack(pTrack, 0);

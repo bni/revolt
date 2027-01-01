@@ -31,16 +31,19 @@ namespace fs_eng {
 
 /*! \brief Implementation of the Audio interface based on SDL3_mixer.
  *
- * The Audio interface of the engine is channel based, while SDL3_mixer plays
- * audio through "tracks". This class preallocates a fixed set of tracks and
- * exposes them as the sound channels used by the engine.
+ * The original AIL digital playback is monophonic: `ASM_BFSonundUnk1`
+ * (0x388f0) starts a single VOC at a time with `AIL_play_VOC_file` +
+ * `AIL_start_digital_playback`, so samples are never summed. The engine's
+ * channel API is kept, but every sound shares the one digital voice: a new
+ * request preempts the current one.
  */
 class SdlMixerAudio : public Audio {
 public:
     //! The maximum volume. SDL3_mixer uses float gains between 0 and 1.
     static constexpr int kMaxVolume { 128 };
-    //! Number of sounds that can be played at the same time.
-    static constexpr int kChannelCount { 16 };
+    //! Number of samples that can play at once. One, like the original VOC
+    //! driver (monophonic).
+    static constexpr int kChannelCount { 1 };
 
     SdlMixerAudio();
 
@@ -90,8 +93,8 @@ public:
     //! destroyed with MIX_DestroyAudio().
     MIX_Audio *loadAudio(uint8_t *soundData, uint32_t size);
 
-    //! Plays the given audio on the given channel. If channel is -1, the
-    //! first free channel is used.
+    //! Plays the given audio on the single digital voice. A new request
+    //! preempts whatever is currently playing (monophonic, like the original).
     void playAudio(MIX_Audio *pAudio, int channel, int loops, int volume);
 
 private:
@@ -105,9 +108,9 @@ private:
     bool initialized_;
     /*! The SDL3_mixer mixer, which plays on the default audio device.*/
     MIX_Mixer *pMixer_;
-    /*! The tracks, used as the sound channels of the engine.*/
+    /*! The single digital voice shared by all samples (monophonic).*/
     std::array<MIX_Track *, kChannelCount> tracks_;
-    /*! Volume of the sample currently played on each channel.*/
+    /*! Volume of the sample currently played on the voice.*/
     std::array<int, kChannelCount> channelVolumes_;
     /*! Master volume for all the samples.*/
     int soundVolume_;
