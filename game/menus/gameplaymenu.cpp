@@ -51,7 +51,7 @@
 #endif
 
 const uint32_t GameplayMenu::kDoublePressMs = 400;
-const uint32_t GameplayMenu::kPanicModeWindowMs = 80;
+const uint32_t GameplayMenu::kMapClickDeferMs = 80;
 const int GameplayMenu::kAgentNamePanelHeight = HudLayout::kStatusBarHeight;
 const int GameplayMenu::kAgentNamePanelGap = 0;
 
@@ -88,6 +88,8 @@ mm_renderer_(Point2D{0, 0}), warningTimer_(20000)
     pan_vel_y_ = 0.0f;
     isPanning_ = false;
     tabHeld_ = false;
+    isLeftButtonDown_ = false;
+    isRightButtonDown_ = false;
     last_motion_x_ = 0;
     last_motion_y_ = 0;
     ipa_chng_.ipa_chng = -1;
@@ -223,6 +225,8 @@ bool GameplayMenu::handleBeforeShow() {
     isPlayerShooting_ = false;
     isPanning_ = false;
     tabHeld_ = false;
+    isLeftButtonDown_ = false;
+    isRightButtonDown_ = false;
 
     // Register event handlers
     handleAgentDied_ = EventManager::listen<fs_knl::AgentDiedEvent>(this, &GameplayMenu::onAgentDiedEvent);
@@ -300,8 +304,14 @@ void GameplayMenu::updateCursorFromTarget(const Point2D &point) {
     const bool overHud = isPointerOverHud(point);
 
     if (!overHud) {
-        for (size_t i = mission_->getSquad()->size(); mission_ && i < mission_->numPeds(); ++i) {
+        for (size_t i = 0; mission_ && i < mission_->numPeds(); ++i) {
             fs_knl::PedInstance *p = mission_->ped(i);
+            // The player's own agents are never click targets. A left click on
+            // one of them is a group move: the selected agents disperse around
+            // the clicked tile, it must not become a self-follow.
+            if (p->isOurAgent()) {
+                continue;
+            }
             if (p->isAlive() && p->isDrawable()) {
                 Point2D topLeftPt = { 10,
                     (1 + p->tileZ()) * fs_eng::Tile::kTileHeight/3 - 
@@ -458,6 +468,11 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
     sim_elapsed_ += elapsed;
     uint32_t simSteps = 0;
     while (sim_elapsed_ >= tickMs) {
+        // Dual-button Panic Mode: the original 0x11 handler is re-entered every
+        // frame both mouse buttons remain held, so keep the IPA effects pinned.
+        if (isLeftButtonDown_ && isRightButtonDown_) {
+            selection_.boostPanicIPA();
+        }
         mission_->handleTick(tickMs, tickMs);
         if (mission_->isRunning()) {
             mission_->stats()->incrMissionDuration(tickMs);
@@ -481,9 +496,11 @@ bool GameplayMenu::handleTick(uint32_t elapsed)
         updateMarkersPosition();
     }
 
+
+
     if (pendingMapClick_.active) {
         pendingMapClick_.elapsed += elapsed;
-        if (pendingMapClick_.elapsed >= kPanicModeWindowMs) {
+        if (pendingMapClick_.elapsed >= kMapClickDeferMs) {
             flushPendingMapClick();
         }
     }
@@ -615,6 +632,8 @@ void GameplayMenu::handleLeave()
     pan_vel_y_ = 0.0f;
     isPanning_ = false;
     tabHeld_ = false;
+    isLeftButtonDown_ = false;
+    isRightButtonDown_ = false;
     activePause_ = false;
     clearPendingOrders();
     resetPendingWeapons();
@@ -716,6 +735,27 @@ void GameplayMenu::handleMouseMotion(Point2D point, [[maybe_unused]] uint32_t st
 
 bool GameplayMenu::handleMouseDown(Point2D point, int button)
 {
+    // Original func_2dd04 (make_packet): the physical mouse-button states
+    // (`lbDisplay.MLeftButton` / `MRightButton`) are tracked every frame. When
+    // both are held at once, the dual-button Panic Mode branch runs before any
+    // other order: it cancels the pending click, stops shooting, and emits the
+    // original process_action type 0x11 (`choose_best_weapon` plus the three
+    // IPA effect bytes pushed to 0xFF).
+    if (button == kMouseLeftButton) {
+        isLeftButtonDown_ = true;
+    } else if (button == kMouseRightButton) {
+        isRightButtonDown_ = true;
+    }
+
+    if (isLeftButtonDown_ && isRightButtonDown_) {
+        pendingMapClick_.active = false;
+        if (isPlayerShooting_) {
+            stopShootingEvent();
+        }
+        selection_.triggerPanicMode();
+        return true;
+    }
+
     if (isPointerOverHud(point)) {
         // Is control button pressed
         bool ctrl = g_System.isKeyModStatePressed(fs_eng::KMD_CTRL);
@@ -916,7 +956,32 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
     }
 #endif //_DEBUG
 
+    //! Resolves the clicked ground tile and issues the (possibly group) move
+    //! order. Falls back to the nearest walkable level under the leader when
+    //! the solid-surface ray-cast finds nothing, as the minimap click does.
+    auto issueGroundMove = [this](fs_knl::TilePoint pt) {
+        if (!mission_->clickTileFromBase(pt)) {
+            fs_knl::PedInstance *pLeader = selection_.leader();
+            pt.tz = (pLeader != nullptr) ? pLeader->tileZ() : pt.tz;
+            if (!mission_->getWalkableClosestByZ(pt)) {
+                return;
+            }
+        }
+        selection_.moveTo(pt);
+    };
+
     if (button == kMouseLeftButton) {
+        // A left click on one of your own agents is not a follow order: the
+        // selected agents take up the formation positions around that agent,
+        // i.e. they disperse. `target_` normally filters own agents out, so
+        // this guard mainly covers the "click in the middle of the group" case
+        // where the hit test still returned a team member.
+        if (pTarget != nullptr && pTarget->is(fs_knl::MapObject::kNaturePed) &&
+                dynamic_cast<fs_knl::PedInstance *>(pTarget)->isOurAgent()) {
+            issueGroundMove(mapPt);
+            return;
+        }
+
         if (pTarget) {
             switch (pTarget->nature()) {
             case fs_knl::MapObject::kNatureWeapon:
@@ -944,8 +1009,8 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
             default:
                 break;
             }
-        } else if (mission_->clickTileFromBase(mapPt)) {
-            selection_.moveTo(mapPt);
+        } else {
+            issueGroundMove(mapPt);
         }
     } else if (button == kMouseRightButton) {
         if (getAimedAt(mapPt, pTarget)) {
@@ -957,9 +1022,9 @@ void GameplayMenu::handleClickOnMap(fs_knl::TilePoint mapPt, fs_knl::ShootableMa
 }
 
 /*!
- * A mouse button was pressed on the map. The click is not executed at once:
- * if the other button among left and right is pressed within kPanicModeWindowMs,
- * Panic Mode is triggered instead and neither click is executed.
+ * A mouse button was pressed on the map. The click is not executed at once: it
+ * is held back briefly so a second press that completes a dual-button Panic
+ * Mode (handled in handleMouseDown) can cancel it instead.
  * @param point Where the player clicked in screen coordinates
  * @param button The mouse button he pressed
  */
@@ -974,12 +1039,9 @@ void GameplayMenu::handleMouseDownOnMap(Point2D point, int button) {
         return;
     }
 
+    // The dual-button case was already handled in handleMouseDown. A second
+    // press of the same button flushes the earlier click before replacing it.
     if (pendingMapClick_.active) {
-        if (pendingMapClick_.button != button) {
-            pendingMapClick_.active = false;
-            selection_.triggerPanicMode();
-            return;
-        }
         flushPendingMapClick();
     }
 
@@ -1070,6 +1132,15 @@ void GameplayMenu::stopShootingEvent()
 void GameplayMenu::handleMouseUp([[maybe_unused]] Point2D point, int button)
 {
     ipa_chng_.ipa_chng = -1;
+
+    // Release the tracked physical button state (original MLeftButton /
+    // MRightButton). The dual-button Panic Mode can only fire again after a
+    // button is released and pressed once more.
+    if (button == kMouseLeftButton) {
+        isLeftButtonDown_ = false;
+    } else if (button == kMouseRightButton) {
+        isRightButtonDown_ = false;
+    }
 
     if (button == kMouseMiddleButton) {
         if (isPanning_ && !tabHeld_) {

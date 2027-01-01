@@ -204,9 +204,10 @@ protected:
 
 
     /*!
-     * Maximum time in millisecond between left and right buttons to trigger Panic Mode
+     * Time in milliseconds a single map click is held back so a second button
+     * press completing a dual-button Panic Mode can cancel it.
      */
-    static const uint32_t kPanicModeWindowMs;
+    static const uint32_t kMapClickDeferMs;
     //! Maximum time in millisecond to detect a double press on a key
     static const uint32_t kDoublePressMs;
     //! Height of the agent-name panel drawn above each card in the modern layout
@@ -288,6 +289,12 @@ protected:
     bool isButtonSelectAllPressed_;
     /*! Flag to store the fact that player is currently shooting.*/
     bool isPlayerShooting_;
+    /*! True while the left mouse button is physically held (original
+     *  `lbDisplay.MLeftButton`). Used to detect the dual-button Panic Mode. */
+    bool isLeftButtonDown_ = false;
+    /*! True while the right mouse button is physically held (original
+     *  `lbDisplay.MRightButton`). Used to detect the dual-button Panic Mode. */
+    bool isRightButtonDown_ = false;
     /*! Flag to play the sound of police warning an agent.*/
     bool canPlayPoliceWarnSound_;
     /*! Delay between 2 police warnings.*/

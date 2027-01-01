@@ -24,6 +24,8 @@
 #include "fs-kernel/model/vehicle.h"
 #include "fs-kernel/model/mission.h"
 
+#include <algorithm>
+
 
 /*!
  * Default constructor.
@@ -270,14 +272,60 @@ void SquadSelection::enterOrLeaveVehicle(fs_knl::Vehicle *pVehicle) {
 
 /*!
  * Tells every agent in the selection to go to the given point. The order is
- * queued as the original 0x03/0x23 packet; agents in a drivable vehicle will
- * use the vehicle and the others walk, and a multi-agent order uses the squad
- * formation.
+ * queued as the original 0x03/0x23/0x3A packet; agents in a drivable vehicle
+ * will use the vehicle and the others walk.
+ *
+ * The dispersion only happens when the click lands **on the group itself**:
+ * on one of the agents' own tiles, or on the exact centre tile for the
+ * regroup click. A click on a neighbouring tile is a normal move and keeps the
+ * tight formation. When the click is on the group the formation toggles with
+ * the current spread:
+ *  - agents still together -> wide diamond (`func_25cd6`, 0x3A), so they walk
+ *    off in separate directions;
+ *  - agents already spread out -> tight within-tile formation (`func_25c58`,
+ *    0x23), so clicking the same spot again regroups them.
  * \param mapPt The destination point
  */
 void SquadSelection::moveTo(const fs_knl::TilePoint &mapPt) {
+    bool first = true;
+    int minTx = 0, maxTx = 0, minTy = 0, maxTy = 0;
+    for (Iterator it = begin(); it != end(); ++it) {
+        const fs_knl::TilePoint &pos = (*it)->position();
+        if (first) {
+            minTx = maxTx = pos.tx;
+            minTy = maxTy = pos.ty;
+            first = false;
+        } else {
+            minTx = std::min(minTx, pos.tx);
+            maxTx = std::max(maxTx, pos.tx);
+            minTy = std::min(minTy, pos.ty);
+            maxTy = std::max(maxTy, pos.ty);
+        }
+    }
+    const bool together = (maxTx - minTx) <= 1 && (maxTy - minTy) <= 1;
+    const int cx = (minTx + maxTx) / 2;
+    const int cy = (minTy + maxTy) / 2;
+
+    // Only the agents' own tiles (or the exact centre tile, so the same-spot
+    // click regroups a wide diamond) count as "clicked on the group".
+    bool clickedOnGroup = (mapPt.tx == cx && mapPt.ty == cy);
+    for (Iterator it = begin(); !clickedOnGroup && it != end(); ++it) {
+        const fs_knl::TilePoint &pos = (*it)->position();
+        clickedOnGroup = (pos.tx == mapPt.tx && pos.ty == mapPt.ty);
+    }
+
     fs_knl::PlayerCommand cmd;
-    cmd.type = (size() > 1) ? fs_knl::kCPActGroupGotoPoint : fs_knl::kCPActGotoPoint;
+    if (size() > 1 && clickedOnGroup) {
+        // Click on the group: disperse wide when still together, otherwise
+        // tighten back up.
+        cmd.type = together ? fs_knl::kCPActGroupFormation
+                            : fs_knl::kCPActGroupGotoPoint;
+    } else if (size() > 1) {
+        // Normal move to a spot away from the group: keep them together.
+        cmd.type = fs_knl::kCPActGroupGotoPoint;
+    } else {
+        cmd.type = fs_knl::kCPActGotoPoint;
+    }
     cmd.tile = mapPt;
 
     std::vector<fs_knl::PedInstance *> agents;
@@ -322,12 +370,45 @@ void SquadSelection::stopShooting() {
 }
 
 /*!
- * Applies Panic Mode to every selected agent: all their IPA amounts
- * are pushed to the maximum.
+ * Applies the original dual-button Panic Mode to every selected agent.
+ *
+ * The original `func_2dd04` (make_packet) sees both mouse buttons held and
+ * writes process_action type 0x11 (`kCPActBestWeapon`) with the cursor
+ * coordinates. `func_26c98` then runs `choose_best_weapon` and pushes the
+ * three IPA effect bytes (person+0x49/0x4d/0x51) to 0xFF. The port queues the
+ * same packet through the player command path, so it is applied on the next
+ * simulation tick like every other order (the cursor coordinates are ignored
+ * by the 0x11 handler, exactly as in the original).
  */
 void SquadSelection::triggerPanicMode() {
+    fs_knl::PlayerCommand cmd;
+    cmd.type = fs_knl::kCPActBestWeapon;
+
+    std::vector<fs_knl::PedInstance *> agents;
     for (Iterator it = begin(); it != end(); ++it) {
-        (*it)->triggerPanicMode();
+        agents.push_back(*it);
+    }
+    if (pMission_ != nullptr) {
+        pMission_->queuePlayerCommand(cmd, agents);
+    }
+}
+
+/*!
+ * Keeps the three IPA effect bytes (person+0x49/0x4d/0x51) pinned to 0xFF for
+ * every selected agent. The original 0x11 handler is re-entered each frame
+ * while both mouse buttons are held, so the effects stay at the maximum even
+ * though `adjust_bar_levels` decays them every tick. The weapon is only chosen
+ * once (by triggerPanicMode) to avoid re-firing the weapon-selected event.
+ */
+void SquadSelection::boostPanicIPA() {
+    for (Iterator it = begin(); it != end(); ++it) {
+        fs_knl::PedInstance *pAgent = *it;
+        if (pAgent == nullptr || pAgent->isDead()) {
+            continue;
+        }
+        pAgent->adrenaline().setEffect256(0xff);
+        pAgent->perception().setEffect256(0xff);
+        pAgent->intelligence().setEffect256(0xff);
     }
 }
 

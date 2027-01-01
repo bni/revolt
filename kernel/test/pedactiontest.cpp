@@ -543,4 +543,24 @@ TEST_CASE( "Player weapon and aim packets", "[kernel][ped][weapon]" ) {
         REQUIRE( leader.intelligence().effect256() == 0x22 );
         REQUIRE( leader.perception().effect256() == 0x33 );
     }
+
+    SECTION( "a best-weapon packet wields the best loaded gun and boosts IPA" ) {
+        // Original func_26c98 (0x11): the dual-button Panic Mode packet runs
+        // choose_best_weapon and pins person[0x49]/[0x4d]/[0x51] to 0xff.
+        leader.adrenaline().setEffect256(0x10);
+        leader.intelligence().setEffect256(0x20);
+        leader.perception().setEffect256(0x30);
+        std::vector<fs_knl::PedInstance *> agents = { &leader };
+
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActBestWeapon;
+        mission.queuePlayerCommand(cmd, agents);
+        mission.processPlayerCommands();
+
+        // choose_best_weapon preference: Uzi (7) beats the Pistol (4).
+        REQUIRE( leader.selectedWeapon() == &uzi );
+        REQUIRE( leader.adrenaline().effect256() == 0xff );
+        REQUIRE( leader.intelligence().effect256() == 0xff );
+        REQUIRE( leader.perception().effect256() == 0xff );
+    }
 }

@@ -58,8 +58,16 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * F1 - F8: select/deselect an inventory item.
  * Left click an inventory item: (de-)select or activate it.
  * Right click an inventory item: drop it on the ground.
+ * Left click the ground: order the selected agent(s) to walk there in tight
+   formation. Left click on an agent's own tile: a group that is still
+   together disperses into a wide diamond around the click.
+ * Right click: shoot at the target or point under the cursor.
+ * Hold both mouse buttons: Panic Mode. The selected agents draw their best
+   weapon and their Adrenaline/Perception/Intelligence effects are pinned to
+   the maximum.
  * Left click an item on the map: order the agent(s) to pick it up.
  * Left click a vehicle: order the agent(s) to enter or leave it.
+ * Left click on a person: order the agent(s) to follow him/her.
  * Space: continue after a mission succeeds or fails.
  * Escape: abort the current mission.
 
@@ -149,6 +157,8 @@ cmake --build build --target all -j 6
 ./revolt -m 18 -c "STACKED"
 
 ## TODO
+* No edge panning if Windowed mode.
+* Clock and active paused text should only show in modern hud mode, not in classic and hidden
 * Improve accuracy of game logic, agent AI, NPC AI, pathfinding etc.
 * American Revolt support.
 

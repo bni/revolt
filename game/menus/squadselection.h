@@ -182,8 +182,13 @@ class SquadSelection {
     void shootAt(const fs_knl::WorldPoint &aimedLocW);
     //! Stop firing without putting the weapon away (mouse-release stop)
     void stopShooting();
-    //! Every selected agent gets its IPA amounts pushed to the maximum
+    //! Queues the original dual-button Panic Mode packet (0x11) for every
+    //! selected agent: choose_best_weapon plus the three IPA effect bytes to 0xFF.
     void triggerPanicMode();
+    //! Keeps the three IPA effect bytes at maximum for every selected agent
+    //! while the dual-button Panic Mode is held (the original func_26c98 is
+    //! re-run every frame both mouse buttons stay down).
+    void boostPanicIPA();
     //! Return true if target is in range of at least one agent
     bool isTargetInRange(fs_knl::Mission *pMission, fs_knl::ShootableMapObject *pTarget);
  private:

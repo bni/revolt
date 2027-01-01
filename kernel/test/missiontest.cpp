@@ -201,9 +201,9 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         REQUIRE( cut.ped(0)->currentAction()->type() == fs_knl::Action::kActTypeWalk );
     }
 
-    SECTION( "Group player command walks every selected agent") {
+    SECTION( "Group player command disperses every selected agent") {
         fs_knl::PlayerCommand cmd;
-        cmd.type = fs_knl::kCPActGroupGotoPoint;
+        cmd.type = fs_knl::kCPActGroupFormation;
         cmd.tile = fs_knl::TilePoint(15, 25, 3);
         std::vector<fs_knl::PedInstance *> agents = { cut.ped(0), cut.ped(1) };
         cut.queuePlayerCommand(cmd, agents);
@@ -213,16 +213,17 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         REQUIRE( cut.ped(0)->currentAction() != nullptr );
         REQUIRE( cut.ped(1)->currentAction() != nullptr );
 
-        // func_25c58 (0x23): the 2x2 offset is keyed on the squad slot, x from
-        // (slot >> 1) and y from (slot & 1), discarding the packet sub-tile.
+        // func_25cd6 (0x3A): the wide 2x2 diamond is keyed on the squad slot,
+        // x from (slot >> 1) and y from (slot & 1), and leaves the clicked
+        // tile so the group visibly disperses.
         auto *pWalk0 = static_cast<fs_knl::WalkAction *>(cut.ped(0)->currentAction());
         auto *pWalk1 = static_cast<fs_knl::WalkAction *>(cut.ped(1)->currentAction());
-        REQUIRE( pWalk0->destination().tx == 15 );
-        REQUIRE( pWalk0->destination().ty == 25 );
+        REQUIRE( pWalk0->destination().tx == 13 );
+        REQUIRE( pWalk0->destination().ty == 23 );
         REQUIRE( pWalk0->destination().ox == 0x40 );
         REQUIRE( pWalk0->destination().oy == 0x40 );
-        REQUIRE( pWalk1->destination().tx == 15 );
-        REQUIRE( pWalk1->destination().ty == 25 );
+        REQUIRE( pWalk1->destination().tx == 13 );
+        REQUIRE( pWalk1->destination().ty == 27 );
         REQUIRE( pWalk1->destination().ox == 0x40 );
         REQUIRE( pWalk1->destination().oy == 0xc0 );
     }
@@ -232,7 +233,7 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         cut.getSquad()->setMember(fs_knl::Squad::kSlot4, cut.ped(1));
 
         fs_knl::PlayerCommand cmd;
-        cmd.type = fs_knl::kCPActGroupGotoPoint;
+        cmd.type = fs_knl::kCPActGroupFormation;
         cmd.tile = fs_knl::TilePoint(15, 25, 3);
         std::vector<fs_knl::PedInstance *> agents = { cut.ped(1) };
         cut.queuePlayerCommand(cmd, agents);
@@ -242,10 +243,61 @@ TEST_CASE( "Mission", "[kernel][mission]" ) {
         // Only slot 3 is selected, so the agent takes the slot-3 corner even
         // though it is the first (and only) entry of the order.
         auto *pWalk = static_cast<fs_knl::WalkAction *>(cut.ped(1)->currentAction());
-        REQUIRE( pWalk->destination().tx == 15 );
-        REQUIRE( pWalk->destination().ty == 25 );
+        REQUIRE( pWalk->destination().tx == 17 );
+        REQUIRE( pWalk->destination().ty == 27 );
         REQUIRE( pWalk->destination().ox == 0xc0 );
         REQUIRE( pWalk->destination().oy == 0xc0 );
+    }
+
+    SECTION( "Group move disperses the four agents to different corners") {
+        // Occupy the two remaining squad slots so a full squad is selected.
+        fs_knl::PedInstance *agent3 = new fs_knl::PedInstance(51, nullptr,
+                fs_knl::PedInstance::kPedTypeAgent, true, 128);
+        cut.addPed(agent3);
+        agent3->setStartHealth(10, true);
+        cut.getSquad()->setMember(fs_knl::Squad::kSlot3, agent3);
+
+        fs_knl::PedInstance *agent4 = new fs_knl::PedInstance(52, nullptr,
+                fs_knl::PedInstance::kPedTypeAgent, true, 128);
+        cut.addPed(agent4);
+        agent4->setStartHealth(10, true);
+        cut.getSquad()->setMember(fs_knl::Squad::kSlot4, agent4);
+
+        fs_knl::PlayerCommand cmd;
+        cmd.type = fs_knl::kCPActGroupFormation;
+        cmd.tile = fs_knl::TilePoint(15, 25, 3);
+        std::vector<fs_knl::PedInstance *> agents = {
+            cut.ped(0), cut.ped(1), agent3, agent4 };
+        cut.queuePlayerCommand(cmd, agents);
+        cut.processPlayerCommands();
+
+        // func_25cd6 (0x3A): a left click with a group selected sends each
+        // agent to its own corner of the wide diamond around the click, so
+        // they disperse across several tiles.
+        auto *w0 = static_cast<fs_knl::WalkAction *>(cut.ped(0)->currentAction());
+        auto *w1 = static_cast<fs_knl::WalkAction *>(cut.ped(1)->currentAction());
+        auto *w3 = static_cast<fs_knl::WalkAction *>(agent3->currentAction());
+        auto *w4 = static_cast<fs_knl::WalkAction *>(agent4->currentAction());
+        REQUIRE( w0 != nullptr );
+        REQUIRE( w1 != nullptr );
+        REQUIRE( w3 != nullptr );
+        REQUIRE( w4 != nullptr );
+        REQUIRE( w0->destination().tx == 13 );
+        REQUIRE( w0->destination().ty == 23 );
+        REQUIRE( w0->destination().ox == 0x40 );
+        REQUIRE( w0->destination().oy == 0x40 );
+        REQUIRE( w1->destination().tx == 13 );
+        REQUIRE( w1->destination().ty == 27 );
+        REQUIRE( w1->destination().ox == 0x40 );
+        REQUIRE( w1->destination().oy == 0xc0 );
+        REQUIRE( w3->destination().tx == 17 );
+        REQUIRE( w3->destination().ty == 23 );
+        REQUIRE( w3->destination().ox == 0xc0 );
+        REQUIRE( w3->destination().oy == 0x40 );
+        REQUIRE( w4->destination().tx == 17 );
+        REQUIRE( w4->destination().ty == 27 );
+        REQUIRE( w4->destination().ox == 0xc0 );
+        REQUIRE( w4->destination().oy == 0xc0 );
     }
 
     SECTION( "a second move order replaces the first one") {
@@ -656,4 +708,31 @@ TEST_CASE( "the squad stays controllable after the mission ends", "[kernel][miss
     const fs_knl::WorldPoint after(agent->position());
     const bool moved = (after.x != beforeX) || (after.y != beforeY);
     REQUIRE( moved );
+}
+
+/*!
+ * A group move that targets the tile the agents already stand on must still
+ * disperse them to their own formation corners. This is the "left click in the
+ * middle of the group" case: without the move it looks like nothing happens.
+ */
+TEST_CASE( "Group move disperses agents sharing the clicked tile", "[kernel][mission]" ) {
+    MissionScenario scenario;
+    fs_knl::PedInstance *a = scenario.addPlayerAgent(20, 20);
+    fs_knl::PedInstance *b = scenario.addPlayerAgent(20, 20);
+
+    fs_knl::PlayerCommand cmd;
+    cmd.type = fs_knl::kCPActGroupFormation;
+    cmd.tile = fs_knl::TilePoint(20, 20, MissionScenario::kWalkLevel);
+    scenario.mission().queuePlayerCommand(cmd, { a, b });
+    scenario.advance(10 * MissionScenario::kTickDuration);
+
+    INFO( "a=" << a->position().tx << "," << a->position().ty << " " << a->position().ox << "," << a->position().oy
+        << " b=" << b->position().tx << "," << b->position().ty << " " << b->position().ox << "," << b->position().oy );
+    // The wide formation sends them to different corners several tiles apart,
+    // so even the "click on the tile they stand on" case disperses them.
+    const bool separated = (a->position().tx != b->position().tx) ||
+        (a->position().ty != b->position().ty) ||
+        (a->position().ox != b->position().ox) ||
+        (a->position().oy != b->position().oy);
+    REQUIRE( separated );
 }
