@@ -20,6 +20,7 @@
 
 #include "menus/minimaprenderer.h"
 
+#include "menus/minimapcoordinates.h"
 #include "fs-utils/log/log.h"
 #include "core/gamecontroller.h"
 #include "fs-engine/system/system.h"
@@ -515,29 +516,54 @@ bool GamePlayMinimapRenderer::handleTick(uint32_t elapsed) {
 }
 
 Point2D GamePlayMinimapRenderer::mapToScreenPosition(const fs_knl::TilePoint &mapPosition) {
-    return 
+    return
         {
-             (mapPosition.tx - world_.tx) * pixpertile_ + (mapPosition.ox - world_.ox) / (256 / pixpertile_),
-             (mapPosition.ty - world_.ty) * pixpertile_ + (mapPosition.oy - world_.oy) / (256 / pixpertile_)};
+             fs_game_menus::minimapWorldToPixel(world_.tx, world_.ox,
+                 pixpertile_, mapPosition.tx, mapPosition.ox),
+             fs_game_menus::minimapWorldToPixel(world_.ty, world_.oy,
+                 pixpertile_, mapPosition.ty, mapPosition.oy)};
 }
 
 /*!
+ * Invert `mapToScreenPosition`. The minimap origin keeps the centre agent's
+ * sub-tile offsets (`world_.ox/oy`), so the inverse must start from the
+ * origin's full world position and not just from `world_.tx/ty`.
+ * The original `make_packet` (0x2d610, `jump_2dbb0`) computes the same:
+ * `dest = center.position + (mouse - minimapCenter) * (256/pixpertile_)`,
+ * then clamps x to `[0x100,0x7f00]` and y to `[0x100,0x5f00]`.
  * \param mm_x coord on the minimap in pixels
  * \param mm_y coord on the minimap in pixels
  */
 fs_knl::TilePoint GamePlayMinimapRenderer::minimapToMapPoint(const Point2D & minimapPt) {
-    fs_knl::TilePoint pt;
-    // I'm not sure this code is correct
-    int tx = minimapPt.x / pixpertile_;
-    int ty = minimapPt.y / pixpertile_;
-    int ox = minimapPt.x % pixpertile_;
-    int oy = minimapPt.y % pixpertile_;
+    const int originWorldX = world_.tx * 256 + world_.ox;
+    const int originWorldY = world_.ty * 256 + world_.oy;
+    int worldX = fs_game_menus::minimapPixelToWorld(originWorldX,
+        pixpertile_, minimapPt.x);
+    int worldY = fs_game_menus::minimapPixelToWorld(originWorldY,
+        pixpertile_, minimapPt.y);
 
-    pt.tx = tx + world_.tx;
-    pt.ty = ty + world_.ty;
+    // Clamp to the actual map rectangle (the original clamps to the fixed
+    // 128x96 bounds). `Mission::getWalkableClosestByZ` indexes a linear tile
+    // array, so a click near a minimap border must never resolve outside it.
+    const int maxWorldX = p_mission_->mmax_x_ * 256 - 1;
+    const int maxWorldY = p_mission_->mmax_y_ * 256 - 1;
+    if (worldX < 0) {
+        worldX = 0;
+    } else if (worldX > maxWorldX) {
+        worldX = maxWorldX;
+    }
+    if (worldY < 0) {
+        worldY = 0;
+    } else if (worldY > maxWorldY) {
+        worldY = maxWorldY;
+    }
+
+    fs_knl::TilePoint pt;
+    pt.tx = worldX >> 8;
+    pt.ty = worldY >> 8;
     pt.tz = 0;
-    pt.ox = ox * (256 / pixpertile_);
-    pt.oy = oy * (256 / pixpertile_);
+    pt.ox = worldX & 0xff;
+    pt.oy = worldY & 0xff;
 
     return pt;
 }

@@ -59,6 +59,7 @@ set(HEADERS
 	menus/agentselectorrenderer.h
 	menus/maprenderer.h
 	menus/minimaprenderer.h
+	menus/minimapcoordinates.h
 	menus/briefmenu.h
 	menus/confmenu.h
 	menus/debriefmenu.h
@@ -224,4 +225,8 @@ if (NOT APPLE)
             COMMAND ${CMAKE_COMMAND} -E copy_directory
                     "${FS_DATA_STAGE}/ref" "$<TARGET_FILE_DIR:revolt>/data/ref")
     endif ()
+endif ()
+
+if (BUILD_TESTING)
+	add_subdirectory (test)
 endif ()
