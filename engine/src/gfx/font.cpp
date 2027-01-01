@@ -225,6 +225,41 @@ int Font::textWidth(const std::string& text) {
     return x;
 }
 
+/*!
+ * Exact width in pixels consumed by drawText() for this font. drawText()
+ * advances by the full glyph width (the intro subtitle font does not overlap
+ * glyphs like MenuFont does), so textWidth()'s "- 1" per glyph would
+ * underestimate a right-aligned string.
+ */
+int Font::drawnTextWidth(const std::string& text) {
+    int x = 0;
+
+    std::string newText(text);
+    std::string::iterator b = newText.begin();
+    std::string::iterator e = newText.end();
+    while ( b != e ) {
+        try {
+            auto codePoint = utf8::next(b,e);
+
+            if (codePoint == 0x0020) {
+                x += defaultWidth_ - 1;
+                continue;
+            }
+            if (codePoint == 0x000A) {
+                continue;
+            }
+            Sprite *sprite = getSpriteForCodepoint(codePoint);
+            if (sprite) {
+                x += sprite->width();
+            }
+        } catch (const utf8::invalid_utf8& exc) {
+
+        }
+    } //end of while
+
+    return x;
+}
+
 int Font::textHeight() {
     return defaultHeight_;
 }

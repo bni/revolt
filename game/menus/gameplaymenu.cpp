@@ -165,6 +165,15 @@ void GameplayMenu::toggleAgentNames() {
 }
 
 /*!
+ * Shows or hides the NC date/time clock in the top-right corner.
+ * The new value is persisted to user.conf.
+ */
+void GameplayMenu::toggleGameTime() {
+    showGameTime_ = !showGameTime_;
+    g_Ctx.setHudTime(showGameTime_);
+}
+
+/*!
  * Called before the menu is first shown.
  * Place to do some initializing.
  */
@@ -178,6 +187,7 @@ bool GameplayMenu::handleBeforeShow() {
     }
     hudLayoutMode_ = static_cast<HudLayoutMode>(mode);
     showAgentNames_ = g_Ctx.isHudNames();
+    showGameTime_ = g_Ctx.isHudTime();
     applyHudLayout();
 
     mission_ = g_missionCtrl.mission();
@@ -487,6 +497,38 @@ void GameplayMenu::handleRender() {
     if (paused_) {
         drawPausePanel();
     }
+
+    // The NC clock is drawn on top of any layout (unless disabled with Home).
+    drawGameClock();
+}
+
+/*!
+ * Draws the current NC date and time in the top-right corner, in the same
+ * font and colours as the intro subtitles (bright blue ink, darker blue
+ * outline). Format: `HH:MM DDD YYNC` (e.g. `18:00 001 85NC`).
+ *
+ * Every field has a fixed width up to year 99: the hour and minute are always
+ * two characters (MM is a fixed placeholder, the clock only counts hours) and
+ * the day is zero-padded to three. The year is the only variable-width field,
+ * so the string only grows once it reaches 100.
+ */
+void GameplayMenu::drawGameClock() {
+    if (!showGameTime_) {
+        return;
+    }
+
+    fs_eng::Font *clockFont = menu_manager_->fonts().clockFont();
+    if (clockFont == nullptr) {
+        return;
+    }
+
+    fs_knl::GameTime time = g_Session.currentTime();
+    std::string clockStr;
+    time.getTimeAsStr(clockStr);
+
+    constexpr int kMargin = 2;
+    int x = g_System.getGameWidth() - clockFont->drawnTextWidth(clockStr) - kMargin;
+    clockFont->drawText(x, kMargin, clockStr);
 }
 
 void GameplayMenu::handleLeave()
@@ -1046,9 +1088,15 @@ bool GameplayMenu::handleUnMappedKey(const fs_eng::FS_Key key) {
         return true;
     }
 
-    // Insert toggles the agent names above the cards (modern layout only).
-    if (key.keyCode == fs_eng::kKeyCode_Insert) {
+    // End toggles the agent names above the cards (modern layout only).
+    if (key.keyCode == fs_eng::kKeyCode_End) {
         toggleAgentNames();
+        return true;
+    }
+
+    // Home toggles the NC date/time clock in the top-right corner.
+    if (key.keyCode == fs_eng::kKeyCode_Home) {
+        toggleGameTime();
         return true;
     }
     if (paused_)
@@ -1371,7 +1419,7 @@ void GameplayMenu::drawWeaponSelectors() {
 
 /*!
  * Draws a small name panel above each agent card. Only shown in the modern
- * layout when the user enabled them (Insert / hud_names), where the four cards
+ * layout when the user enabled them (End / hud_names), where the four cards
  * sit in a row with free space above them.
  */
 void GameplayMenu::drawAgentNames() {
@@ -1379,8 +1427,12 @@ void GameplayMenu::drawAgentNames() {
         return;
     }
 
-    fs_eng::PanelFont *panelFont = menu_manager_->fonts().panelFont();
-    if (panelFont == nullptr || !panelFont->loaded()) {
+    // The smaller intro font is used instead of the thin 8px panel font, so
+    // even long names fit without shortening. Two palettes are pre-baked: the
+    // regular orange and the flashing leader's yellow.
+    fs_eng::Font *nameFont = menu_manager_->fonts().nameFont();
+    fs_eng::Font *leaderNameFont = menu_manager_->fonts().nameLeaderFont();
+    if (nameFont == nullptr || leaderNameFont == nullptr) {
         return;
     }
 
@@ -1411,17 +1463,14 @@ void GameplayMenu::drawAgentNames() {
             }
         }
 
-        // Orange name, centred. Names too long for the panel are shortened and
-        // ended with a single dot (e.g. ROBERTSON -> ROBERTS.).
+        // Orange name, centred and vertically centred in the panel. The
+        // leader's name uses the yellow variant while it flashes.
+        fs_eng::Font *agentFont = yellow ? leaderNameFont : nameFont;
         std::string name = pAgent->getName();
-        if (name.size() > 8) {
-            name = name.substr(0, name.size() - 2) + ".";
-        }
-        int textWidth = panelFont->textWidth(name);
+        int textWidth = agentFont->drawnTextWidth(name);
         int textX = panelPos.x + (panelSize.x - textWidth) / 2;
-        panelFont->drawText(textX, panelPos.y, name,
-                missionPalette_[yellow ? fs_eng::kPaletteGameColorYellow
-                                       : fs_eng::kPaletteGameColorLightRed]);
+        int textY = panelPos.y + (panelSize.y - agentFont->textHeight()) / 2;
+        agentFont->drawText(textX, textY, name);
     }
 }
 

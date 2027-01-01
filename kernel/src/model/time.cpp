@@ -51,7 +51,10 @@ void GameTime::setTime(uint32_t year, uint32_t day, uint32_t hour) {
 }
 
 void GameTime::reset() {
-    frameCounter_ = 0;
+    // Port deviation: start at 21:00 on day 1, year 85 NC (the original
+    // `set_default_player` 0x23880 uses hour 0). `framesPerHour()` is used so
+    // the hour is 21 whatever the current budget (mission or menu).
+    frameCounter_ = kStartHour * static_cast<uint32_t>(framesPerHour());
     currentDay_ = 1;
     currentYear_ = 85;
     timeElapsed_ = 0;
@@ -126,7 +129,12 @@ void GameTime::setFrameCounter(uint32_t ticks) {
 }
 
 void GameTime::getTimeAsStr(std::string &timeStr) {
-    timeStr = std::format("{:02d}:{}:{}NC", currentHour(), currentDay_, currentYear_);
+    // Port deviation from the original `"%02d:%d:%dNC"` (`ShowGameTime`,
+    // 0x18f30). A fixed-width layout keeps the right-aligned clock from
+    // jittering as the day or year gains digits. The clock only counts whole
+    // hours, so the minutes field is a fixed `00`; the width stays constant
+    // until the year reaches 100.
+    timeStr = std::format("{:02d}:00 {:03d} {}NC", currentHour(), currentDay_, currentYear_);
 }
 
 /*!

@@ -50,7 +50,7 @@ SelectMenu::SelectMenu(fs_eng::MenuManager * m):
     weapon_dragged_ = nullptr;
 
     addStatic(0, 18, fs_eng::kMenuWidth, "#SELECT_TITLE", FontManager::SIZE_4, false);
-    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
+    txtTimeId_ = addClockStatic(4);       // Time (green intro font)
     moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 
     addOption(8, 117, 64, 12, "#SELECT_RES_BUT", FontManager::SIZE_2, fs_game_menus::kMenuIdResearch);

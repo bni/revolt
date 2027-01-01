@@ -94,12 +94,15 @@ void MenuText::updateText(const char *text, bool resolve) {
     }
     text_ = lbl;
 
-    int textWidth = pFont_->textWidth(text_);
+    int textWidth = pIntroFont_ ? pIntroFont_->drawnTextWidth(text_)
+                                : pFont_->textWidth(text_);
     if (textWidth > width_) {
         width_ = textWidth;
     }
 
-    if (centered_) {
+    if (rightX_ >= 0) {
+        anchorX_ = rightX_ - textWidth;
+    } else if (centered_) {
         anchorX_ = (x_ + x_ + width_) / 2  - textWidth / 2;
     }
 }
@@ -162,7 +165,24 @@ void MenuText::setHighlighted(bool highlighted) {
  * already drawn on the background image.
  */
 void MenuText::draw() {
-    pFont_->drawText(anchorX_, anchorY_, text_, highlighted_);
+    if (pIntroFont_) {
+        pIntroFont_->drawText(anchorX_, anchorY_, text_);
+    } else {
+        pFont_->drawText(anchorX_, anchorY_, text_, highlighted_);
+    }
+}
+
+void MenuText::setIntroFont(Font *font) {
+    pIntroFont_ = font;
+    if (pIntroFont_) {
+        height_ = pIntroFont_->textHeight();
+    }
+    updateText(text_.c_str(), false);
+}
+
+void MenuText::setRightAlign(int rightX) {
+    rightX_ = rightX;
+    updateText(text_.c_str(), false);
 }
 
 bool ActionWidget::isMouseOver(Point2D point) {

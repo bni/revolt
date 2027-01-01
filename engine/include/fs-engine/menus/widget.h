@@ -154,6 +154,19 @@ public:
     void setHighlighted(bool highlighted);
     bool isHighlighted() const { return highlighted_; }
 
+    /*!
+     * Replaces the MenuFont by a base Font (e.g. the green intro-style font
+     * used for the NC clock). The text is then rendered with
+     * Font::drawText() and measured with Font::drawnTextWidth().
+     */
+    void setIntroFont(Font *font);
+
+    /*!
+     * Right-aligns the text so that it ends at the given x coordinate.
+     * Pass -1 to restore the default (left/centered) alignment.
+     */
+    void setRightAlign(int rightX);
+
     /*! Returns the font size. */
     MenuFont * getFont() { return pFont_; }
 
@@ -177,6 +190,10 @@ protected:
     int anchorY_;
     /*! Font used to draw the text. */
     MenuFont *pFont_;
+    /*! Optional base font (e.g. green intro-style) that overrides pFont_. */
+    Font *pIntroFont_ = nullptr;
+    /*! When >= 0, the text is right-aligned to end at this x coordinate. */
+    int rightX_ = -1;
 };
 
 /*!

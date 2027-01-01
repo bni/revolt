@@ -44,7 +44,7 @@ ResearchMenu::ResearchMenu(fs_eng::MenuManager * m):
     pResForGraph_ = nullptr;
 
     addStatic(0, 18, fs_eng::kMenuWidth, "#RES_TITLE", FontManager::SIZE_4, false);          //Title
-    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);     // Time
+    txtTimeId_ = addClockStatic(4);     // Time (green intro font)
     moneyTxtId_ = addStatic(250, 43, 64, "0", FontManager::SIZE_2, true);     // Money
 
     modsButId_ = addToggleAction(8, 145, 64, 12, "#MENU_MODS_BUT", FontManager::SIZE_2, tab_ == TAB_MODS);

@@ -44,7 +44,7 @@ AppContext::AppContext() {
     musicVolume_ = 0;
     scaleFactor_ = 0;
     hudLayout_ = 0;
-    hudNames_ = false;
+    hudNames_ = true;
 }
 
 AppContext::~AppContext() {
@@ -97,7 +97,8 @@ void AppContext::readOrCreateUserConf() {
     musicVolume_ = std::clamp(userConf_.read("music_volume", 100), 0, 100);
     scaleFactor_ = userConf_.read("scale_factor", 0);
     hudLayout_ = userConf_.read("hud_layout", 0);
-    hudNames_ = userConf_.read("hud_names", false);
+    hudNames_ = userConf_.read("hud_names", true);
+    hudTime_ = userConf_.read("hud_time", true);
     // Language is an ISO 639-1 code (en/fr/it/de/es). It falls back to
     // English; malformed values are handled by readLanguage().
     std::string language = userConf_.read("language", std::string("en"));
@@ -125,6 +126,7 @@ void AppContext::readOrCreateUserConf() {
         userConf_.add("scale_factor", scaleFactor_);
         userConf_.add("hud_layout", hudLayout_);
         userConf_.add("hud_names", hudNames_);
+        userConf_.add("hud_time", hudTime_);
 
         if (!saveUserConf()) {
             throw InitializationFailedException(std::format("Failed to write user configuration file: {}", userConfFullpath.string()));
@@ -294,6 +296,17 @@ void AppContext::setHudNames(bool show) {
     LOG(Log::k_FLG_IO, "AppContext", "setHudNames", ("Updating hud_names to %d in %s", show ? 1 : 0, userConfPath_.string().c_str()))
     hudNames_ = show;
     userConf_.add("hud_names", show);
+    saveUserConf();
+}
+
+/*!
+ * Update the hud_time parameter in the config file and remember it.
+ * @param show true to show the NC date/time clock during a mission
+ */
+void AppContext::setHudTime(bool show) {
+    LOG(Log::k_FLG_IO, "AppContext", "setHudTime", ("Updating hud_time to %d in %s", show ? 1 : 0, userConfPath_.string().c_str()))
+    hudTime_ = show;
+    userConf_.add("hud_time", show);
     saveUserConf();
 }
 

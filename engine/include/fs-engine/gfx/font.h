@@ -66,6 +66,10 @@ public:
     void drawText(int x, int y, const std::string& text);
     //! Return the width in pixels of the rendered text
     int textWidth(const std::string& text);
+    //! Return the exact width in pixels consumed by drawText() for this font.
+    //! Unlike textWidth(), this matches drawText()'s horizontal advance
+    //! (used to right-align the in-mission clock drawn with the intro font).
+    int drawnTextWidth(const std::string& text);
     //! Return the height in pixels of the rendered text
     int textHeight();
 

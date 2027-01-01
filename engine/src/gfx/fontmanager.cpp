@@ -75,6 +75,13 @@ void FontManager::loadFonts(SpriteManager *pMenuSprites, Palette &menuPalette, b
     if (loadIntroFont) {
         createIntroFont();
     }
+
+    // The in-mission HUD texts (clock, agent names) reuse the intro font
+    // glyphs with fixed palettes. They are always loaded (the intro font
+    // itself only exists when the intro is played, i.e. on the first launch).
+    createClockFont();
+    createMenuClockFont();
+    createNameFonts();
 }
 
 /*!
@@ -112,6 +119,79 @@ void FontManager::createIntroFont() {
     pIntroFontSprites_->loadSprites("mfnt-0.tab", "mfnt-0.dat", emptyPalette);
 
     pIntroFont_ = std::make_unique<Font>(pIntroFontSprites_.get(), 1, '!', "0x21-0x60,0x80-0xa8");
+}
+
+namespace {
+/*!
+ * Builds a full palette for an intro-style font. The mfnt-0 glyphs only use
+ * the two indices 252 (outline) and 253 (ink); every other entry is unused.
+ */
+Palette makeIntroStylePalette(FSColor outline, FSColor ink) {
+    Palette palette{};
+    palette[252] = outline;
+    palette[253] = ink;
+    return palette;
+}
+}  // namespace
+
+/*!
+ * Creates an intro-style (mfnt-0) font baked with the given palette. The
+ * sprite manager is stored in \p sprites so it outlives the returned font.
+ * @throw InitializationFailedException if any problem when loading fonts
+ */
+std::unique_ptr<Font> FontManager::createIntroStyleFont(
+        std::unique_ptr<SpriteManager> &sprites, const Palette &palette) {
+    sprites = std::make_unique<SpriteManager>(true, SpriteManager::kMenuSpritesTextureWidth);
+    sprites->loadSprites("mfnt-0.tab", "mfnt-0.dat", palette);
+
+    return std::make_unique<Font>(sprites.get(), 1, '!', "0x21-0x60,0x80-0xa8");
+}
+
+/*!
+ * Creates the font used by the in-mission clock. It reuses the intro font
+ * glyphs (mfnt-0.dat) baked with a fixed palette so the text keeps the intro
+ * subtitle look: index 252 is the darker blue outline, index 253 the bright
+ * blue ink (the FLI intro palette at frame 0).
+ * @throw InitializationFailedException if any problem when loading fonts
+ */
+void FontManager::createClockFont() {
+    LOG(Log::k_FLG_GFX, "FontManager", "createClockFont", ("Creating Clock font ..."))
+
+    pClockFont_ = createIntroStyleFont(pClockFontSprites_,
+            makeIntroStylePalette({26, 53, 101, 255},     // darker blue outline
+                                  {15, 176, 255, 255}));  // bright blue ink
+}
+
+/*!
+ * Creates the font used by the strategic-menu clock. Same intro glyphs but in
+ * the menu's green instead of the intro blue: light green ink (the menu
+ * palette's 252) with a dark green outline (index 16).
+ * @throw InitializationFailedException if any problem when loading fonts
+ */
+void FontManager::createMenuClockFont() {
+    LOG(Log::k_FLG_GFX, "FontManager", "createMenuClockFont", ("Creating Menu clock font ..."))
+
+    pMenuClockFont_ = createIntroStyleFont(pMenuClockFontSprites_,
+            makeIntroStylePalette({24, 85, 4, 255},       // dark green outline
+                                  {97, 255, 36, 255}));   // light green ink
+}
+
+/*!
+ * Creates the fonts used for the agent names above the cards. Black on orange
+ * would be unreadable over the map, so keep the intro-font two-tone look:
+ * orange ink with a darker orange outline, and the same in yellow for the
+ * flashing leader name.
+ * @throw InitializationFailedException if any problem when loading fonts
+ */
+void FontManager::createNameFonts() {
+    LOG(Log::k_FLG_GFX, "FontManager", "createNameFonts", ("Creating Agent names font ..."))
+
+    pNameFont_ = createIntroStyleFont(pNameFontSprites_,
+            makeIntroStylePalette({102, 20, 0, 255},    // darker orange outline
+                                  {255, 60, 8, 255}));  // orange ink
+    pNameLeaderFont_ = createIntroStyleFont(pNameLeaderFontSprites_,
+            makeIntroStylePalette({93, 69, 4, 255},      // darker yellow outline
+                                  {255, 203, 48, 255})); // yellow ink
 }
 
 MenuFont *FontManager::createMenuFontForSize(SpriteManager *sprites,

@@ -47,6 +47,7 @@ DebriefMenu::DebriefMenu(fs_eng::MenuManager *m) : Menu(m, fs_game_menus::kMenuI
     std::string str;
 
     addStatic(0, 18, fs_eng::kMenuWidth, "#DEBRIEF_TITLE", FontManager::SIZE_4, false);
+    txtClockId_ = addClockStatic(4);  // Time (green intro font)
     y = 50;
     getMessage("DEBRIEF_SUBTITLE", str);
     addStatic(left_x, y, str.c_str(), FontManager::SIZE_2, true);
@@ -111,9 +112,21 @@ bool DebriefMenu::handleBeforeShow() {
 
     updateStatsFields(pMission);
 
+    // The original `debrief` converts the mission-scale counter back to the
+    // strategic-menu scale (x4) so the displayed hour is continuous; do it here
+    // so the clock shown by the debrief is already in menu scale.
+    g_Session.setMenuClock(true);
+    updateClock();
+
     checkNewWeaponFound();
 
     return true;
+}
+
+void DebriefMenu::updateClock() {
+    std::string newTime;
+    g_Session.currentTime().getTimeAsStr(newTime);
+    getStatic(txtClockId_)->setText(newTime.c_str());
 }
 
 void DebriefMenu::updateStatsFields(fs_knl::Mission *pMission) {

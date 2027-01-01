@@ -49,8 +49,8 @@ The disassembly in [syndicatfx](https://github.com/swfans/syndicatfx) was used a
  * Page Up / Page Down: increase or decrease the display scale (1x-5x, capped
    so the in-game HUD stays fully visible).
  * Backspace: cycle the in-game HUD layout.
- * Insert: show/hide the agent names above the agent cards in the modern HUD
-   layout.
+ * End: show/hide the agent names above the agent cards in the modern layout.
+ * Home: show/hide the NC date/time clock in the top-right corner.
  * P: pause the game.
  * Q: save a screenshot to `~/.revolt/screenshots`.
  * Ctrl + D: self-destruct the selected agent(s). A Mod Chest v2/v3 will
@@ -100,7 +100,8 @@ The file is created on first run.
 | `fullscreen` | bool | `true` | Run in fullscreen mode. |
 | `scale_factor` | int | `0` | Forced integer pixel scale; `0` picks a factor from the screen resolution. |
 | `hud_layout` | int `0`–`2` | `0` | In-game HUD layout: `0` = modern, `1` = classic, `2` = hidden. |
-| `hud_names` | bool | `false` | Show the agent names above the cards in the modern HUD layout. Toggled with Insert in game. |
+| `hud_names` | bool | `true` | Show the agent names above the cards in the modern HUD layout. Toggled with End in game. |
+| `hud_time` | bool | `true` | Show the NC date/time clock in the top-right corner during a mission. Toggled with Home in game. |
 | `language` | `en`, `fr`, `it`, `de`, `es` | `en` | UI language. |
 | `cheat_codes` | colon-separated codes | empty | Cheat codes activated on every launch.|
 | `sfx_volume` | int 0–100 | `100` | Sound-effects volume.|

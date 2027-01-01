@@ -119,6 +119,9 @@ protected:
     void drawMissionHint();
     void drawWeaponSelectors();
     void drawPausePanel();
+    //! Draws the NC date/time (day, year, hour) in the top-right corner,
+    //! using the intro font and colours.
+    void drawGameClock();
     //! Draws the agent-name panels above the cards (modern layout only)
     void drawAgentNames();
     ///@}
@@ -137,8 +140,11 @@ protected:
     //! Advances to the next HUD layout (bound to Backspace).
     void cycleHudLayout();
     //! Toggles the agent names shown above the cards in the modern HUD
-    //! (bound to Insert). The choice is persisted to user.conf.
+    //! (bound to End). The choice is persisted to user.conf.
     void toggleAgentNames();
+    //! Toggles the NC date/time clock in the top-right corner (bound to
+    //! Home). The choice is persisted to user.conf.
+    void toggleGameTime();
     //! Selects/deselects an agent
     void selectAgent(size_t agentNo, bool addToGroup);
     //! Selects/deselects all agents
@@ -220,8 +226,11 @@ protected:
     /*! Active HUD layout, cycled with Backspace.*/
     HudLayoutMode hudLayoutMode_ = HudLayoutMode::kModern;
     /*! True when the agent-name panels are drawn above the cards in the
-     *  modern HUD. Toggled with Insert, persisted in user.conf.*/
-    bool showAgentNames_ = false;
+     *  modern HUD. Toggled with End, persisted in user.conf.*/
+    bool showAgentNames_ = true;
+    /*! True when the NC date/time clock is drawn in the top-right corner.
+     *  Toggled with Home, persisted in user.conf.*/
+    bool showGameTime_ = true;
     /*! This renderer is in charge of drawing the minimap.*/
     GamePlayMinimapRenderer mm_renderer_;
     /*! This renderer is in charge of drawing the IPA meters.*/

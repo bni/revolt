@@ -73,6 +73,11 @@ public:
     //! Change the agent-name display and persist it to user.conf.
     void setHudNames(bool show);
 
+    //! Return whether the NC date/time clock is shown during a mission.
+    bool isHudTime() { return hudTime_; }
+    //! Change the in-mission clock display and persist it to user.conf.
+    void setHudTime(bool show);
+
     //! Sets the intro flag to false in the config file
     void updateIntroFlag();
     //! Persists the original data directory in user.conf.
@@ -107,6 +112,8 @@ private:
     int hudLayout_;
     //! True when the agent names are shown above the cards in the modern HUD.
     bool hudNames_;
+    //! True when the NC date/time clock is shown during a mission.
+    bool hudTime_;
     //! In-memory content of the per-user configuration file.
     ConfigFile userConf_;
     //! Full path of the per-user configuration file.

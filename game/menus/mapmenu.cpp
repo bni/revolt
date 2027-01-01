@@ -139,7 +139,7 @@ MapMenu::MapMenu(fs_eng::MenuManager * m)
     // Own status
     txtOwnId_ = addStatic(134, 180, "", FontManager::SIZE_1, true);
 
-    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);  // Time
+    txtTimeId_ = addClockStatic(4);  // Time (green intro font)
 
     // Tax cursors
     txtTaxPctId_ = addStatic(175, 173, "@   30%", FontManager::SIZE_1, true);

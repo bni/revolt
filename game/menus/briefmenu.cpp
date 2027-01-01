@@ -44,7 +44,7 @@ BriefMenu::BriefMenu(fs_eng::MenuManager * m)
     cursorOnShow_ = kMenuCursor;
     
     addStatic(0, 18, fs_eng::kMenuWidth, "#BRIEF_TITLE", FontManager::SIZE_4, false);
-    txtTimeId_ = addStatic(250, 4, "", FontManager::SIZE_2, true);       // Time
+    txtTimeId_ = addClockStatic(4);       // Time (green intro font)
 
     // Briefing scroll button
     nextButId_ = addImageOption(230, 158, fs_eng::Sprite::MSPR_RIGHT_ARROW2_D, fs_eng::Sprite::MSPR_RIGHT_ARROW2_L);

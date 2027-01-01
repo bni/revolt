@@ -96,6 +96,11 @@ public:
     int addStatic(int x, int y, const char *text, FontManager::EFontSize size, bool highlighted);
     //! Creates a new text label with a fixed size and returns its id
     int addStatic(int x, int y, int width, const char *text, FontManager::EFontSize size, bool highlighted);
+    //! Creates the right-aligned NC clock label drawn with the green
+    //! intro-style font (same face as the in-mission HUD texts).
+    //! \param y Y coordinate
+    //! \returns The newly created widget id
+    int addClockStatic(int y);
     //! Creates a new button and returns its id
     int addOption(int x, int y, int width, int height, const char *text, FontManager::EFontSize size,
             int to = -1, bool visible = true, bool centered = true, int dark_widget = 0, int light_widget = 0);

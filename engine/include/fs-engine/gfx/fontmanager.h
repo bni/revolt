@@ -80,6 +80,39 @@ public:
         return pIntroFont_.get();
     }
 
+    /*!
+     * Returns the intro font style (mfnt-0) baked with the intro subtitle
+     * colours: bright blue ink with a darker blue outline. Used to draw the
+     * in-mission clock in the top-right corner.
+     */
+    Font * clockFont() {
+        return pClockFont_.get();
+    }
+
+    /*!
+     * Returns the intro-style font used for the strategic-menu clock: the
+     * menu's light green ink with a dark green outline.
+     */
+    Font * menuClockFont() {
+        return pMenuClockFont_.get();
+    }
+
+    /*!
+     * Returns the intro-style font used for the agent names above the cards:
+     * orange ink with a darker orange outline.
+     */
+    Font * nameFont() {
+        return pNameFont_.get();
+    }
+
+    /*!
+     * Returns the intro-style font used for the squad leader's name when it
+     * flashes: yellow ink with a darker yellow outline.
+     */
+    Font * nameLeaderFont() {
+        return pNameLeaderFont_.get();
+    }
+
 private:
     //! Create a menu font for the given size
     MenuFont * createMenuFontForSize(SpriteManager *sprites, int darkOffset, int lightOffset,
@@ -87,6 +120,14 @@ private:
 
     void createGameFont(Palette &menuPalette);
     void createIntroFont();
+    void createClockFont();
+    void createMenuClockFont();
+    void createNameFonts();
+
+    //! Creates an intro-style (mfnt-0) font baked with the given palette.
+    //! The sprite manager is stored in \p sprites so it outlives the font.
+    std::unique_ptr<Font> createIntroStyleFont(std::unique_ptr<SpriteManager> &sprites,
+                                               const Palette &palette);
 
 
     /*!
@@ -102,6 +143,22 @@ private:
     std::unique_ptr<Font> pIntroFont_;
     /*! Sprite manager for intro font. */
     std::unique_ptr<SpriteManager> pIntroFontSprites_;
+    /*! Intro-style font with the fixed intro subtitle colours (clock). */
+    std::unique_ptr<Font> pClockFont_;
+    /*! Sprite manager for the clock font. */
+    std::unique_ptr<SpriteManager> pClockFontSprites_;
+    /*! Intro-style font with light/dark green colours (strategic clock). */
+    std::unique_ptr<Font> pMenuClockFont_;
+    /*! Sprite manager for the menu clock font. */
+    std::unique_ptr<SpriteManager> pMenuClockFontSprites_;
+    /*! Intro-style font with orange/dark-orange colours (agent names). */
+    std::unique_ptr<Font> pNameFont_;
+    /*! Sprite manager for the agent-name font. */
+    std::unique_ptr<SpriteManager> pNameFontSprites_;
+    /*! Intro-style font with yellow/dark-yellow colours (leader name). */
+    std::unique_ptr<Font> pNameLeaderFont_;
+    /*! Sprite manager for the leader-name font. */
+    std::unique_ptr<SpriteManager> pNameLeaderFontSprites_;
 };
 
 }

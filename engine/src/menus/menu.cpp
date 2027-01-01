@@ -139,6 +139,21 @@ int Menu::addStatic(int x, int y, int width, const char *text, FontManager::EFon
 }
 
 /*!
+ * Creates the NC clock label. It uses the green intro-style font (the same
+ * glyph face as the in-mission HUD) and is right-aligned against the menu's
+ * right edge so the growing date/year digits never overflow the screen.
+ * \param y Y coordinate
+ * \returns The newly created widget id
+ */
+int Menu::addClockStatic(int y) {
+    MenuText m(this, 0, y, "", getMenuFont(FontManager::SIZE_2), true, true);
+    m.setIntroFont(menu_manager_->fonts().menuClockFont());
+    m.setRightAlign(kMenuWidth - 4);
+    statics_.push_back(m);
+    return m.getId();
+}
+
+/*!
  * Creates and adds a button to the menu.
  * \param x X coordinate
  * \param y Y coordinate

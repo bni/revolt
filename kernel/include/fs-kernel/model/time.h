@@ -55,6 +55,14 @@ public:
     static constexpr int kNbDaysInYear = 365;
 
     /*!
+     * Port deviation from the original `set_default_player` (0x23880), which
+     * starts a new campaign at hour 0 (`data_5e4a0 = 0`). The port opens at
+     * 21:00 on day 1 of year 85 NC, later the same evening as the events shown
+     * in the intro (whose dateline is `:1/85 NC`, `18:20 HRS`).
+     */
+    static constexpr uint32_t kStartHour = 21;
+
+    /*!
      * Duration in milliseconds of one original main-loop frame (the fixed
      * simulation step). The original throttles the loop to `72 / game_speed`
      * frames per second; at the default `game_speed = 7` a frame lasts
@@ -84,7 +92,7 @@ public:
 
     GameTime();
 
-    //! Reset the time to default values (hour 0, day 1, year 85).
+    //! Reset the time to the new-campaign default (hour 21, day 1, year 85).
     void reset();
     //! Force the time with given values
     //! \param day Must be between 1 and kNbDaysInYear
@@ -99,7 +107,10 @@ public:
     //! \return the number of whole game hours elapsed
     uint32_t updateTime(uint32_t elapsed);
 
-    //! Return the representation of the time in the given string
+    //! Return the fixed-width representation of the time in the given string.
+    //! Port deviation from the original `"%02d:%d:%dNC"`: the format is
+    //! `"HH:MM DDD YYNC"` (minutes fixed at 00, day zero-padded to 3 digits)
+    //! so the string width is stable until the year reaches 100.
     void getTimeAsStr(std::string &timeStr);
 
     /*!

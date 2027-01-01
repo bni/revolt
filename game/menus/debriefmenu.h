@@ -42,9 +42,14 @@ public:
     void updateStatsFields(fs_knl::Mission *pMission);
     void checkNewWeaponFound();
 
+    //! Updates the top-right NC clock with the current game time.
+    void updateClock();
+
 protected:
     void onResearchEndEvent(fs_knl::ResearchEndEvent *pEvt);
 
+    /*! Id of the text widget for the top-right NC clock.*/
+    int txtClockId_;
     /*! Id of the text widget for mission status.*/
     int txtStatusId_;
     /*! Id of the text widget for number of agents used.*/
