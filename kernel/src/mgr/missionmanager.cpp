@@ -880,7 +880,13 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
     // skipped. Every slot is processed independently, matching
     // `check_end_level` (0x105e0); American Revolt uses the last two slots
     // (e.g. game32 stores destroy-vehicle objectives in slots 6 and 7).
-    std::vector <PedInstance *> peds_evacuate;
+    //
+    // Targets of the earlier type-0x01 (persuade) and type-0x05 (acquire)
+    // slots, forwarded to a later type-0x10 (evacuate) slot. `func_10b65`
+    // re-scans the earlier objective slots through `vtable_10594`, which only
+    // gates completion on those two types; a use-vehicle (0x0F) target is a
+    // no-op there and must not be added (see the 0x0F case below).
+    std::vector <ObjEvacuate::Target> evacuate_targets;
     for (uint8_t i = 0; i < LevelData::kObjectiveCount; i++) {
         ObjectiveDesc *objd = nullptr;
 
@@ -903,8 +909,10 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                     PedInstance *p = pMission->ped(di.pindx[cindx]);
                     objd = new ObjPersuade(p);
                     p->setPanicImmuned();
-                    // Adds the ped to the list of peds to evacuate
-                    peds_evacuate.push_back(p);
+                    // Earlier type-0x01 target for a later evacuate slot
+                    // (`vtable_10594[1] = func_10c99`; a dead target is
+                    // ignored by the evacuate sub-check).
+                    evacuate_targets.push_back({p, false});
                     LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Persuad", i));
                 } else {
                     FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x01 incorrect ped thing %X", bindx));
@@ -936,6 +944,10 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 if (LevelData::thingToIndex(bindx, LevelData::kWeaponThings, cindx) &&
                         di.weapons[cindx] != nullptr) {
                     objd = new ObjTakeWeapon(di.weapons[cindx]);
+                    // Earlier type-0x05 target for a later evacuate slot
+                    // (`vtable_10594[5] = func_10cd9`): the acquired weapon's
+                    // position follows its owner.
+                    evacuate_targets.push_back({di.weapons[cindx], true});
                     LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : TakeWeapon", i));
                 } else {
                     FSERR(Log::k_FLG_GAME, "MissionManager", "createObjectives", ("0x05 incorrect weapon thing %X", bindx));
@@ -961,6 +973,11 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
             case LevelData::kObjectiveTypeUseVehicle:
                 if (LevelData::thingToIndex(bindx, LevelData::kVehicleThings, cindx) &&
                         di.vindx[cindx] != 0xFFFF) {
+                    // Deliberately NOT pushed to `evacuate_targets`: the
+                    // original evacuate sub-check (`vtable_10594`, called from
+                    // `func_10b65`) has no entry for type 0x0F -- it is
+                    // `jump_10d15`, a no-op -- so a use-vehicle target never
+                    // gates an evacuation.
                     objd = new ObjUseVehicle(pMission->vehicle(di.vindx[cindx]));
                     LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Use Vehicle", i));
                 } else {
@@ -972,7 +989,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
                 objd = new ObjEvacuate(fs_utl::READ_LE_INT16(obj.mapposx),
                     fs_utl::READ_LE_INT16(obj.mapposy),
                     fs_utl::READ_LE_INT16(obj.mapposz),
-                    peds_evacuate);
+                    evacuate_targets);
                 LOG(Log::k_FLG_GAME, "MissionManager", "createObjectives", (" - %d : Evacuate ped", i));
 
                 break;
@@ -994,7 +1011,7 @@ void MissionManager::createObjectives(const LevelData::LevelDataAll &level_data,
     }
 
     // Clear temp list
-    peds_evacuate.clear();
+    evacuate_targets.clear();
 }
 
 }

@@ -306,14 +306,33 @@ protected:
  */
 class ObjEvacuate : public LocationObjective {
 public:
-    ObjEvacuate(int x, int y, int z, std::vector <PedInstance *> &lstOfPeds);
+    /*!
+     * A thing that must be inside the evacuation perimeter. Mirrors the
+     * original `vtable_10594` sub-check used by `func_10b65`: an earlier
+     * type-0x01 (persuade) slot contributes its ped -- dead ones are ignored
+     * (`func_10c99`) -- and an earlier type-0x05 (acquire) slot contributes its
+     * weapon (`func_10cd9`), whose thing position follows its owner (original
+     * `move_weapons`, 0x3a970).
+     */
+    struct Target {
+        MapObject *object;
+        //! True for a type-0x05 acquire target, false for a type-0x01 persuade
+        //! target (this changes both the dead policy and the position used).
+        bool acquire;
+    };
+
+    ObjEvacuate(int x, int y, int z, std::vector <Target> &lstOfTargets);
 
 protected:
     void handleStart() override;
     void doEvaluate(Mission *pMission) override;
+    void onTargetRemoved(MapObject *pObject) override;
 
 private:
-    std::vector <PedInstance *> pedsToEvacuate;
+    //! Original `getrdist(dx, dy) <= 0x300`, i.e. a 2-D test ignoring z.
+    bool isInEvacuationZone(const WorldPoint &pos) const;
+
+    std::vector <Target> targetsToEvacuate;
 };
 
 }

@@ -262,37 +262,61 @@ void ObjEliminate::doEvaluate(Mission *pMission) {
     status = kCompleted;
 }
 
-ObjEvacuate::ObjEvacuate(int x, int y, int z, std::vector <PedInstance *> &lstOfPeds) :
-        LocationObjective(x, y, z) {
+ObjEvacuate::ObjEvacuate(int x, int y, int z, std::vector <Target> &lstOfTargets) :
+        LocationObjective(x, y, z), targetsToEvacuate(lstOfTargets) {
     msg = g_Ctx.getMessage("GOAL_EVACUATE");
-    // Copy all peds in the local list
-    for (auto it_p = lstOfPeds.begin();
-            it_p != lstOfPeds.end(); ++it_p)
-    {
-        pedsToEvacuate.push_back(*it_p);
-    }
 }
 
 void ObjEvacuate::handleStart() {
     EventManager::fire<EvacuateObjectiveStartedEvent>(objectiveLocw_);
 }
 
+void ObjEvacuate::onTargetRemoved(MapObject *pObject) {
+    for (auto &target : targetsToEvacuate) {
+        if (target.object == pObject) {
+            target.object = nullptr;
+        }
+    }
+}
+
+bool ObjEvacuate::isInEvacuationZone(const WorldPoint &pos) const {
+    // `func_10b65` tests `getrdist(dx, dy)`, a 2-D (x,y) distance with no z
+    // term, against 0x300.
+    const int64_t dx = static_cast<int64_t>(pos.x) - objectiveLocw_.x;
+    const int64_t dy = static_cast<int64_t>(pos.y) - objectiveLocw_.y;
+    return dx * dx + dy * dy <= 0x300LL * 0x300;
+}
 
 /*!
  * Evaluate the objective.
  * \param pMission
  */
 void ObjEvacuate::doEvaluate(Mission *pMission) {
-    // evacuating people
-    for (const auto &ped : pedsToEvacuate) {
-        if (ped->isDead()) {
-            // One of the peds is dead, objective is failed
-            endObjective(false);
-            return;
+    // Earlier type-0x01 (persuade) and type-0x05 (acquire) slots, the only ones
+    // `vtable_10594` gates completion on.
+    for (const auto &target : targetsToEvacuate) {
+        if (target.object == nullptr) {
+            // A destroyed/missing acquire weapon: the original keeps the stale
+            // thing record, the port cannot, so it drops out of the check.
+            continue;
         }
 
-        if (!ped->isCloseTo(objectiveLocw_, 512)) {
-            // one of the peds is not yet in the evacuation perimeter
+        WorldPoint pos(target.object->position());
+        if (target.acquire) {
+            // `move_weapons` (0x3a970) keeps a held weapon's thing at its
+            // owner's position; the port does not move held weapons, so follow
+            // the owner here.
+            auto *pWeapon = static_cast<WeaponInstance *>(target.object);
+            if (pWeapon->owner() != nullptr) {
+                pos = WorldPoint(pWeapon->owner()->position());
+            }
+        } else if (static_cast<PedInstance *>(target.object)->isDead()) {
+            // `func_10c99`: a dead persuade target is ignored.
+            continue;
+        }
+
+        if (!isInEvacuationZone(pos)) {
+            // one of the targets is not yet in the evacuation perimeter
             return;
         }
     }
@@ -300,13 +324,14 @@ void ObjEvacuate::doEvaluate(Mission *pMission) {
     Squad *pSquad = pMission->getSquad();
     for (auto it = pSquad->alive_begin(); it != pSquad->alive_end(); ++it) {
         PedInstance *pAgent = *it;
-        if (!pAgent->isCloseTo(objectiveLocw_, 512)) {
-            // one of the peds is not yet in the evacuation perimeter
+        if (!isInEvacuationZone(WorldPoint(pAgent->position()))) {
+            // one of the agents is not yet in the evacuation perimeter
             return;
         }
     }
 
-    // If we're here, then all peds are in the circle -> objective is completed
+    // If we're here, then all agents and targets are in the circle -> the
+    // objective is completed.
     endObjective(true);
 }
 
