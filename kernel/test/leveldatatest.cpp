@@ -103,6 +103,64 @@ TEST_CASE( "Thing values resolve to section records", "[kernel][leveldata]" ) {
 }
 
 /*!
+ * @brief Shipped `USE_VEHICLE` (scenario type 0x02) commands name their
+ * vehicle with a "thing" value. The original resolves it directly against
+ * `level__things_base` (`fn_S_PERSON_MOVE_INTO_VEHICLE`, 0x32300) with no
+ * section check; the port resolves it through
+ * `LevelData::thingToIndex(kVehicleThings)`.
+ *
+ * This sweeps every shipped `gameNN.dat` to answer the old "test all maps for
+ * objects other than vehicle" question: no map stores a non-vehicle offset in
+ * a use-vehicle command, so the section-restricted lookup is faithful. It also
+ * guards the thing-value mapping (base = 0x5C02, stride 42) against the data.
+ */
+TEST_CASE( "Shipped use-vehicle scenarios reference vehicle things",
+           "[kernel][leveldata]" ) {
+    const std::string dataDir = TEST_ORIGINAL_DATA_DIR;
+    if (!std::filesystem::exists(dataDir)) {
+        WARN( "original level data not available at " TEST_ORIGINAL_DATA_DIR );
+        return;
+    }
+
+    fs_utl::File::setOriginalDataFolder(dataDir);
+
+    int files = 0;
+    int commands = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(dataDir)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("game", 0) != 0 || entry.path().extension() != ".dat") {
+            continue;
+        }
+        size_t size = 0;
+        uint8_t *raw = fs_utl::File::loadOriginalFile(name, size);
+        if (raw == nullptr) {
+            continue;
+        }
+        REQUIRE( size == sizeof(LevelData::LevelDataAll) );
+        LevelData::LevelDataAll data;
+        std::memcpy(&data, raw, sizeof(data));
+        delete[] raw;
+        ++files;
+
+        for (const LevelData::Scenarios &sc : data.scenarios) {
+            if (sc.type != LevelData::kScenarioTypeUseVehicle) {
+                continue;
+            }
+            ++commands;
+            uint16_t index = 0xFFFF;
+            const uint16_t thing = fs_utl::READ_LE_UINT16(sc.offset_object);
+            INFO( "file " << name << " use-vehicle thing " << thing );
+            REQUIRE( LevelData::thingToIndex(thing, LevelData::kVehicleThings,
+                                             index) );
+        }
+    }
+
+    // The sweep must actually have exercised the shipped commands.
+    INFO( "scanned " << files << " level files" );
+    REQUIRE( commands > 0 );
+}
+
+/*!
  * @brief Reads a shipped level through the `LevelDataAll` struct and checks
  * that every objective slot maps to the same bytes as a direct file read. This
  * pins the exact slot layout against the real data.

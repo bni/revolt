@@ -1670,6 +1670,16 @@ void PedInstance::handleDeath(const DamageToInflict &damage) {
             // weapons are dropped only if ped had enough protection or don't die by suicide
             if (hasMinimumVersionOfMod(Mod::MOD_CHEST, Mod::MOD_V2) && damage.d_owner != this) {
                 dropAllWeapons();
+                // A protected ped dies from the blast without burning. The
+                // original's HIT_BY_EXPLOSION -> FLY_BACK -> DYING chain plays
+                // the fall after the knockback; the port's RecoilHitAction only
+                // plays the hit/fly-back animation, so the corpse must be given
+                // the dying animation here. Without it the ped kept the hit
+                // frame it died on and looked stuck in a permanent stagger.
+                // (Fire already ends on its looping smoke animation.)
+                if (damage.dtype == kDmgTypeExplosion) {
+                    playDyingAnimation();
+                }
             } else {
                 playDeadBurnAnimation();
                 // Original: the burning-death animation frames carry the

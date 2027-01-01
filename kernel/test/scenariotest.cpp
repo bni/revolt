@@ -105,6 +105,61 @@ TEST_CASE( "Mission scenario", "[kernel][scenario]" ) {
         REQUIRE( scenario.mission().numWeaponsOnGround() == 1 );
     }
 
+    SECTION( "an explosion that kills a chest-protected agent drops its weapons and falls") {
+        // A blast with Chest V2 costs 8 HP: an agent at 8 HP dies. The original
+        // runs HIT_BY_EXPLOSION -> FLY_BACK -> DYING, so after the knockback the
+        // corpse must play the dying (fall) animation. It used to keep the
+        // hit/fly-back frame it died on, looking stuck in a permanent stagger.
+        fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        pAgent->setStartHealth(8, true);
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2));
+
+        // A civilian shooter never engages on its own, so the only damage is
+        // the explosion below.
+        fs_knl::PedInstance *pShooter = scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 5);
+
+        fs_knl::DamageToInflict dmg;
+        dmg.dtype = fs_knl::kDmgTypeExplosion;
+        dmg.d_owner = pShooter;
+        dmg.originLocW.convertFromTilePoint(pShooter->position());
+        pAgent->handleHit(dmg);
+
+        // The recoil plays the hit animation first, then applies the damage.
+        scenario.advance(2000);
+
+        REQUIRE( pAgent->isDead() );
+        REQUIRE( pAgent->numWeapons() == 0 );
+        REQUIRE( scenario.mission().numWeaponsOnGround() == 1 );
+        // Dying (fall) animation, not the hit/fly-back one.
+        REQUIRE( pAgent->currentAnimationBase() == 1 + 205 );
+    }
+
+    SECTION( "an agent that survives an explosion keeps its weapons and leaves the hit state") {
+        // Full health (16) minus the Chest V2 blast damage (8) leaves the agent
+        // alive. A living agent must not drop its weapons, and its flinch must
+        // end so it can walk again.
+        fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
+        scenario.giveWeapon(pAgent, fs_knl::Weapon::Pistol);
+        pAgent->addMod(scenario.mod(fs_knl::Mod::MOD_CHEST, fs_knl::Mod::MOD_V2));
+
+        fs_knl::PedInstance *pShooter = scenario.addPed(fs_knl::PedInstance::kPedTypeCivilian, 10, 5);
+
+        fs_knl::DamageToInflict dmg;
+        dmg.dtype = fs_knl::kDmgTypeExplosion;
+        dmg.d_owner = pShooter;
+        dmg.originLocW.convertFromTilePoint(pShooter->position());
+        pAgent->handleHit(dmg);
+
+        scenario.advance(2000);
+
+        REQUIRE( pAgent->isAlive() );
+        REQUIRE( pAgent->health() == 8 );
+        REQUIRE( pAgent->numWeapons() == 1 );
+        REQUIRE( scenario.mission().numWeaponsOnGround() == 0 );
+        REQUIRE( pAgent->isState(fs_knl::kPedActionStateStanding) );
+    }
+
     SECTION( "advancing time runs the behaviour of every type of ped") {
         fs_knl::PedInstance *pAgent = scenario.addPlayerAgent(5, 5);
         std::vector<fs_knl::PedInstance *> peds {
